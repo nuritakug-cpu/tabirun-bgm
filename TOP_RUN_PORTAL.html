@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v496 | 2026-11-28 | Parent v495。検証用。Rules v496 が必要（v396 に portalCommon/topRun/accessLast・accessDays を「足す」だけ。Rules が古いままでも PORTAL はこれまでどおり動き、記録が保存されないだけ）。アクセス状況：承認済みの本人がPORTAL本体を開いた（画面に出ている）とき、accessLast/<uid>={at:サーバー時刻}（30分に1回まで）と accessDays/<日本時間の日付>/<uid>=true（1日1回）を本人だけ書く。管理画面の「管理する内容を選択」の下に「アクセス状況」（開発者・管理者だけ）：登録者・本日・7日間・30日間・計測後未確認、日別14日、参加者別の最終アクセス（並び替え）。開発者は90日より前の日別記録を消せる。チャットの既読・出欠・ポイント・memberSeen など既存の処理は変更なし。 -->
 <!-- TOP RUN PORTAL v495 | 2026-11-28 | Parent v494。Rules v396 が必要。駅伝BASEを第75回の大会IDに固定していたのをやめ、どの駅伝の大会IDでも登録・入場できるようにした（大会ごとに独立）。駅伝BASE P160 以降とセット。ほかは v494 のまま。 -->
 <!-- TOP RUN PORTAL v494 | 2026-11-26 | Parent v493（未公開）。Rules v395 が必要（v493 の diaryPoints/{pid}/c/{ym}/{dd} に、過去分の印 b:true を許す。b は 2026-11-26 以前の日で、その日の日誌に memo があるときだけ）。暫定処置：これまでにコメント（感想・メモ）を入れた日誌も、コメントのポイントとして数える。本人が日誌のその月を開いたとき、2026-11-26 以前でコメントがあり、まだコメントのポイントがない日に {at:サーバー時刻, b:true} を書く（読み込みは増えない：開いた月の日誌はもともと読んでいる）。数えるときは b:true の日は期限（その日か翌日）を問わない。 -->
 <!-- TOP RUN PORTAL v493 | 2026-11-26 | Parent v492（未公開）。Rules v395 が必要（v492 の pn・pp・ex に加えて diaryPoints/{pid}/c/{ym}/{dd}：日誌の d と同じ形 {at:サーバー時刻}）。ポイント：日誌にコメント（感想・メモ）を入れて保存すると +1pt（日誌と同じく、その日か翌日までの記録・1日1回）。保存の演出は「+2 ポイント」のように合計を出す。POINT の内訳と運営の一覧に「コメント」を足した。Rules が古いときはコメントのポイントだけ付かない。 -->
@@ -7434,7 +7435,7 @@ html.trHeroV388 .shell > main .sectionBar h2{font-family:"Inter",-apple-system,B
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v495</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v496</b></div>
   </div>
 </div>
 
@@ -7718,7 +7719,7 @@ html.trHeroV388 .shell > main .sectionBar h2{font-family:"Inter",-apple-system,B
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v495</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v496</b></div>
   </div>
 </div>
 
@@ -7741,6 +7742,7 @@ html.trHeroV388 .shell > main .sectionBar h2{font-family:"Inter",-apple-system,B
       <button type="button" data-manage-pane="event">イベント</button>
       <button type="button" data-manage-pane="athletes">選手</button>
     </div>
+    <button type="button" class="trAccOpen" id="trAccessOpenV496" hidden><span>アクセス状況<small>登録者のPORTAL利用状況（開発者・管理者だけ）</small></span><strong>›</strong></button>
     <!-- Moved from HOME: authorized staff status and developer grant, subordinate to four primary management tasks. -->
     
 
@@ -23569,6 +23571,79 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
           try{localStorage.setItem(k,String(Date.now()));}catch(_){}
         }catch(e){console.warn('[TOP RUN v223] memberSeen write skipped',String(e?.code||e?.message||e).slice(0,80));}
       };
+      // v496: アクセス状況（計測専用の場所 accessLast/<uid>・accessDays/<日付>/<uid>）。
+      //   アクセス＝本人確認と参加承認が済んでPORTAL本体が表示された時。画面に出ているときだけ数える（裏に回っている間・放置時間は数えない）。
+      //   書き込み：最終アクセスは30分に1回まで、日別は1日1回だけ（同じ日に何度開いても true を置くだけなので二重に数えない）。
+      //   チャットの既読・出欠・ポイントなど、ほかの場所には一切書かない。失敗しても画面には影響しない。
+      {
+        const ACC_GAP=30*60*1000;
+        const accDay=t=>new Date(Number(t)+9*3600000).toISOString().slice(0,10).replace(/-/g,''); // 日本時間の日付（20261128）
+        let accBusy=false;
+        gate.accessDayKeyV496=accDay;
+        gate.markAccessV496=async()=>{
+          if(accBusy||document.hidden)return;
+          try{
+            const uid=auth.currentUser?.uid||'';
+            if(!rUid(uid)||!rOk()||uid!==gate.uid)return;
+            const now=Date.now(),day=accDay(now),kL='trAccLastV496_'+uid,kD='trAccDayV496_'+uid;
+            let last=0,lastDay='';try{last=Number(localStorage.getItem(kL))||0;lastDay=String(localStorage.getItem(kD)||'');}catch(_){}
+            const needDay=lastDay!==day;
+            if(!needDay&&last<=now&&now-last<ACC_GAP)return;
+            accBusy=true;
+            const upd={['accessLast/'+uid]:{at:dbModRaw.serverTimestamp()}};
+            if(needDay)upd['accessDays/'+day+'/'+uid]=true;
+            // dbModRaw：この書き込みで承認一覧などの読み込みの控えを捨てない（読み込み回数を増やさない）
+            await dbModRaw.update(dbModRaw.ref(db,root),upd);
+            try{localStorage.setItem(kL,String(now));localStorage.setItem(kD,day);}catch(_){}
+          }catch(e){console.warn('[TOP RUN v496] access write skipped',String(e?.code||e?.message||e).slice(0,80));}
+          finally{accBusy=false;}
+        };
+        const accLater=ms=>setTimeout(()=>{try{void gate.markAccessV496();}catch(_){}},ms);
+        // ホーム画面アプリ・Safariのタブに戻ってきたとき（再読み込みなしの再訪）。30分・1日の制限があるので書き込みは増えない。
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)accLater(1500);});
+        window.addEventListener('pageshow',e=>{if(e.persisted)accLater(1500);});
+        // 管理画面「アクセス状況」用。開発者・管理者だけ（Rulesでも読めるのは開発者・管理者だけ）。開いたときに1回だけ読む。
+        gate.accessStatusV496=async()=>{
+          if(!rDev())throw Error('開発者・管理者の権限が必要です');
+          const now=Date.now(),today=accDay(now),d7=accDay(now-6*86400000),d30=accDay(now-29*86400000);
+          const daysQ=dbModRaw.query(dbModRaw.ref(db,root+'/accessDays'),dbModRaw.orderByKey(),dbModRaw.startAt(d30));
+          let last,days;
+          try{[last,days]=await Promise.all([dbMod.get(ref('accessLast')),dbMod.get(daysQ)]);}
+          catch(e){const c=String(e?.code||e?.message||e);throw Error(/permission/i.test(c)?'アクセス記録を読めません（Firebase Rules v496 が未反映の可能性があります）':'アクセス記録を読めません：'+c.slice(0,80));}
+          const [ac,rq,nb,se]=await Promise.all([dbMod.get(ref('memberAccess')),dbMod.get(ref('memberRequests')).catch(()=>null),dbMod.get(ref('nameBook')).catch(()=>null),dbMod.get(ref('memberSeen')).catch(()=>null)]);
+          const acc=ac.val()||{},reqs=rq?.val?.()||{},book=nb?.val?.()||{},lastMap=last.val()||{},dayMap=days.val()||{},seenMap=se?.val?.()||{};
+          const daily=[];for(let i=13;i>=0;i--){const k=accDay(now-i*86400000);daily.push({day:k,count:0});}
+          const rows=[];
+          for(const [uid,a] of Object.entries(acc)){
+            if(a?.active!==true||typeof a.profileId!=='string'||!a.profileId||!rUid(uid))continue;
+            const name=String(book[uid]?.displayName||reqs[uid]?.displayName||'').trim().slice(0,24)||'名前不明';
+            let lastDayKey='';
+            for(const [k,v] of Object.entries(dayMap))if(v&&v[uid]===true&&k>lastDayKey)lastDayKey=k;
+            const at=Number(lastMap[uid]?.at)||0;
+            const atDay=at?accDay(at):'';
+            const key=atDay>lastDayKey?atDay:lastDayKey;
+            const state=!key?'none':key>=today?'today':key>=d7?'d7':key>=d30?'d30':'old';
+            rows.push({uid,name,at,lastDay:key,state,legacyAt:Number(seenMap[uid]?.at)||0});
+          }
+          const members=new Set(rows.map(r=>r.uid));
+          for(const d of daily){const v=dayMap[d.day];if(v&&typeof v==='object')d.count=Object.keys(v).filter(u=>members.has(u)&&v[u]===true).length;}
+          const cnt=s=>rows.filter(r=>s.includes(r.state)).length;
+          const firstDay=Object.keys(dayMap).sort()[0]||'';
+          return {now,today,total:rows.length,todayCount:cnt(['today']),d7Count:cnt(['today','d7']),d30Count:cnt(['today','d7','d30']),
+            noneCount:cnt(['none']),legacyOnly:rows.filter(r=>r.state==='none'&&r.legacyAt).length,firstDay,daily,rows,canClean:isDevRole()};
+        };
+        // 保存期間：日別の記録は90日を過ぎたら開発者が消せる（Rules でも開発者の削除だけ許可）。最終アクセスは残る。
+        gate.accessCleanupV496=async()=>{
+          if(!isDevRole())throw Error('開発者の権限が必要です');
+          const limit=accDay(Date.now()-90*86400000);
+          const q=dbModRaw.query(dbModRaw.ref(db,root+'/accessDays'),dbModRaw.orderByKey(),dbModRaw.endBefore(limit));
+          const old=Object.keys((await dbMod.get(q)).val()||{}).filter(k=>/^\d{8}$/.test(k)&&k<limit);
+          if(!old.length)return 0;
+          const upd={};for(const k of old)upd['accessDays/'+k]=null;
+          await dbModRaw.update(dbModRaw.ref(db,root),upd);
+          return old.length;
+        };
+      }
       // v239: 「ルームを作れる人」（開発者だけ読み書き）
       gate.roomCreatorsLoad=async()=>{
         if(!isDevRole())throw Error('開発者の権限が必要です');
@@ -24562,6 +24637,7 @@ try{
         ui?.applyVerifiedRole(gate.role,uid);
         window.dispatchEvent(new Event('tr-portal-authorized'));
         try{void gate.markPortalSeen?.();}catch(_){} // v223: PORTALに入った記録
+        setTimeout(()=>{try{void gate.markAccessV496?.();}catch(_){}},1200); // v496: アクセス状況（本人の記録だけ・失敗しても影響なし）
         // First-event owner binding: user-initiated recovery in the EXISTING unified gate.
         // Reading self binding is allowed; no automatic change in boot and no new Auth.
         const recoveryBox=document.getElementById('portalOwnerBindingRecovery');
@@ -37076,6 +37152,118 @@ function start(){
 }
 window.trDiaryV474={open:open,openShared:openShared,renderAlert:renderAlert,syncEntry:syncEntry};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+</script>
+<style id="v496-access-status-style">
+#screen-management .trAccOpen{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;margin:-12px 0 22px;padding:12px 16px;border-radius:15px;border:2px solid var(--pc-panel-soft-border,var(--line,#528080));background:transparent;color:inherit;font:inherit;font-weight:800;font-size:15px;text-align:left;cursor:pointer}
+#screen-management .trAccOpen small{display:block;font-weight:500;font-size:12px;opacity:.75;margin-top:2px}
+#screen-management .trAccOpen strong{font-size:20px;opacity:.7}
+.trAccSheet{position:fixed;inset:0;z-index:7000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:0 10px calc(10px + env(safe-area-inset-bottom,0px))}
+.trAccSheet .trAccCard{box-sizing:border-box;width:min(480px,100%);max-height:86dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#1f1c1e;color:#f6efe9;border:1px solid rgba(255,160,100,.4);border-radius:18px;padding:14px 14px 12px;box-shadow:0 12px 32px #0008;font-size:14px}
+.trAccSheet h3{margin:0 0 2px;font-size:16px;font-weight:900}
+.trAccSheet .trAccNote{margin:4px 0 10px;font-size:12px;line-height:1.5;color:#cfc6bf}
+.trAccSheet .trAccGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.trAccSheet .trAccGrid div{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 6px;text-align:center}
+.trAccSheet .trAccGrid b{display:block;font-size:22px;line-height:1.1;color:#fff}
+.trAccSheet .trAccGrid span{font-size:11px;color:#cfc6bf}
+.trAccSheet .trAccDaily{display:flex;align-items:flex-end;gap:3px;height:64px;margin:20px 0 2px;padding:0 2px}
+.trAccSheet .trAccDaily i{flex:1;background:#ff9d5c;border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.trAccSheet .trAccDaily i em{position:absolute;top:-15px;left:0;right:0;text-align:center;font-style:normal;font-size:10px;color:#fff}
+.trAccSheet .trAccDays{display:flex;gap:3px;font-size:9px;color:#cfc6bf;padding:0 2px}
+.trAccSheet .trAccDays span{flex:1;text-align:center}
+.trAccSheet .trAccHead{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px}
+.trAccSheet .trAccHead h4{margin:0;font-size:14px}
+.trAccSheet .trAccSort{border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;border-radius:9px;padding:5px 9px;font:inherit;font-size:12px}
+.trAccSheet table{width:100%;border-collapse:collapse;font-size:13px}
+.trAccSheet th{font-size:11px;color:#cfc6bf;font-weight:600;text-align:left;padding:4px 3px;border-bottom:1px solid rgba(255,255,255,.18)}
+.trAccSheet td{padding:6px 3px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}
+.trAccSheet td small{display:block;font-size:10px;color:#a9a19b}
+.trAccSheet .st{white-space:nowrap;font-size:12px;font-weight:700}
+.trAccSheet .st.today{color:#7ee08a}.trAccSheet .st.d7{color:#ffd36b}.trAccSheet .st.d30{color:#ffb27a}.trAccSheet .st.old,.trAccSheet .st.none{color:#a9a19b}
+.trAccSheet .trAccBtns{display:flex;gap:8px;margin-top:12px}
+.trAccSheet .trAccBtns button{flex:1;border:0;border-radius:12px;padding:11px;font:inherit;font-weight:800;background:#ff9d5c;color:#1f1c1e}
+.trAccSheet .trAccBtns button.sub{background:rgba(255,255,255,.12);color:#fff;font-weight:600;font-size:12px}
+</style>
+<script id="v496-access-status">
+// v496: 管理画面「アクセス状況」。表示だけ。読み込みは開いたときに1回（gate.accessStatusV496）。
+(()=>{
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const btn=document.getElementById('trAccessOpenV496');
+  const g=()=>window.__TR_PORTAL_SYNC__;
+  const staff=()=>{const x=g();return !!x&&x.roleVerified===true&&['developer','admin'].includes(x.role);};
+  const sync=()=>{if(btn)btn.hidden=!staff();};
+  window.addEventListener('tr-portal-authorized',sync);sync();
+  const hm=t=>new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t));
+  const md=k=>Number(k.slice(4,6))+'/'+Number(k.slice(6,8));
+  const dayDiff=(a,b)=>Math.round((Date.UTC(+a.slice(0,4),+a.slice(4,6)-1,+a.slice(6,8))-Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8)))/86400000);
+  const lastText=(r,today)=>{
+    if(!r.lastDay)return '記録なし';
+    const d=dayDiff(today,r.lastDay),sameDay=r.at&&g()?.accessDayKeyV496?.(r.at)===r.lastDay,time=sameDay?' '+hm(r.at):'';
+    if(d<=0)return '本日'+time;
+    if(d===1)return '昨日'+time;
+    if(d<7)return d+'日前';
+    return md(r.lastDay);
+  };
+  const STATE={today:'本日利用',d7:'7日以内',d30:'30日以内',old:'30日より前',none:'計測後未確認'};
+  let sortNew=true,data=null;
+  const sorted=()=>[...data.rows].sort((a,b)=>{
+    const ka=a.lastDay?(a.lastDay+String(a.at).padStart(14,'0')):'',kb=b.lastDay?(b.lastDay+String(b.at).padStart(14,'0')):'';
+    if(ka===kb)return a.name.localeCompare(b.name,'ja');
+    if(!ka)return 1;if(!kb)return -1; // 記録なしは常に下
+    return sortNew?(ka<kb?1:-1):(ka<kb?-1:1);
+  });
+  const paint=el=>{
+    const d=data,max=Math.max(1,...d.daily.map(x=>x.count));
+    const rows=sorted().map(r=>{
+      const legacy=r.state==='none'&&r.legacyAt?'<small>計測前の入室記録 '+esc(new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(r.legacyAt)))+'</small>':'';
+      return '<tr><td>'+esc(r.name)+'</td><td>'+esc(lastText(r,d.today))+legacy+'</td><td><span class="st '+r.state+'">'+STATE[r.state]+'</span></td></tr>';
+    }).join('');
+    el.querySelector('.trAccCard').innerHTML=
+      '<h3>アクセス状況</h3>'+
+      '<p class="trAccNote">ログインしてPORTALを開いた人の数です（チャットなどを開いたかは関係ありません）。同じ日に何度開いても1人です。運用の改善のための集計で、個人の評価には使いません。'+(d.firstDay?'<br>計測開始：'+esc(md(d.firstDay))+(dayDiff(d.today,d.firstDay)>=29?' 以前':''):'<br>まだアクセスの記録がありません。')+'</p>'+
+      '<div class="trAccGrid">'+
+        '<div><b>'+d.total+'</b><span>登録者</span></div>'+
+        '<div><b>'+d.todayCount+'</b><span>本日</span></div>'+
+        '<div><b>'+d.d7Count+'</b><span>7日間</span></div>'+
+        '<div><b>'+d.d30Count+'</b><span>30日間</span></div>'+
+        '<div><b>'+d.noneCount+'</b><span>計測後未確認</span></div>'+
+        '<div><b>'+(d.total?Math.round(d.d7Count/d.total*100):0)+'%</b><span>7日間の利用率</span></div>'+
+      '</div>'+
+      '<div class="trAccHead"><h4>日別の利用者数（14日）</h4></div>'+
+      '<div class="trAccDaily">'+d.daily.map(x=>'<i style="height:'+Math.max(3,Math.round(x.count/max*100))+'%"><em>'+x.count+'</em></i>').join('')+'</div>'+
+      '<div class="trAccDays">'+d.daily.map((x,i)=>'<span>'+(i%2?'':esc(md(x.day)))+'</span>').join('')+'</div>'+
+      '<div class="trAccHead"><h4>参加者別</h4><button type="button" class="trAccSort">'+(sortNew?'新しい順 ▼':'古い順 ▲')+'</button></div>'+
+      '<table><thead><tr><th>参加者</th><th>最終アクセス</th><th>状態</th></tr></thead><tbody>'+(rows||'<tr><td colspan="3">承認済みの参加者がいません</td></tr>')+'</tbody></table>'+
+      '<p class="trAccNote">「記録なし」は、計測を始めてからアクセスが確認できていないという意味です。一度も開いていないとは限りません（計測前に開いた人、古い版のPORTALを使っている人を含みます）。管理者・開発者は数に入りません。</p>'+
+      '<div class="trAccBtns">'+(d.canClean?'<button type="button" class="sub trAccClean">90日より前の日別記録を消す</button>':'')+'<button type="button" class="trAccClose">閉じる</button></div>';
+  };
+  const open=async()=>{
+    document.querySelector('.trAccSheet')?.remove();
+    const el=document.createElement('div');
+    el.className='trAccSheet';el.setAttribute('role','dialog');el.setAttribute('aria-label','アクセス状況');
+    el.innerHTML='<div class="trAccCard"><h3>アクセス状況</h3><p class="trAccNote">読み込み中…</p><div class="trAccBtns"><button type="button" class="trAccClose">閉じる</button></div></div>';
+    el.addEventListener('click',async e=>{
+      if(e.target===el||e.target.closest('.trAccClose')){el.remove();return;}
+      if(e.target.closest('.trAccSort')&&data){sortNew=!sortNew;paint(el);return;}
+      const c=e.target.closest('.trAccClean');
+      if(c){
+        if(!window.confirm('90日より前の「日別の記録」を消します。最終アクセス日時は残ります。元に戻せません。消しますか？'))return;
+        c.disabled=true;
+        try{const n=await g().accessCleanupV496();window.alert(n?n+'日分の古い記録を消しました':'消す記録はありませんでした');}
+        catch(err){window.alert('消せませんでした：'+String(err?.message||err).slice(0,100));}
+        finally{c.disabled=false;}
+      }
+    });
+    document.body.appendChild(el);
+    try{
+      if(typeof g()?.accessStatusV496!=='function')throw Error('接続を確認してください');
+      data=await g().accessStatusV496();
+      if(el.isConnected)paint(el);
+    }catch(err){
+      const n=el.querySelector('.trAccNote');if(n)n.textContent='読み込めませんでした：'+String(err?.message||err).slice(0,120);
+    }
+  };
+  btn?.addEventListener('click',()=>{void open();});
 })();
 </script>
 </body>
