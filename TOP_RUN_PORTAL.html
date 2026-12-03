@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v512 | 2026-12-03 | Parent v511。Rules は v507b のまま。(1) 練習の詳細の「日直当番を手で決める」「役割を設定する」ボタンをやめた（管理画面の⚙と「練習」から。一覧の正当番・副当番の印は残す）。(2)「タイムの目安」の基準記録にも「入力｜スライダー」の切り替えとスライダー（前後15％、±1秒・±10秒。動かすと目安がすぐ変わる）。通信の変更なし。 -->
 <!-- TOP RUN PORTAL v511 | 2026-12-03 | Parent v510。Rules は v507b のまま。目標を立てる（目標設定・ラップ換算）に「入力」と「スライダー」の切り替え（端末に覚える）。入力＝今までの分・秒の選択と「調整 ›」。スライダー＝目標タイムのスライダー（今の目標の前後15％、±1秒・±10秒）と全区間のスライダー（押さずに動かせる。動かした区間は固定、区間名タップで固定・解除、戻す・進む・均等。目標タイムは変わらない）。v508 の下に出る大きな窓はやめた。ラップの配分は保存しない。通信の変更なし。 -->
 <!-- TOP RUN PORTAL v510 | 2026-12-03 | Parent v509。Rules は v507b のまま。日直当番の入口を管理画面の⚙（設定）の中に追加（「アクセス分析」の上）。管理者・開発者だけに表示。中身は v508 の「★ 日直当番」と同じ。通信の変更なし。 -->
 <!-- TOP RUN PORTAL v509 | 2026-12-03 | Parent v508。Rules は v507b のまま。日直：管理画面の「★ 日直当番」とホームの帯が、ログイン直後の役割の確認より先に判定されて出ないことがあったのを修正（ログイン後に何回か確かめ直す・管理画面を開いたときにも確かめる・チャットの読み込みを待たない）。通信の変更なし。 -->
@@ -7619,7 +7620,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v511</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v512</b></div>
   </div>
 </div>
 
@@ -7913,7 +7914,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v511</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v512</b></div>
   </div>
 </div>
 
@@ -14897,6 +14898,7 @@ function portalLapRelayEligibleEvents(){
   const portalTgtFmtV511=t=>{t=Math.max(0,Math.round(t*100)/100);const m=Math.floor(t/60),s=t-m*60;return m+':'+s.toFixed(2).padStart(5,'0');};
   function portalTgtInfoV511(kind){
     if(kind==='lap'){const race=$('portalLapRaceDistance')?.value;const D=race==='custom'?Number($('portalLapCustomDistance')?.value):race==='relay'?Number(portalLapSelectedRelayLeg?.()?.dist):Number(race);return {D,id:'portalLapTargetTime'};}
+    if(kind==='guide')return {D:Number($('portalLapBaseDistance')?.value),id:'portalLapBaseTime'}; // v512：タイムの目安の基準記録
     const m=$('portalGoalMetricPicker')?.value||'';const D=Number(m);return {D:Number.isFinite(D)&&D>0?D:NaN,id:'commonGoal'+m};
   }
   function portalTgtPaintV511(kind){
@@ -14917,22 +14919,25 @@ function portalLapRelayEligibleEvents(){
     if(recenter)portalTgtBaseV511[kind+'@'+D]=sec;
     portalTgtPaintV511(kind);
     if(kind==='lap'){try{portalLapRenderSplits(false);}catch(_){}}
+    else if(kind==='guide'){try{portalLapPresentGuide({quiet:true});}catch(_){}}
     else{try{portalGoalUpdateHandoff?.();}catch(_){}try{window.trGoalLapV508?.sync();}catch(_){}}
   }
   function portalGoalModeInsertV511(){
     const sw=`<div class="trModeV511" role="group" aria-label="決め方の切り替え"><button type="button" data-goal-mode="input">入力</button><button type="button" data-goal-mode="slider">スライダー</button></div>`;
-    for(const id of ['portalGoalViewSetting','portalGoalViewLap']){const card=$(id);if(card&&!card.querySelector('.trModeV511')){const h=card.querySelector('.portalToolHeading');if(h)h.insertAdjacentHTML('afterend',sw);}}
-    const tg=kind=>`<div class="trTgtV511" data-tgt="${kind}" hidden><div class="trTgtTop"><small>目標タイム</small><b data-tv>--</b></div><div class="trGlRange"><span>速く</span><input type="range" aria-label="目標タイム"><span>遅く</span></div><div class="trTgtFine"><button type="button" data-tf="-10">−10秒</button><button type="button" data-tf="-1">−1秒</button><button type="button" data-tf="1">+1秒</button><button type="button" data-tf="10">+10秒</button></div><p class="note">スライダーで大きく、ボタンで1秒・10秒ずつ。${kind==='lap'?'下のラップもすぐ変わります。':'保存は下の「目標タイムを保存」です。'}</p></div>`;
+    for(const id of ['portalGoalViewSetting','portalGoalViewGuide','portalGoalViewLap']){const card=$(id);if(card&&!card.querySelector('.trModeV511')){const h=card.querySelector('.portalToolHeading');if(h)h.insertAdjacentHTML('afterend',sw);}}
+    const tg=kind=>`<div class="trTgtV511" data-tgt="${kind}" hidden><div class="trTgtTop"><small>目標タイム</small><b data-tv>--</b></div><div class="trGlRange"><span>速く</span><input type="range" aria-label="目標タイム"><span>遅く</span></div><div class="trTgtFine"><button type="button" data-tf="-10">−10秒</button><button type="button" data-tf="-1">−1秒</button><button type="button" data-tf="1">+1秒</button><button type="button" data-tf="10">+10秒</button></div><p class="note">スライダーで大きく、ボタンで1秒・10秒ずつ。${kind==='lap'?'下のラップもすぐ変わります。':kind==='guide'?'下の目安もすぐ変わります。':'保存は下の「目標タイムを保存」です。'}</p></div>`;
     const lapField=document.querySelector('[data-flow-time="portalLapTargetTime"]')?.closest('.portalTimeToolInput');
     if(lapField&&!document.querySelector('.trTgtV511[data-tgt="lap"]'))lapField.insertAdjacentHTML('afterend',tg('lap'));
     const gf=$('portalCommonGoalForm');if(gf&&!document.querySelector('.trTgtV511[data-tgt="goal"]'))gf.insertAdjacentHTML('afterend',tg('goal'));
+    const gdField=document.querySelector('[data-flow-time="portalLapBaseTime"]')?.closest('.portalTimeToolInput');
+    if(gdField&&!document.querySelector('.trTgtV511[data-tgt="guide"]'))gdField.insertAdjacentHTML('afterend',tg('guide').replace('<small>目標タイム</small>','<small>基準記録</small>').replace('aria-label="目標タイム"','aria-label="基準記録"'));
     if(!$('portalLapSlideList')){const d=document.createElement('div');d.id='portalLapSlideList';d.className='trLapListV511';d.hidden=true;$('portalLapSplitResults').insertAdjacentElement('afterend',d);}
   }
   function portalGoalModeApplyV511(){
     portalGoalModeInsertV511();
     const m=portalGoalModeV511();$('screen-goal-tools')?.classList.toggle('is-slider-mode',m==='slider');
     document.querySelectorAll('[data-goal-mode]').forEach(b=>b.classList.toggle('is-on',b.dataset.goalMode===m));
-    portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalLapSlideListPaint();try{window.trGoalLapV508?.sync();}catch(_){}
+    portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalTgtPaintV511('guide');portalLapSlideListPaint();try{window.trGoalLapV508?.sync();}catch(_){}
   }
   window.portalGoalModeApplyV511=portalGoalModeApplyV511;
   // ---- ラップ換算：全区間のスライダー ----
@@ -14973,14 +14978,14 @@ function portalLapRelayEligibleEvents(){
     const t=e.target;if(!t.closest?.('#screen-goal-tools'))return;
     if(t.dataset?.lr!=null){portalLapSlideDragging=false;portalLapRenderSplits(false);portalLapSlidePush();portalLapSlideListPaint();return;}
     if(t.closest('.trTgtV511'))return;
-    setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');},0); // 分・秒の選択や距離を変えたとき
+    setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalTgtPaintV511('guide');},0); // 分・秒の選択や距離を変えたとき
   });
   document.addEventListener('click',e=>{
     const m=e.target.closest?.('[data-goal-mode]');if(m){try{localStorage.setItem(GOAL_MODE_KEY_V511,m.dataset.goalMode);}catch(_){}portalGoalModeApplyV511();return;}
     const f=e.target.closest?.('.trTgtV511 [data-tf]');if(f){const kind=f.closest('.trTgtV511').dataset.tgt,{D,id}=portalTgtInfoV511(kind);let cur=portalLapSeconds($(id)?.value);if(!Number.isFinite(cur)||cur<=0)cur=portalTgtBaseV511[kind+'@'+D]||portalTgtDefaultV511[D]||D*.24;
       const nv=cur+Number(f.dataset.tf),b=portalTgtBaseV511[kind+'@'+D]||nv;portalTgtSetV511(kind,nv,nv<b*.85||nv>b*1.15);return;}
-    if(e.target.closest?.('[data-goal-tab],#portalLapRunSplits')){setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalLapSlideListPaint();},80);}
-    if(e.target.closest?.('.flowTimeClear')){setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');},0);return;}
+    if(e.target.closest?.('[data-goal-tab],#portalLapRunSplits')){setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalTgtPaintV511('guide');portalLapSlideListPaint();},80);}
+    if(e.target.closest?.('.flowTimeClear')){setTimeout(()=>{portalTgtPaintV511('lap');portalTgtPaintV511('goal');portalTgtPaintV511('guide');},0);return;}
     const box=e.target.closest?.('#portalLapSlideList');if(!box)return;
     const lv=e.target.closest('[data-lv]');
     if(lv){const a=lv.dataset.lv;
@@ -38808,12 +38813,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         if(!tag){tag=document.createElement('span');b.appendChild(tag);}
         tag.className='tcpTag'+(c==='b'?' b':'');tag.style.marginLeft='6px';tag.textContent=c==='g'?'正当番':'副当番';
       });
-      if(isStaffRole()){
-        let adm=grp.previousElementSibling;
-        if(!adm||!adm.classList?.contains('tcpAdm')){adm=document.createElement('div');adm.className='tcpAdm';grp.insertAdjacentElement('beforebegin',adm);}
-        const html=`<button type="button" class="pri" data-tcp-adm="pick" data-key="${esc(key)}">日直当番を手で決める</button><button type="button" data-tcp-adm="roles">日直当番の役割を設定する</button>${r?`<p>今の当番：正 ${esc(r.mName)}・副 ${esc(r.sName)}（${r.manual?'管理者が決めました':'選手が抽選しました'}）</p>`:''}`;
-        if(adm.dataset.sig!==html){adm.dataset.sig=html;adm.innerHTML=html;}
-      }
+      { const adm=grp.previousElementSibling;if(adm&&adm.classList?.contains('tcpAdm'))adm.remove(); } // v512：練習の詳細のボタンはやめた（管理画面から）
     }
   }
   const once={};
@@ -39275,7 +39275,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #screen-goal-tools:not(.is-slider-mode) .trTgtV511,#screen-goal-tools:not(.is-slider-mode) #portalLapSlideList{display:none!important}
 #screen-goal-tools .trTgtV511[hidden],#screen-goal-tools #portalLapSlideList[hidden]{display:none!important}
 #screen-goal-tools.is-slider-mode #portalLapSplitResults,#screen-goal-tools.is-slider-mode #portalLapAdjustPanel,#screen-goal-tools.is-slider-mode #portalLapSlidePanel{display:none!important}
-#screen-goal-tools.is-slider-mode [data-flow-time="portalLapTargetTime"] .flowTimeControls,#screen-goal-tools.is-slider-mode #portalCommonGoalForm .flowTimeControls{display:none}
+#screen-goal-tools.is-slider-mode [data-flow-time="portalLapBaseTime"] .flowTimeControls,#screen-goal-tools.is-slider-mode [data-flow-time="portalLapTargetTime"] .flowTimeControls,#screen-goal-tools.is-slider-mode #portalCommonGoalForm .flowTimeControls{display:none}
 #screen-goal-tools .trTgtV511{background:#fff;border:1px solid #c9aa43;border-radius:14px;padding:10px 12px;margin:8px 0}
 #screen-goal-tools .trTgtV511 .trTgtTop{display:flex;align-items:baseline;gap:8px}
 #screen-goal-tools .trTgtV511 .trTgtTop small{font-size:12px;font-weight:900;color:#7b6720}
