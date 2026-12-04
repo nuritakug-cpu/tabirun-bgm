@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v518 | 2026-12-04 | Parent v517。Rules v518 が必要（captainRedo を追加、captainDraws に引き直し rd、randomPick に引き直し rd・rc・ex・hist。ほかは v516 と同じ）。引き直し：(1) 日直当番（管理者だけ）：当番の一覧の「引き直す」から、今の正・副を外す／外さないを選び、「管理者がいま引く」か「選手にもう一度引いてもらう」。前の結果は記録に残る。「手で決める」の中の「今の結果を消す」は外した。当番の一覧に抽選担当者（引く権利のある人）と、引いた人・時刻を出す。(2) くじ：作るときに「引き直しできる人」（できない／管理者だけ／管理者と引いた人＝1回だけ）を選ぶ。結果の画面の「引き直す」から、今の結果を外す／外さないを選び、いま引くか、引いた人にもう一度引いてもらう。前の結果は記録に残り、引き直した結果はもう一度知らせる。 -->
 <!-- TOP RUN PORTAL v517 | 2026-12-04 | Parent v516。Rules は v516 のまま。入れなくなるのを防ぐ3か所（ログイン・承認の仕組みと既存データは変えない）：(1) 開いたときにログインが見つからなくても、端末にログインが残っていそうなら少し待って開き直す（最大2回）。すぐに「はじめて登録する／前に使っていた方」を出さない。(2) 新しいUIDを作る直前（新規登録・以前の記録の引継ぎ申請）に、端末に前のログインが残っていたら作らない（前のログインを上書きしない）。(3) 参加承認（memberAccess）が読めなかったときは未承認にせず、最大4回読み直す。読めないままなら、申請ではなく開き直しを案内する。 -->
 <!-- TOP RUN PORTAL v516 | 2026-12-04 | Parent v515。Rules v516 が必要（accessCount／accessTotal に e と t を追加。ほかは v513 と同じ）。(1) v514 で UID確認と一緒に消してしまった見た目の指定（明るいテーマの管理画面の色・カレンダーの7列が画面に収まる指定・ログイン画面の指定）を戻した。(2) 大会の日の入場導線：EVENT BASE／駅伝BASE が接続された大会の開催日に、ヘッダーの下へ「本日のイベントはこちら」（練習の前のお知らせと同じ形）。押すといつもの入場処理。押しても消えず、日が変わると出ない。(3) アクセス集計を大会に広げた：EVENT BASE・駅伝BASE の入場、大会に付いたリンク、ヘッダーの入場導線を、入口（ヘッダー／今までの導線）別に +1。アクセス分析に EVENTS タブ（大会別・リンク別・区分別・利用者別・ヘッダー経由）。開発者だけが読める。 -->
 <!-- TOP RUN PORTAL v515 | 2026-12-04 | Parent v514。Rules は v513 のまま（変更なし）。個人情報の漏洩対策：v356 から HTML に埋め込まれていた過去大会記録（選手の氏名と記録）を完全に削除した（script id="v356-past-import" ごと）。開発者の「参加者・記録」画面は、この大会がない状態で動く（__trPastImpV387 を使う所は、なければ何もしない作り）。保存済みの個人記録（pastRecords）、紐付け、自己ベスト、グラフ、認証・復元は変えていない。 -->
@@ -7674,7 +7675,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v517</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v518</b></div>
   </div>
 </div>
 
@@ -7968,7 +7969,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v517</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v518</b></div>
   </div>
 </div>
 
@@ -23421,6 +23422,24 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       if(!capStaffV506()||!capKeyOkV506(key))throw Error('管理者の権限が必要です');
       await dbMod.remove(ref('captainDraws/'+key));
     };
+    // v518：日直の引き直し（管理者だけ）。前の結果は captainRedo/<練習ID>/h/<回> に残し、外す人を ex（uid をカンマ区切り）に入れる。
+    //   mode 'now'＝管理者がその場で引いた結果を保存、'athletes'＝結果を消して選手がもう一度引く（外した人は当たらない）。
+    gate.captainRedoGetV518=async(key)=>{if(!capKeyOkV506(key))return null;try{return (await dbMod.get(ref('captainRedo/'+key))).val()||null;}catch(_){return null;}};
+    gate.captainRedoV518=async(key,{mode,exclude,draw}={})=>{
+      if(!capStaffV506()||!capKeyOkV506(key)||auth.currentUser?.uid!==gate.uid)throw Error('管理者の権限が必要です');
+      const cur=(await dbMod.get(ref('captainDraws/'+key))).val();if(!cur)throw Error('引き直す結果がありません');
+      const old=(await dbMod.get(ref('captainRedo/'+key))).val()||{};
+      const n=Math.max(0,Math.min(98,Number(old.n)||0));
+      const ex=new Set(String(old.ex||'').split(',').filter(u=>/^[A-Za-z0-9_-]{6,128}$/.test(u)));
+      if(exclude){ex.add(cur.m);ex.add(cur.s);}
+      const h={m:cur.m,s:cur.s,mName:String(cur.mName||'').slice(0,24),sName:String(cur.sName||'').slice(0,24),at:Number(cur.at)||Date.now(),by:String(cur.by),manual:!!cur.manual};
+      const base='captainRedo/'+key+'/';
+      const upd={[base+'h/'+n]:h,[base+'n']:n+1,[base+'ex']:[...ex].join(',').slice(0,1400),[base+'at']:Date.now(),[base+'by']:gate.uid};
+      if(mode==='now'){const row=capCleanV506(draw||{},gate.uid,false);row.rd=n+1;upd['captainDraws/'+key]=row;}
+      else upd['captainDraws/'+key]=null;
+      await dbMod.update(dbMod.ref(db,root),Object.fromEntries(Object.entries(upd).map(([k,v])=>[k,v])));
+      return mode==='now'?(await dbMod.get(ref('captainDraws/'+key))).val():null;
+    };
     let capHistV506=null;
     gate.captainHistoryV506=async(force)=>{
       if(capHistV506&&!force&&Date.now()-capHistV506.at<600000)return capHistV506.v;
@@ -23458,7 +23477,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       const items=rpItemsV513(d.items),n=Object.keys(items).length,w=Math.max(1,Math.min(n,Math.floor(Number(d.w)||1)));
       if(!n)throw Error('くじの中身がありません');
       const aud={};(Array.isArray(d.aud)?d.aud:[]).forEach(u=>{if(/^[A-Za-z0-9_-]{6,128}$/.test(String(u||'')))aud[u]=true;});
-      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w,dr:String(d.dr),drName:String(d.drName||'').slice(0,24),by:gate.uid,byName:String(d.byName||'').slice(0,24),at:Date.now()};
+      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w,dr:String(d.dr),drName:String(d.drName||'').slice(0,24),by:gate.uid,byName:String(d.byName||'').slice(0,24),at:Date.now(),rd:['n','a','d'].includes(d.rd)?d.rd:'a'};
       if(Object.keys(aud).length)row.aud=aud;
       await dbMod.set(ref('randomPick/draws/'+id),row);return row;
     };
@@ -23468,13 +23487,39 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       const res=await dbMod.runTransaction(ref('randomPick/draws/'+id+'/res'),cur=>{if(cur)return;return {p:String(p),at:Date.now(),by:gate.uid};},{applyLocally:false});
       return res.snapshot.val()||null; // 先に決まっていたら、その結果が返る
     };
+    // v518：くじの引き直し。前の結果は hist/<回> に残し、外す番号を ex に入れる。
+    //   管理者（rd が n 以外）：いま引く（mode 'now'）か、引いた人にもう一度引いてもらう（mode 'drawer'＝結果を消す）。
+    //   引いた人（rd が d のときだけ・1回だけ）：いま引く。
+    gate.rpRedoV518=async(id,{mode,exclude,p}={})=>{
+      const uid=auth.currentUser?.uid||'';
+      if(!rpIdOkV513(id)||!uid||uid!==gate.uid)throw Error('本人を確認できません');
+      const d=(await dbMod.get(ref('randomPick/draws/'+id))).val();if(!d||!d.res)throw Error('引き直す結果がありません');
+      const rd=['n','a','d'].includes(d.rd)?d.rd:'a',adm=rpAdmV513(),drawerOk=rd==='d'&&d.dr===uid&&!d.rc;
+      if(!((adm&&rd!=='n')||drawerOk))throw Error('このくじは引き直せません');
+      if(mode==='drawer'&&!adm)throw Error('管理者の権限が必要です');
+      const N=Object.keys(d.items||{}).length,n=Math.max(0,Math.min(98,Number(d.rc)||0));
+      const ex=new Set(String(d.ex||'').split(',').filter(x=>x!=='').map(Number).filter(Number.isFinite));
+      if(exclude)String(d.res.p).split(',').map(Number).forEach(i=>ex.add(i));
+      const allowed=[...Array(N).keys()].filter(i=>!ex.has(i));
+      if(allowed.length<Math.max(1,Math.min(N,Number(d.w)||1)))throw Error('外した分を除くと、くじが足りません');
+      const upd={['hist/'+n]:{p:String(d.res.p),at:Number(d.res.at)||Date.now(),by:String(d.res.by)},rc:n+1};
+      if(ex.size)upd.ex=[...ex].sort((a,b)=>a-b).join(',');
+      if(mode==='drawer')upd.res=null;
+      else{
+        const pi=String(p||'').split(',').map(Number);
+        if(!/^[0-9]{1,2}(,[0-9]{1,2})*$/.test(String(p||''))||pi.some(i=>!allowed.includes(i)))throw Error('結果の形が正しくありません');
+        upd.res={p:String(p),at:Date.now(),by:uid};
+      }
+      await dbMod.update(ref('randomPick/draws/'+id),upd);
+      return (await dbMod.get(ref('randomPick/draws/'+id))).val();
+    };
     gate.rpDeleteV513=async(id)=>{if(!rpAdmV513()||!rpIdOkV513(id))throw Error('管理者の権限が必要です');await dbMod.remove(ref('randomPick/draws/'+id));};
     gate.rpSavedV513=async()=>{if(!rpAdmV513())return {};try{return (await dbMod.get(ref('randomPick/saved'))).val()||{};}catch(_){return {};}};
     gate.rpSaveTplV513=async(id,d)=>{
       if(!rpAdmV513()||!rpIdOkV513(id)||auth.currentUser?.uid!==gate.uid)throw Error('管理者の権限が必要です');
       if(!d){await dbMod.remove(ref('randomPick/saved/'+id));return null;}
       const items=rpItemsV513(d.items),n=Object.keys(items).length;if(!n)throw Error('くじの中身がありません');
-      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w:Math.max(1,Math.min(n,Math.floor(Number(d.w)||1))),dm:['self','any','pick'].includes(d.dm)?d.dm:'self',at:Date.now()};
+      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w:Math.max(1,Math.min(n,Math.floor(Number(d.w)||1))),dm:['self','any','pick'].includes(d.dm)?d.dm:'self',at:Date.now(),rd:['n','a','d'].includes(d.rd)?d.rd:'a'};
       if(row.dm==='pick'&&/^[A-Za-z0-9_-]{6,128}$/.test(String(d.dr||''))){row.dr=String(d.dr);row.drName=String(d.drName||'').slice(0,24);}
       await dbMod.set(ref('randomPick/saved/'+id),row);return row;
     };
@@ -38488,7 +38533,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   function counts(hist){
     const lim=ymd(new Date(Date.now()-30*864e5)),c={},d={};
     for(const [k,v] of Object.entries(hist||{})){if(!v||k.slice(0,10)<lim)continue;
-      [v.m,v.s].forEach(u=>{if(u)c[u]=(c[u]||0)+1;});if(v.by&&!v.manual)d[v.by]=(d[v.by]||0)+1;}
+      [v.m,v.s].forEach(u=>{if(u)c[u]=(c[u]||0)+1;});if(v.by&&!v.manual&&!v.rd)d[v.by]=(d[v.by]||0)+1;}
     return {c,d};
   }
   function holders(info,list,hist){
@@ -38547,7 +38592,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       }
       if(!isAthleteMe())continue;
       if(r){
-        if(seen[info.key])continue;
+        if(seen[info.key+':'+(r.at||0)]||(!r.rd&&seen[info.key]))continue; // v518：引き直したら、もう一度出す
         const mine=r.m===x.uid?'m':r.s===x.uid?'s':'';
         parts.push(mine?`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpMedal">${CROWN}</span><span><span class="tcpK">RANDOM PICK・日直</span><b>あなたは<span class="tcpTag ${mine==='s'?'b':''}">${mine==='m'?'正当番':'副当番'}</span>です</b><small>${esc(t)}</small></span></button>`
           :`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpL"><span class="tcpK">RANDOM PICK・日直</span><b>当番</b><small>${esc(t)}</small></span>${duo(r)}</button>`);
@@ -38598,14 +38643,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     try{
       const [list,hist,roles]=await Promise.all([athletesOf(info.key),history(),rolesNow()]);
       if(list.length<2){msg('参加予定の選手が2人以上いないため、抽選できません。');if(btn)btn.disabled=false;return;}
+      let exV518=new Set();try{const rx=await x.captainRedoGetV518?.(info.key);exV518=new Set(String(rx?.ex||'').split(',').filter(Boolean));}catch(_){}
+      const poolV518=list.filter(p=>!exV518.has(p.uid)); // v518：引き直しで外した人は当たらない
+      if(poolV518.length<2){msg('引き直しで外した人を除くと、選手が2人に足りません。管理者に連絡してください。');if(btn)btn.disabled=false;return;}
       if(!holders(info,list,hist).includes(x.uid)){msg('いまは抽選権がありません。');if(btn)btn.disabled=false;return;}
-      const {m,s}=pickPair(list,hist);
+      const {m,s}=pickPair(poolV518,hist);
       const fx=['card','wheel','tile'][Math.floor(Math.random()*3)];
       const saved=await x.captainDrawV506(info.key,{m:m.uid,s:s.uid,mName:m.name,sName:s.name,rm:roleText(roles),rs:roles.s,fx});
       if(!saved){msg('保存を確認できませんでした。通信を確かめて、もう一度押してください。');if(btn)btn.disabled=false;return;}
       S.draws[info.key]=saved;S.hist=null;
       if(saved.by!==x.uid||saved.m!==m.uid||saved.s!==s.uid){toast('ほかの人が先に引きました');showResult(info,saved,true);return;}
-      run(info,list,saved,fx);
+      run(info,poolV518,saved,fx);
     }catch(e){msg('抽選を保存できませんでした（'+String(e?.message||e).slice(0,60)+'）');if(btn)btn.disabled=false;}
     finally{S.busy=false;}
   }
@@ -38657,7 +38705,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div class="tcpRow g"><div class="crw">${CROWN}</div>${av({uid:r.m,name:r.mName},62,'tcpRingG')}<div><span class="tcpTag">正当番</span><b>${esc(r.mName)}</b><small>${esc(r.rm||'')}</small></div></div>
       <div class="tcpRow b">${av({uid:r.s,name:r.sName},62,'tcpRingB')}<div><span class="tcpTag b">副当番</span><b>${esc(r.sName)}</b><small>${esc(r.rs||'')}</small></div></div>
       ${r.manual?'<div class="tcpBy">管理者が決めました</div>':''}</div><button type="button" class="tcpCta" data-tcp="close">OK</button>`;
-    if(isAthleteMe()&&!info.pv)seenSet(info.key);
+    if(isAthleteMe()&&!info.pv)seenSet(info.key+':'+(r?.at||0));
     if(inPlace&&$('tcpBody')){unstage();$('tcpBody').innerHTML=body;paintAll($('tcpBody'));$('tcpSkip')?.classList.add('ghost');}
     else shell(info,body);
   }
@@ -38733,7 +38781,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div class="tcpUr"><button type="button" data-tcp-x="undo" ${D.i<=0?'disabled':''}>← 1つ戻す</button><button type="button" data-tcp-x="redo" ${D.i>=D.h.length-1?'disabled':''}>進む →</button></div>
       ${D.list.length?D.list.map(p=>`<div class="tcpPick">${av(p,38)}<b>${esc(p.name)}</b><span class="sel"><button type="button" class="${st.m===p.uid?'on m':''}" data-tcp-m="${esc(p.uid)}">正</button><button type="button" class="${st.s===p.uid?'on s':''}" data-tcp-s="${esc(p.uid)}">副</button></span></div>`).join(''):'<p>参加予定の選手がいません。</p>'}
       <div class="tcpR2"><button type="button" class="tcpBtn" data-tcp-x="cancel">やめる</button><button type="button" class="tcpBtn pri" data-tcp-x="ok" ${!st.m||!st.s?'disabled':''}>この2人で決める</button></div>
-      ${S.draws[D.key]?'<button type="button" class="tcpBtn" data-tcp-x="clear">今の結果を消す（選手がもう一度引ける）</button>':''}`);
+      `);
   }
   async function openRoles(){
     const r=await rolesNow(true);const st={m:r.m,s:r.s,x:r.x.slice()};
@@ -38757,6 +38805,27 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const d=t.dataset;
     if(d.tcpX==='cancel'){shut();return;}
     if(d.tcpX==='undo'||d.tcpX==='redo'){if(D.kind==='roles')syncRoles();D.i=Math.max(0,Math.min(D.h.length-1,D.i+(d.tcpX==='undo'?-1:1)));D.st=JSON.parse(D.h[D.i]);D.kind==='pick'?drawPick():drawRoles();return;}
+    if(D.kind==='redo'){
+      const key=D.key,info=D.info;
+      if(d.tcpX==='rnow'){
+        const {pool}=redoPool();if(pool.length<2)return;t.disabled=true;
+        try{
+          const [hist,roles]=await Promise.all([history(),rolesNow()]);
+          const {m,s}=pickPair(pool,hist);const fx=['card','wheel','tile'][Math.floor(Math.random()*3)];
+          const v=await g().captainRedoV518(key,{mode:'now',exclude:D.ex,draw:{m:m.uid,s:s.uid,mName:m.name,sName:s.name,rm:roleText(roles),rs:roles.s,fx}});
+          if(!v)throw Error('保存を確認できませんでした');
+          S.draws[key]=v;S.hist=null;shut();decorateRoster();render();
+          shell(info,'');run(info,pool,v,fx);
+        }catch(e){t.disabled=false;toast('引き直せませんでした：'+String(e?.message||e).slice(0,60));}
+        return;}
+      if(d.tcpX==='rath'){
+        if(!t.dataset.confirm){t.dataset.confirm='1';t.textContent='今の結果を消して、選手が引けるようにします（もう一度押す）';return;}
+        t.disabled=true;
+        try{await g().captainRedoV518(key,{mode:'athletes',exclude:D.ex});S.draws[key]=null;S.hist=null;shut();toast('選手がもう一度引けるようにしました'+(D.ex?'（今の2人は当たりません）':''));decorateRoster();render();}
+        catch(e){t.disabled=false;toast('できませんでした：'+String(e?.message||e).slice(0,60));}
+        return;}
+      return;
+    }
     if(D.kind==='pick'){
       if(d.tcpM!=null||d.tcpS!=null){const st={...D.st};if(d.tcpM!=null){st.m=d.tcpM;if(st.s===st.m)st.s='';}else{st.s=d.tcpS;if(st.m===st.s)st.m='';}D.st=st;push(st);drawPick();return;}
       if(d.tcpX==='ok'){
@@ -38777,6 +38846,34 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         return;}
     }
   });
+  /* v518：引き直し（管理者だけ）。今の当選者を外す／外さない、管理者がいま引く／選手にもう一度引いてもらう を選ぶ。 */
+  async function openRedo(key){
+    if(!isStaffRole())return;const info=practiceInfo(key);if(!info||!S.draws[key])return;
+    sheet('<h2>引き直す</h2><p>読み込んでいます…</p>');
+    let list=[],rx=null;try{[list,rx]=await Promise.all([athletesOf(key),g().captainRedoGetV518(key)]);}catch(_){}
+    D={kind:'redo',key,info,list:list||[],rx,ex:true};drawRedo();
+  }
+  function redoPool(){
+    const r=S.draws[D.key]||{},ex=new Set(String(D.rx?.ex||'').split(',').filter(Boolean));
+    if(D.ex){if(r.m)ex.add(r.m);if(r.s)ex.add(r.s);}
+    return {ex,pool:D.list.filter(p=>!ex.has(p.uid))};
+  }
+  function drawRedo(){
+    const r=S.draws[D.key];if(!r){shut();return;}
+    const {ex,pool}=redoPool();const exNames=D.list.filter(p=>ex.has(p.uid)).map(p=>p.name);
+    const hist=Object.entries(D.rx?.h||{}).sort((a,b)=>+a[0]-+b[0]).map(([i,h])=>(+i+1)+'回目：正 '+esc(h.mName)+'・副 '+esc(h.sName));
+    const few=pool.length<2;
+    sheet(`<h2>引き直す</h2><p>${esc(D.info.label)} の練習・日直当番</p>
+      <div class="tcpRdNow"><span class="tcpTag">正</span> ${esc(r.mName)}　<span class="tcpTag b">副</span> ${esc(r.sName)}</div>
+      <label class="tcpRdTgl"><span>今の正当番・副当番を外して引く</span><input type="checkbox" data-tcp-rex ${D.ex?'checked':''}></label>
+      <p class="tcpRdSub">参加の選手 ${D.list.length}人${exNames.length?'のうち、'+esc(exNames.join('・'))+' を外した '+pool.length+'人':''}から引きます。</p>
+      ${few?'<p class="tcpRdWarn">引ける選手が2人に足りません。</p>':''}
+      <button type="button" class="tcpBtn pri" data-tcp-x="rnow" ${few?'disabled':''}>管理者がいま引く（演出あり）</button>
+      <button type="button" class="tcpBtn" data-tcp-x="rath" ${few?'disabled':''}>選手にもう一度引いてもらう</button>
+      ${hist.length?`<div class="tcpRdHist">前の結果（記録に残っています）<br>${hist.join('<br>')}</div>`:''}
+      <button type="button" class="tcpBtn" data-tcp-x="cancel">やめる</button>`);
+  }
+  document.addEventListener('change',ev=>{const c=ev.target.closest?.('[data-tcp-rex]');if(!c||D?.kind!=='redo')return;D.ex=c.checked;drawRedo();});
   document.addEventListener('focusout',ev=>{if(ev.target.closest?.('#tcpMdV506'))syncRoles();});
 
   /* ---------- v508：管理画面「練習」の ★ 日直当番（今日から2週間の練習の一覧・手で決める・役割） ---------- */
@@ -38797,15 +38894,27 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const list=Object.keys(x?.practices||{}).filter(k=>/^\d{4}-\d{2}-\d{2}(?:-[23])?$/.test(k)).map(practiceInfo).filter(i=>i&&i.startT>=t0.getTime()&&i.startT<until).sort((a,b)=>a.startT-b.startT);
     await Promise.all(list.map(i=>readOnce(i.key)));
     const wd=d=>'日月火水木金土'[d.getDay()];
-    const rows=list.map(i=>{const r=S.draws[i.key],d=new Date(i.startT),o=new Date(i.openT);
-      const st=r?(r.manual?'管理者が決めました':'選手が抽選しました'):now<i.openT?((o.getMonth()+1)+'/'+o.getDate()+'（'+wd(o)+'）'+pad(o.getHours())+':'+pad(o.getMinutes())+'から抽選できます'):now<i.endT?'選手が抽選中です':'決まらずに終わりました';
-      return `<div class="tcpLst"><div class="d"><b>${d.getMonth()+1}/${d.getDate()}</b><small>${wd(d)} ${i.hasStart?esc(String(i.p.start).slice(0,5)):'時間未定'}</small></div><div class="n">${r?`<span class="tcpTag">正</span> ${esc(r.mName)}　<span class="tcpTag b">副</span> ${esc(r.sName)}`:'<em>まだ決まっていません</em>'}<small>${esc(st)}</small></div><button type="button" data-tcp-lpick="${esc(i.key)}">手で決める</button></div>`;}).join('');
-    sheet(`<h2>日直当番</h2><p>今日から2週間の練習。押すと、その練習の当番を手で決められます。</p><button type="button" class="tcpBtn" data-tcp-lroles style="margin:0 0 6px">日直当番の役割を設定する</button>${rows||'<p>この2週間に練習の予定がありません。</p>'}<button type="button" class="tcpBtn" data-tcp-x="cancel">閉じる</button>`);
+    const hm=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'（'+wd(d)+'）'+pad(d.getHours())+':'+pad(d.getMinutes());};
+    // v518：抽選担当者（いま引く権利がある人）を出すため、抽選中の練習だけ参加者を読む
+    let histL={};try{histL=await history();}catch(_){histL={};}
+    const lists={};await Promise.all(list.map(async i=>{if(!S.draws[i.key]&&now>=i.openT&&now<i.allT&&now<i.endT){try{lists[i.key]=await athletesOf(i.key);}catch(_){}}}));
+    const rows=list.map(i=>{const r=S.draws[i.key],d=new Date(i.startT);
+      let who='';
+      if(!r){
+        if(now<i.openT)who='抽選担当者：'+hm(i.openT)+'に決まります';
+        else if(now>=i.endT)who='決まらずに終わりました';
+        else if(now>=i.allT)who='抽選担当者：参加の選手全員';
+        else{const L=lists[i.key]||[];const hs=holders(i,L,histL).map(u=>L.find(p=>p.uid===u)?.name).filter(Boolean);
+          who='抽選担当者：'+(hs.length?hs.join('・'):'参加の選手がまだいません')+'（'+pad(new Date(i.allT).getHours())+':'+pad(new Date(i.allT).getMinutes())+'からは参加の選手全員）';}
+      }else who=(r.manual?'管理者が手で決めました':(r.rd?'管理者が引き直しました':(nameOf(r.by)||'選手')+'が引きました'))+'・'+hm(Number(r.at)||Date.now());
+      return `<div class="tcpLst"><div class="d"><b>${d.getMonth()+1}/${d.getDate()}</b><small>${wd(d)} ${i.hasStart?esc(String(i.p.start).slice(0,5)):'時間未定'}</small></div><div class="n">${r?`<span class="tcpTag">正</span> ${esc(r.mName)}　<span class="tcpTag b">副</span> ${esc(r.sName)}`:'<em>まだ決まっていません</em>'}<small>${esc(who)}</small></div><div class="tcpLstB"><button type="button" data-tcp-lpick="${esc(i.key)}">手で決める</button>${r?`<button type="button" class="g" data-tcp-lredo="${esc(i.key)}">引き直す</button>`:''}</div></div>`;}).join('');
+    sheet(`<h2>日直当番</h2><p>今日から2週間の練習。</p><button type="button" class="tcpBtn" data-tcp-lroles style="margin:0 0 6px">日直当番の役割を設定する</button>${rows||'<p>この2週間に練習の予定がありません。</p>'}<button type="button" class="tcpBtn" data-tcp-x="cancel">閉じる</button>`);
     D={kind:'list'};
   }
   document.addEventListener('click',ev=>{
     if(ev.target.closest('[data-tcp-manage]')){ev.preventDefault();openList();return;}
     const p=ev.target.closest('[data-tcp-lpick]');if(p){openPick(p.dataset.tcpLpick);return;}
+    const rr=ev.target.closest('[data-tcp-lredo]');if(rr){openRedo(rr.dataset.tcpLredo);return;}
     if(ev.target.closest('[data-tcp-lroles]')){openRoles();return;}
   });
   /* ---------- 動かすタイミング ---------- */
@@ -39341,6 +39450,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const itemsOf=d=>Object.keys(d?.items||{}).filter(k=>/^i\d{1,2}$/.test(k)).sort((a,b)=>+a.slice(1)-+b.slice(1)).map(k=>d.items[k]).filter(it=>it&&it.n);
   const winIdx=d=>d?.res?.p?String(d.res.p).split(',').map(Number).filter(Number.isFinite):[];
   const winsOf=d=>{const it=itemsOf(d);return winIdx(d).map(i=>it[i]).filter(Boolean);};
+  const exOf=d=>new Set(String(d?.ex||'').split(',').filter(x=>x!=='').map(Number).filter(Number.isFinite));
+  const seenKey=(id,d)=>id+':'+(Number(d?.rc)||0); // v518：引き直したら、もう一度知らせる
   const fmtDay=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'（'+'日月火水木金土'[d.getDay()]+'）';};
   const fmtAt=t=>{const d=new Date(t);return fmtDay(t)+pad(d.getHours())+':'+pad(d.getMinutes());};
   const short=n=>String(n||'').split(/[ 　]/)[0];
@@ -39369,7 +39480,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         if(d.dr===me)out.push({id,go:true,k:'RANDOM PICK',b:'「'+d.t+'」のくじを引いてください',s:(d.byName||'管理者')+'さんから'});
         continue;
       }
-      if(seen[id])continue;
+      if(seen[seenKey(id,d)])continue;
       const aud=d.aud||{},kidIn=kids.filter(k=>aud[k.u]);
       if(!(aud[me]||d.dr===me||d.by===me||kidIn.length))continue;
       const wins=winsOf(d),myWin=d.k==='m'&&wins.some(w=>w.u===me),kidWin=d.k==='m'?kidIn.filter(k=>wins.some(w=>w.u===k.u)):[];
@@ -39444,7 +39555,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const msg=t=>{const m=$('rpMsg');if(m)m.textContent=t;};
     S.busy=true;msg('準備しています…');
     try{
-      const it=itemsOf(d),idx=pickIdx(it.length,Math.min(it.length,Math.max(1,Number(d.w)||1)));
+      const it=itemsOf(d),exS=exOf(d),allowed=[...Array(it.length).keys()].filter(i=>!exS.has(i));
+      const idx=pickIdx(allowed.length,Math.min(allowed.length,Math.max(1,Number(d.w)||1))).map(j=>allowed[j]).sort((a,b)=>a-b); // v518：引き直しで外した分は当たらない
       const saved=await x.rpResultV513(id,idx.join(','));
       if(!saved){msg('保存を確認できませんでした。通信を確かめて、もう一度押してください。');if(btn)btn.disabled=false;return;}
       d.res=saved;S.draws[id]=d;
@@ -39459,8 +39571,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     if(N<=1){reveal(id,d);return;}
     let c=3;const cd=()=>{stage(`<div class="tcpCount">${c}</div>`);if(--c>0)timers.push(setTimeout(cd,650));else timers.push(setTimeout(go,650));};cd();
     function go(){
-      const show=N>40?it.slice(0,40):it; // 多いときは40枚まで（当たりは必ず入れる）
-      let list=show.map((x,i)=>i);if(N>40){const keep=new Set(win);list=[...win,...[...Array(N).keys()].filter(i=>!keep.has(i)).sort(()=>Math.random()-.5).slice(0,40-win.length)].sort((a,b)=>a-b);}
+      const exS=exOf(d),avail=[...Array(N).keys()].filter(i=>!exS.has(i)||win.includes(i)); // v518：外した分は出さない
+      let list=avail;if(avail.length>40){const keep=new Set(win);list=[...win,...avail.filter(i=>!keep.has(i)).sort(()=>Math.random()-.5).slice(0,40-win.length)].sort((a,b)=>a-b);} // 多いときは40枚まで（当たりは必ず入れる）
       const M=list.length,cls=M>20?'m5':M>9?'m4':'';
       stage(`<div class="tcpStat">DRAWING</div><div class="rpTiles ${cls}">${list.map(i=>tileHtml(it[i],d)).join('')}</div>`);
       const tiles=[...document.querySelectorAll('#rpHS .rpTile')],wpos=win.map(i=>list.indexOf(i)).filter(i=>i>=0);
@@ -39488,9 +39600,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const row=(w,i)=>`<div class="tcpRow g">${d.k==='m'?av(w.u||'',w.n,52,'tcpRingG'):'<span class="tx">'+(i+1)+'</span>'}<div><span class="tcpTag">${wins.length>1?'当選 '+(i+1):'当選'}</span><b>${esc(w.n)}</b></div></div>`;
     const body=`<div class="tcpBar">RESULT<small>${esc(d.t)}</small></div><div class="tcpCard rpRes"><div class="rpHd">「${esc(d.t)}」決定</div>${wins.map(row).join('')}
       <div class="tcpBy">引いた人：${esc(d.drName||'')}・${it.length}${d.k==='t'?'つ':'人'}の中から${wins.length}${d.k==='t'?'つ':'人'}・${esc(fmtAt(d.res?.at||d.at))}</div>
-      <details class="rpAll"><summary>くじの中身を見る</summary><ol>${it.map((v,i)=>`<li class="${win.has(i)?'w':''}">${esc(v.n)}</li>`).join('')}</ol></details></div>
-      <button type="button" class="tcpCta" data-rp="ok">OK</button>${isAdm()?'<button type="button" class="rpDel" data-rp="del">このくじを消す</button>':''}`;
-    seenSet(id);
+      ${histHtml(d)}
+      <details class="rpAll"><summary>くじの中身を見る</summary><ol>${it.map((v,i)=>`<li class="${win.has(i)?'w':''}${exOf(d).has(i)&&!win.has(i)?' x':''}">${esc(v.n)}</li>`).join('')}</ol></details></div>
+      <button type="button" class="tcpCta" data-rp="ok">OK</button>${canRedo(d)?'<button type="button" class="rpRedo" data-rp="redo">引き直す</button>':''}${isAdm()?'<button type="button" class="rpDel" data-rp="del">このくじを消す</button>':''}`;
+    seenSet(seenKey(id,d));
     if(inPlace&&$('rpBody')){OV={...OV,kind:'res',id};unstage();$('rpBody').innerHTML=body;paintAll($('rpBody'));$('rpSkip')?.classList.add('ghost');}
     else shell({kind:'res',id,fromTop:OV?.kind==='top'},'結果',d.t+'・'+fmtDay(d.at),body);
     render();
@@ -39501,11 +39614,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const snap=()=>JSON.stringify(F);
   function push(){U.push(snap());if(U.length>60)U.shift();R=[];}
   function sheet(html){let m=$('rpMdV513');if(!m){m=document.createElement('div');m.className='tcpMd';m.id='rpMdV513';document.body.appendChild(m);}m.innerHTML=`<div class="tcpSh">${html}</div>`;paintAll(m);return m;}
-  const closeSheet=()=>{$('rpMdV513')?.remove();F=null;FX=null;U=[];R=[];};
+  const closeSheet=()=>{$('rpMdV513')?.remove();F=null;FX=null;U=[];R=[];RX=null;};
   function newForm(tplId){
     const v=tplId?S.saved?.[tplId]:null;
-    F=v?{t:v.t,k:v.k,mem:v.k==='m'?itemsOf(v).map(i=>({u:i.u,n:i.n})):[],txt:v.k==='t'?itemsOf(v).map(i=>i.n):['',''],w:v.w||1,dm:v.dm||'self',dr:v.dr||'',drName:v.drName||'',tpl:tplId,view:'form',role:'all'}
-      :{t:'',k:'m',mem:[],txt:['',''],w:1,dm:'self',dr:'',drName:'',tpl:'',view:'form',role:'all'};
+    F=v?{t:v.t,k:v.k,mem:v.k==='m'?itemsOf(v).map(i=>({u:i.u,n:i.n})):[],txt:v.k==='t'?itemsOf(v).map(i=>i.n):['',''],w:v.w||1,dm:v.dm||'self',dr:v.dr||'',drName:v.drName||'',tpl:tplId,view:'form',role:'all',rd:['n','a','d'].includes(v.rd)?v.rd:'a'}
+      :{t:'',k:'m',mem:[],txt:['',''],w:1,dm:'self',dr:'',drName:'',tpl:'',view:'form',role:'all',rd:'a'};
     if(v&&v.k==='t')F.mem=[];if(v&&v.k==='m')F.txt=['',''];
     U=[];R=[];drawForm();
   }
@@ -39527,6 +39640,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div class="rpStep"><i>3</i>だれが引く？</div>
       <div class="rpSeg"><button type="button" data-rpf="dm" data-v="self" class="${F.dm==='self'?'on':''}">自分</button>${F.k==='m'?`<button type="button" data-rpf="dm" data-v="any" class="${F.dm==='any'?'on':''}">メンバーのだれか</button>`:''}<button type="button" data-rpf="dm" data-v="pick" class="${F.dm==='pick'?'on':''}">選んだ人</button></div>
       ${F.dm==='pick'?`<div class="rpSeg">${F.dr?`<button type="button" class="on">${esc(F.drName)}</button>`:''}<button type="button" data-rpf="pickdr">${F.dr?'変える':'＋ 引く人を選ぶ'}</button></div>`:''}
+      <div class="rpStep" style="margin-top:18px">引き直しできる人</div>
+      <div class="rpSeg"><button type="button" data-rpf="rd" data-v="n" class="${F.rd==='n'?'on':''}">できない</button><button type="button" data-rpf="rd" data-v="a" class="${F.rd==='a'?'on':''}">管理者だけ</button><button type="button" data-rpf="rd" data-v="d" class="${F.rd==='d'?'on':''}">管理者と引いた人</button></div>
+      ${F.rd==='d'?'<p class="rpNote">引いた人は1回だけ引き直せます。</p>':''}
       <div class="rpErr" id="rpErr">${esc(err||'')}</div>
       <button type="button" class="tcpBtn pri" data-rpf="go">${esc(goLabel)}</button>
       <button type="button" class="tcpBtn" data-rpf="save">${F.tpl?'いつものくじを上書き保存':'いつものくじに保存'}</button>
@@ -39589,7 +39705,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const aud=[...new Set([...(F.k==='m'?F.mem.map(m=>m.u):[]),dr,me].filter(u=>UID.test(String(u||''))))];
     const id=newId(),btn=document.querySelector('[data-rpf="go"]');if(btn)btn.disabled=true;const fromTop=OV?.kind==='top';
     try{
-      const d=await x.rpCreateV513(id,{t:F.t,k:F.k,items,w:F.w,dr,drName,byName:nameOf(me)||'管理者',aud});
+      const d=await x.rpCreateV513(id,{t:F.t,k:F.k,items,w:F.w,dr,drName,byName:nameOf(me)||'管理者',aud,rd:F.rd});
       S.draws[id]=d;closeSheet();
       if(dr===me){openDraw(id);if(OV)OV.fromTop=fromTop;setTimeout(()=>{if(OV?.kind==='draw'&&OV.id===id)start();},250);}
       else{toast(short(drName)+'さんに「くじを引いて」を届けました');if(OV?.kind==='top')drawTop();else openTop();}
@@ -39601,7 +39717,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const items=F.k==='m'?F.mem.map(m=>({n:m.n,u:m.u})):F.txt.map(s=>({n:String(s).trim()})).filter(i=>i.n);
     if(!items.length){drawForm('くじの中身がありません');return;}
     const id=F.tpl||newId();
-    try{const row=await x.rpSaveTplV513(id,{t:F.t,k:F.k,items,w:F.w,dm:F.dm,dr:F.dr,drName:F.drName});S.saved={...(S.saved||{}),[id]:row};F.tpl=id;toast('いつものくじに保存しました');drawForm();drawTop();}
+    try{const row=await x.rpSaveTplV513(id,{t:F.t,k:F.k,items,w:F.w,dm:F.dm,dr:F.dr,drName:F.drName,rd:F.rd});S.saved={...(S.saved||{}),[id]:row};F.tpl=id;toast('いつものくじに保存しました');drawForm();drawTop();}
     catch(e){drawForm('保存できませんでした（'+String(e?.message||e).slice(0,60)+'）');}
   }
   async function delTpl(){
@@ -39609,6 +39725,47 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     try{await g().rpSaveTplV513(F.tpl,null);delete S.saved[F.tpl];closeSheet();toast('消しました');drawTop();}catch(e){toast('消せませんでした');}
   }
 
+  /* v518：引き直し */
+  function canRedo(d){const x=g(),rd=['n','a','d'].includes(d?.rd)?d.rd:'a';if(!d?.res)return false;return (isAdm()&&rd!=='n')||(rd==='d'&&d.dr===x?.uid&&!d.rc);}
+  function histHtml(d){
+    const it=itemsOf(d),h=Object.entries(d?.hist||{}).sort((a,b)=>+a[0]-+b[0]);if(!h.length)return '';
+    return `<div class="rpHist">引き直し ${h.length}回<br>${h.map(([i,r])=>(+i+1)+'回目：'+esc(String(r?.p||'').split(',').map(Number).map(j=>it[j]?.n).filter(Boolean).join('・'))).join('<br>')}</div>`;
+  }
+  let RX=null;
+  function openRedo(id){const d=S.draws[id];if(!d||!canRedo(d))return;F=null;FX='redo';RX={id,ex:true};drawRedo();}
+  function drawRedo(err){
+    const d=S.draws[RX?.id];if(!d){closeSheet();return;}
+    const x=g(),it=itemsOf(d),ex=exOf(d);if(RX.ex)winIdx(d).forEach(i=>ex.add(i));
+    const left=it.length-[...ex].filter(i=>i<it.length).length,w=Math.max(1,Math.min(it.length,Number(d.w)||1)),few=left<w,u=d.k==='t'?'つ':'人';
+    const other=isAdm()&&d.dr!==x?.uid;
+    sheet(`<h2>引き直す</h2><p>「${esc(d.t)}」</p>
+      <div class="rpLine" style="display:block">今の結果：<b>${esc(winsOf(d).map(v=>v.n).join('・'))}</b></div>
+      <label class="rpLine"><span>今の結果を外して引く</span><input type="checkbox" data-rpx-ex ${RX.ex?'checked':''} style="width:22px;height:22px"></label>
+      <p class="rpNote">${it.length}${u}のうち、残り ${left}${u}から ${w}${u}を引きます。</p>
+      ${few?'<p class="rpErr">残りが足りません。「今の結果を外して引く」を外すか、くじを作り直してください。</p>':''}
+      <div class="rpErr">${esc(err||'')}</div>
+      <button type="button" class="tcpBtn pri" data-rpx="now" ${few?'disabled':''}>${other?'管理者がいま引く（演出あり）':'引き直す（演出あり）'}</button>
+      ${other?`<button type="button" class="tcpBtn" data-rpx="drawer" ${few?'disabled':''}>${esc(short(d.drName))}さんにもう一度引いてもらう</button>`:''}
+      ${!isAdm()?'<p class="rpNote">引いた人が引き直せるのは1回だけです。</p>':''}
+      <button type="button" class="tcpBtn" data-rpf="cancel">やめる</button>`);
+  }
+  async function doRedo(mode,btn){
+    const id=RX?.id,d=S.draws[id],x=g();if(!d)return;if(btn)btn.disabled=true;
+    try{
+      if(mode==='drawer'){
+        if(btn&&!btn.dataset.confirm){btn.dataset.confirm='1';btn.disabled=false;btn.textContent='今の結果を消して、もう一度引いてもらいます（もう一度押す）';return;}
+        const v=await x.rpRedoV518(id,{mode:'drawer',exclude:RX.ex});S.draws[id]=v;closeSheet();toast(short(d.drName)+'さんに「くじを引いて」を届けました');if(OV)openTop();return;
+      }
+      const it=itemsOf(d),ex=exOf(d);if(RX.ex)winIdx(d).forEach(i=>ex.add(i));
+      const allowed=[...Array(it.length).keys()].filter(i=>!ex.has(i)),w=Math.min(allowed.length,Math.max(1,Number(d.w)||1));
+      const p=pickIdx(allowed.length,w).map(j=>allowed[j]).sort((a,b)=>a-b).join(',');
+      const v=await x.rpRedoV518(id,{mode:'now',exclude:RX.ex,p});
+      S.draws[id]=v;closeSheet();const fromTop=!!OV?.fromTop;
+      shell({kind:'draw',id,fromTop},'引き直し',v.t+'・'+fmtDay(v.at),'');run(id,v);
+    }catch(e){if(btn)btn.disabled=false;drawRedo('引き直せませんでした（'+String(e?.message||e).slice(0,60)+'）');}
+  }
+  document.addEventListener('change',ev=>{const c=ev.target.closest?.('[data-rpx-ex]');if(!c||!RX)return;RX.ex=c.checked;drawRedo();});
+  document.addEventListener('click',ev=>{const b=ev.target.closest?.('#rpMdV513 [data-rpx]');if(!b)return;doRedo(b.dataset.rpx,b);});
   /* ---------- 日直当番（いつものくじの一つ） ---------- */
   function openCaptain(){
     F=null;FX='captain';
@@ -39633,6 +39790,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       else if(a==='new'){newForm('');}
       else if(a==='captain')openCaptain();
       else if(a==='start')start();
+      else if(a==='redo'){if(OV?.id)openRedo(OV.id);}
       else if(a==='skip'){const d=OV&&S.draws[OV.id];if(d?.res)showResult(OV.id,d,true);}
       else if(a==='del'){const id=OV?.id;if(!id||!confirm('このくじを消します。結果の帯も消えます。よろしいですか？'))return;g().rpDeleteV513(id).then(()=>{delete S.draws[id];toast('消しました');openTop();}).catch(()=>toast('消せませんでした'));}
       const tp=t.closest('[data-rp-tpl]');if(tp)newForm(tp.dataset.rpTpl);
@@ -39663,6 +39821,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       else if(a==='w-')F.w=Math.max(1,F.w-1);
       else if(a==='w+')F.w=Math.min(count(),F.w+1);
       else if(a==='dm')F.dm=f.dataset.v;
+      else if(a==='rd')F.rd=f.dataset.v;
       drawForm();
       if(a==='addi'){const ins=document.querySelectorAll('[data-rpi]');ins[ins.length-1]?.focus();}
       return;
@@ -39780,5 +39939,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 
+<style id="portal-v518-redo">
+/* v518：日直の一覧（抽選担当者・引き直す）と引き直しの窓 */
+.tcpLstB{display:grid;gap:6px;flex:none}.tcpLstB button.g{background:var(--tcp-acc,#d8b131);border-color:transparent;color:var(--tcp-on,#222)}
+.tcpRdNow{font-size:15px;font-weight:900;padding:10px 12px;border-radius:12px;background:var(--paper2,#e7e5dd);margin:4px 0 10px}
+.tcpRdTgl{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:900;padding:10px 0;border-bottom:1px solid var(--line,#d1cdc2)}
+.tcpRdTgl input{width:22px;height:22px;accent-color:var(--tcp-acc,#d8b131)}
+.tcpRdSub{font-size:12.5px;font-weight:700;color:var(--muted,#7c817e);line-height:1.6;margin:8px 0}
+.tcpRdWarn{font-size:13px;font-weight:900;color:#b3261e;margin:4px 0 8px}
+.tcpRdHist{font-size:12px;font-weight:800;color:var(--muted,#7c817e);border-left:3px solid var(--line,#d1cdc2);padding:4px 8px;margin:10px 0;line-height:1.7}
+</style>
+<style id="portal-v518-rp-redo">
+.rpRedo{display:block;width:100%;margin-top:10px;border:1px solid var(--tcp-acc,#d8b131);background:transparent;color:var(--tcp-acc,#d8b131);border-radius:14px;padding:12px;font:inherit;font-weight:900;cursor:pointer}
+.rpHist{font-size:12px;font-weight:800;color:var(--muted,#7c817e);border-left:3px solid var(--line,#d1cdc2);padding:4px 8px;margin:10px 0 0;line-height:1.7}
+.rpNote{font-size:12px;font-weight:700;color:var(--muted,#7c817e);margin:4px 0 6px}
+.rpAll li.x{text-decoration:line-through;opacity:.6}
+</style>
 </body>
 </html>
