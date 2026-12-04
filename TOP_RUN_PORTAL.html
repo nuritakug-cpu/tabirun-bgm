@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v517 | 2026-12-04 | Parent v516。Rules は v516 のまま。入れなくなるのを防ぐ3か所（ログイン・承認の仕組みと既存データは変えない）：(1) 開いたときにログインが見つからなくても、端末にログインが残っていそうなら少し待って開き直す（最大2回）。すぐに「はじめて登録する／前に使っていた方」を出さない。(2) 新しいUIDを作る直前（新規登録・以前の記録の引継ぎ申請）に、端末に前のログインが残っていたら作らない（前のログインを上書きしない）。(3) 参加承認（memberAccess）が読めなかったときは未承認にせず、最大4回読み直す。読めないままなら、申請ではなく開き直しを案内する。 -->
 <!-- TOP RUN PORTAL v516 | 2026-12-04 | Parent v515。Rules v516 が必要（accessCount／accessTotal に e と t を追加。ほかは v513 と同じ）。(1) v514 で UID確認と一緒に消してしまった見た目の指定（明るいテーマの管理画面の色・カレンダーの7列が画面に収まる指定・ログイン画面の指定）を戻した。(2) 大会の日の入場導線：EVENT BASE／駅伝BASE が接続された大会の開催日に、ヘッダーの下へ「本日のイベントはこちら」（練習の前のお知らせと同じ形）。押すといつもの入場処理。押しても消えず、日が変わると出ない。(3) アクセス集計を大会に広げた：EVENT BASE・駅伝BASE の入場、大会に付いたリンク、ヘッダーの入場導線を、入口（ヘッダー／今までの導線）別に +1。アクセス分析に EVENTS タブ（大会別・リンク別・区分別・利用者別・ヘッダー経由）。開発者だけが読める。 -->
 <!-- TOP RUN PORTAL v515 | 2026-12-04 | Parent v514。Rules は v513 のまま（変更なし）。個人情報の漏洩対策：v356 から HTML に埋め込まれていた過去大会記録（選手の氏名と記録）を完全に削除した（script id="v356-past-import" ごと）。開発者の「参加者・記録」画面は、この大会がない状態で動く（__trPastImpV387 を使う所は、なければ何もしない作り）。保存済みの個人記録（pastRecords）、紐付け、自己ベスト、グラフ、認証・復元は変えていない。 -->
 <!-- TOP RUN PORTAL v514 | 2026-12-04 | Parent v513。Rules は v513 のまま。軽量化の第一歩：使っていない確認用の道具を外した。(1) 過去大会記録の一括取り込み（開発者の設定のボタンと取り込みの処理）を外した。取り込み済みの記録の表示に使うデータと読み取り（__trPastImpV387）は残す。(2) 接続診断ログ（roundtrip）と UID確認（p99）を外した。接続診断ログの1秒ごとの更新もなくなる。ログイン・接続の処理そのものは変えていない。 -->
@@ -6341,6 +6342,7 @@ body.trEventCommsActive #portalNoticeList{display:grid!important}
        if(seen.length===1)return seen[0];
        if(seen.length>1)throw Error('認証復元中に複数UIDが現れました。新規発行を中止しました');
        const x=candidates[0];
+       if(window.__trBeforeNewUidV517)await window.__trBeforeNewUidV517(); // v517：前のログインを上書きしない
        await authMod.setPersistence(x.auth,authMod.browserLocalPersistence);
        const result=await authMod.signInAnonymously(x.auth);
        if(!result?.user?.uid||result.user.uid!==x.auth.currentUser?.uid)throw Error('新規匿名認証の確認に失敗しました');
@@ -6361,6 +6363,54 @@ body.trEventCommsActive #portalNoticeList{display:grid!important}
    return {selected,created,missing:false,candidates};
  }
  window.__TR_COMMON_AUTH_P96__=Object.freeze({resolve,appNames:APP_NAMES});
+})();
+</script>
+<script id="portal-v517-auth-guard">
+/* v517：入れなくなるのを防ぐ（ログインの処理そのものは変えない）。
+   (1) 開いたときにログインが見つからなくても、すぐ「入れない」と決めない。端末にログインが残っていそうなら、少し待って開き直す（最大2回・90秒以内）。
+   (2) 新しいUIDを作る前に、端末に前のログインが残っていないか確かめる。残っていたら作らない（前のログインを上書きしない）。
+   読むのは端末の中だけ。Firebaseへの書き込み・UIDの作成・削除はしない。 */
+(function(){
+  'use strict';
+  const PREFIX='firebase:authUser:AIzaSyDthNBZk7aMzCM0kpZ5QIV39gXztVqM4L0:';
+  const NAMES=['eventbase-rebuild','eventbase-rebuild-v22'];
+  function fromLocal(){try{for(const n of NAMES){const v=JSON.parse(localStorage.getItem(PREFIX+n)||'null');if(v&&v.uid)return true;}}catch(_){}return false;}
+  function fromIdb(){
+    return new Promise(res=>{
+      let done=false;const fin=v=>{if(!done){done=true;res(v);}};
+      setTimeout(()=>fin('unknown'),2500);
+      try{
+        const rq=indexedDB.open('firebaseLocalStorageDb');
+        rq.onerror=()=>fin('unknown');
+        rq.onupgradeneeded=()=>{try{rq.transaction.abort();}catch(_){}fin('none');};
+        rq.onsuccess=()=>{try{const db=rq.result;if(!db.objectStoreNames.contains('firebaseLocalStorage')){db.close();fin('none');return;}
+          const all=db.transaction('firebaseLocalStorage','readonly').objectStore('firebaseLocalStorage').getAll();
+          all.onsuccess=()=>{db.close();fin((all.result||[]).some(x=>NAMES.some(n=>String(x?.fbase_key||'')===PREFIX+n)&&x?.value?.uid)?'found':'none');};
+          all.onerror=()=>{db.close();fin('unknown');};}catch(_){fin('unknown');}};
+      }catch(_){fin('unknown');}
+    });
+  }
+  // 'found'＝端末にログインが残っている、'none'＝無い、'unknown'＝読めなかった
+  async function stored(){if(fromLocal())return 'found';return await fromIdb();}
+  window.__trStoredLoginV517=stored;
+  // (1) ログインが見つからなかったとき：残っていそうなら開き直す。開き直すときは true を返す。
+  window.__trAuthRetryV517=async()=>{
+    try{
+      const st=await stored();if(st==='none')return false;
+      const k='trAuthRetryV517',now=Date.now();
+      let r=null;try{r=JSON.parse(sessionStorage.getItem(k)||'null');}catch(_){}
+      if(!r||now-r.t>90000)r={t:now,n:0};
+      if(r.n>=2)return false;
+      r.n++;try{sessionStorage.setItem(k,JSON.stringify(r));}catch(_){return false;}
+      console.log('[PORTAL Auth v517] ログインの読み込みを確認できないため、開き直します（'+r.n+'回目・'+st+'）');
+      setTimeout(()=>location.reload(),1000*r.n);
+      return true;
+    }catch(_){return false;}
+  };
+  // (2) 新しいUIDを作る直前に呼ぶ。前のログインが残っていたら止める。
+  window.__trBeforeNewUidV517=async()=>{
+    if((await stored())==='found')throw Error('この端末に前のログインが残っています。新しい登録はしません。アプリを完全に閉じて、もう一度開いてください。');
+  };
 })();
 </script>
 <style id="portal-v109-requested-ui-cleanup-20261028">
@@ -7624,7 +7674,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v516</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v517</b></div>
   </div>
 </div>
 
@@ -7918,7 +7968,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v516</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v517</b></div>
   </div>
 </div>
 
@@ -25072,6 +25122,7 @@ try{
         // Only the submit handler with explicit confirmation calls this route.
         if(!resuming&&!recovering){
           // Only the explicit participant enrollment submit path may create an anonymous UID.
+          if(window.__trBeforeNewUidV517)await window.__trBeforeNewUidV517(); // v517：前のログインを上書きしない
           await authMod.setPersistence(auth,authMod.browserLocalPersistence); // reject ephemeral Auth before new UID issuance
           const result=await authMod.signInAnonymously(auth);
           ownIncompleteEnrollmentUid=result.user.uid;
@@ -25106,6 +25157,8 @@ try{
       // enrollment until its canonical profile write has ACKed.
       if(enrolling)return;
       reset();const seq=generation;
+      if(!user&&window.__trAuthRetryV517&&await window.__trAuthRetryV517())return; // v517：すぐ「入れない」と決めず、開き直して読み直す
+      if(seq!==generation)return;
       if(!user){status('この起動領域に既存の本人UIDはありません。ホーム画面PWAとSafariは別領域の場合があります。元の本人引継ぎを行うまで新UIDは生成しません');ui?.applyEntryError('本人引継ぎが必要です。既存UIDの再登録・新規発行をせず、残っている本人認証または正規の復旧経路を確認してください');window.__TR_PARTICIPANT_ENTRY__?.noSession();return;}
       try{
         const uid=user.uid;
@@ -25164,14 +25217,27 @@ try{
         // Confirm the SAME existing memberAccess identity that RTDB Rules use.
         // Staff use verified portalRoles instead. Do not create new Auth/UID/binding.
         if(gate.role==='participant'){
-try{
-            const access=await dbMod.get(ref('memberAccess/'+uid));
-            if(seq!==generation||auth.currentUser?.uid!==uid)return;
-            gate.memberApproved=access.val()?.active===true&&access.val()?.profileId===gate.profileId;
-          }catch(error){
-            if(seq!==generation||auth.currentUser?.uid!==uid)return;
-            gate.memberApproved=false;
-            status('参加者の利用承認を確認できません：'+String(error?.code||error?.message||error).slice(0,80));
+          // v517：読めなかったときは「未承認」にしない。少し待って最大4回読み直す。読めないままなら、申請ではなく開き直しを案内する。
+          let accessRead=false;
+          for(let i=0;i<4&&!accessRead;i++){
+            try{
+              if(i)await new Promise(r=>setTimeout(r,800*Math.pow(2,i-1)));
+              if(seq!==generation||auth.currentUser?.uid!==uid)return;
+              const access=await dbMod.get(ref('memberAccess/'+uid));
+              if(seq!==generation||auth.currentUser?.uid!==uid)return;
+              gate.memberApproved=access.val()?.active===true&&access.val()?.profileId===gate.profileId;
+              accessRead=true;
+            }catch(error){
+              if(seq!==generation||auth.currentUser?.uid!==uid)return;
+              gate.memberApproved=false;
+              status('参加者の利用承認を確認できません（'+(i+1)+'回目）：'+String(error?.code||error?.message||error).slice(0,80));
+            }
+          }
+          if(!accessRead){
+            gate.roleVerified=false;
+            ui?.applyVerifiedRole('unverified','');
+            window.__TR_PARTICIPANT_ENTRY__?.failed('通信が不安定で、参加承認を確認できませんでした。申請はしなくて大丈夫です。電波のよい所で、アプリを開き直してください。');
+            return;
           }
           if(!gate.memberApproved){
             gate.roleVerified=false;
