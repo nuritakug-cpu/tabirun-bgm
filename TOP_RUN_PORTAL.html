@@ -1,3 +1,5 @@
+<!-- TOP RUN PORTAL v514 | 2026-12-04 | Parent v513。Rules は v513 のまま。軽量化の第一歩：使っていない確認用の道具を外した。(1) 過去大会記録の一括取り込み（開発者の設定のボタンと取り込みの処理）を外した。取り込み済みの記録の表示に使うデータと読み取り（__trPastImpV387）は残す。(2) 接続診断ログ（roundtrip）と UID確認（p99）を外した。接続診断ログの1秒ごとの更新もなくなる。ログイン・接続の処理そのものは変えていない。 -->
+<!-- TOP RUN PORTAL v513 | 2026-12-04 | Parent v512。Rules v513 が必要（randomPick を追加。ほかは v507b と同じ）。ランダム抽選（RANDOM PICK）を追加：管理画面の⚙「ランダム抽選」から、くじを3つ決めるだけで作る（(1)何を決める？ (2)くじの中身＝メンバー／自分で書く（もの・お題）と当たりの数 (3)だれが引く？＝自分／メンバーのだれか／選んだ人）。作れるのは管理者・開発者だけ。いつものくじに保存できる。日直当番はいつものくじの一つ（当番の一覧・手で決める・役割の文章・選手に見える画面の見本）。引く人が別の人なら、その人のホームに「くじを引いて」の帯。結果は関わった人とその家族のホームに帯（見たら消える・3日で消える）。保存先 randomPick/draws/<id>（結果 res は引く人本人が1回だけ）、randomPick/saved/<id>。監視は最新30件だけ。日直の帯の小さい見出しを「RANDOM PICK・日直」に。 -->
 <!-- TOP RUN PORTAL v512 | 2026-12-03 | Parent v511。Rules は v507b のまま。(1) 練習の詳細の「日直当番を手で決める」「役割を設定する」ボタンをやめた（管理画面の⚙と「練習」から。一覧の正当番・副当番の印は残す）。(2)「タイムの目安」の基準記録にも「入力｜スライダー」の切り替えとスライダー（前後15％、±1秒・±10秒。動かすと目安がすぐ変わる）。通信の変更なし。 -->
 <!-- TOP RUN PORTAL v511 | 2026-12-03 | Parent v510。Rules は v507b のまま。目標を立てる（目標設定・ラップ換算）に「入力」と「スライダー」の切り替え（端末に覚える）。入力＝今までの分・秒の選択と「調整 ›」。スライダー＝目標タイムのスライダー（今の目標の前後15％、±1秒・±10秒）と全区間のスライダー（押さずに動かせる。動かした区間は固定、区間名タップで固定・解除、戻す・進む・均等。目標タイムは変わらない）。v508 の下に出る大きな窓はやめた。ラップの配分は保存しない。通信の変更なし。 -->
 <!-- TOP RUN PORTAL v510 | 2026-12-03 | Parent v509。Rules は v507b のまま。日直当番の入口を管理画面の⚙（設定）の中に追加（「アクセス分析」の上）。管理者・開発者だけに表示。中身は v508 の「★ 日直当番」と同じ。通信の変更なし。 -->
@@ -7620,7 +7622,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v512</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v514</b></div>
   </div>
 </div>
 
@@ -7892,8 +7894,8 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
     </section>
 
     <section class="portalManagementSettingsSection" id="trCaptainSectionV510" hidden>
-      <div class="portalPanelHead"><small>TODAY'S CAPTAIN</small><b>日直当番</b></div>
-      <button type="button" class="trAccOpen" data-tcp-manage="gear"><span>日直当番を見る・決める<small>今日から2週間の当番の確認・手で決める・役割の設定（管理者・開発者）</small></span><strong>›</strong></button>
+      <div class="portalPanelHead"><small>RANDOM PICK</small><b>ランダム抽選</b></div>
+      <button type="button" class="trAccOpen" data-rp-open="gear"><span>ランダム抽選を開く<small>くじを作る・いつものくじ（日直当番もここ）・最近の結果（管理者・開発者）</small></span><strong>›</strong></button>
     </section>
 
     <section class="portalManagementSettingsSection" id="trAccessSectionV498" hidden>
@@ -7914,7 +7916,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v512</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v514</b></div>
   </div>
 </div>
 
@@ -23386,6 +23388,40 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       let rows={};try{rows=(await dbMod.get(ref('practiceResponses/'+key))).val()||{};}catch(_){rows={};}
       capRespV506[key]={at:Date.now(),rows};return rows;
     };
+    // v513：ランダム抽選（RANDOM PICK）。保存先は randomPick/draws/<id>（くじ1回分）と randomPick/saved/<id>（いつものくじ）。
+    //   作る・消す・いつものくじは管理者・開発者だけ。結果（res）は「引く人」本人が1回だけ書ける（transaction）。見るのは最新30件だけ。
+    const rpAdmV513=()=>gate.roleVerified===true&&['developer','admin'].includes(gate.role);
+    const rpIdOkV513=k=>/^[a-z0-9]{8,24}$/.test(String(k||''));
+    const rpItemsV513=(items)=>{const o={};(Array.isArray(items)?items:[]).map(it=>({n:String(it?.n||'').trim().slice(0,40),u:String(it?.u||'')})).filter(it=>it.n).slice(0,99).forEach((it,i)=>{const r={n:it.n};if(/^[A-Za-z0-9_-]{6,128}$/.test(it.u))r.u=it.u;o['i'+i]=r;});return o;};
+    gate.rpWatchV513=(cb)=>{
+      try{return dbMod.onValue(dbMod.query(ref('randomPick/draws'),dbMod.orderByKey(),dbMod.limitToLast(30)),snap=>{try{cb(snap.val()||{},null);}catch(_){}},err=>{try{cb(null,err);}catch(_){}});}
+      catch(e){try{cb(null,e);}catch(_){}return ()=>{};}
+    };
+    gate.rpCreateV513=async(id,d)=>{
+      if(!rpAdmV513()||!rpIdOkV513(id)||auth.currentUser?.uid!==gate.uid)throw Error('管理者の権限が必要です');
+      const items=rpItemsV513(d.items),n=Object.keys(items).length,w=Math.max(1,Math.min(n,Math.floor(Number(d.w)||1)));
+      if(!n)throw Error('くじの中身がありません');
+      const aud={};(Array.isArray(d.aud)?d.aud:[]).forEach(u=>{if(/^[A-Za-z0-9_-]{6,128}$/.test(String(u||'')))aud[u]=true;});
+      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w,dr:String(d.dr),drName:String(d.drName||'').slice(0,24),by:gate.uid,byName:String(d.byName||'').slice(0,24),at:Date.now()};
+      if(Object.keys(aud).length)row.aud=aud;
+      await dbMod.set(ref('randomPick/draws/'+id),row);return row;
+    };
+    gate.rpResultV513=async(id,p)=>{
+      if(!rpIdOkV513(id)||!gate.uid||auth.currentUser?.uid!==gate.uid)throw Error('本人を確認できません');
+      if(!/^[0-9]{1,2}(,[0-9]{1,2})*$/.test(String(p||'')))throw Error('結果の形が正しくありません');
+      const res=await dbMod.runTransaction(ref('randomPick/draws/'+id+'/res'),cur=>{if(cur)return;return {p:String(p),at:Date.now(),by:gate.uid};},{applyLocally:false});
+      return res.snapshot.val()||null; // 先に決まっていたら、その結果が返る
+    };
+    gate.rpDeleteV513=async(id)=>{if(!rpAdmV513()||!rpIdOkV513(id))throw Error('管理者の権限が必要です');await dbMod.remove(ref('randomPick/draws/'+id));};
+    gate.rpSavedV513=async()=>{if(!rpAdmV513())return {};try{return (await dbMod.get(ref('randomPick/saved'))).val()||{};}catch(_){return {};}};
+    gate.rpSaveTplV513=async(id,d)=>{
+      if(!rpAdmV513()||!rpIdOkV513(id)||auth.currentUser?.uid!==gate.uid)throw Error('管理者の権限が必要です');
+      if(!d){await dbMod.remove(ref('randomPick/saved/'+id));return null;}
+      const items=rpItemsV513(d.items),n=Object.keys(items).length;if(!n)throw Error('くじの中身がありません');
+      const row={t:String(d.t||'').trim().slice(0,40),k:d.k==='t'?'t':'m',items,w:Math.max(1,Math.min(n,Math.floor(Number(d.w)||1))),dm:['self','any','pick'].includes(d.dm)?d.dm:'self',at:Date.now()};
+      if(row.dm==='pick'&&/^[A-Za-z0-9_-]{6,128}$/.test(String(d.dr||''))){row.dr=String(d.dr);row.drName=String(d.drName||'').slice(0,24);}
+      await dbMod.set(ref('randomPick/saved/'+id),row);return row;
+    };
     gate.saveNotice=async({id,date,title,body,images})=>{
       ensure('notices');
       const key=/^n[A-Za-z0-9_]+$/.test(id||'')?id:'n'+Date.now()+'_'+Math.random().toString(36).slice(2,11);
@@ -25706,64 +25742,6 @@ try{
  });
 })();
 </script>
-<script id="roundtrip-readonly-diagnostic-20261023">
-(function(){
-'use strict';
-const records=[];
-const started=Date.now();
-let stage='初期化';
-let box=null;
-function display(){
-  if(!box)return;
-  const pre=box.querySelector('pre');
-  if(pre)pre.textContent='段階: '+stage+' / 経過 '+Math.round((Date.now()-started)/1000)+'秒\n'+records.slice(-15).join('\n');
-}
-function mount(){
-  if(box)return;
-  const screen=document.getElementById('screen-management-settings');
-  if(!screen)return;
-  // Diagnostic stays inside the authorized management SETTINGS screen only.
-  const anchor=screen.querySelector('#portalConnectionDetails');
-  if(!anchor)return;
-  box=document.createElement('details');
-  box.id='roundtripReadonlyDiagnostic';
-  box.style.cssText='box-sizing:border-box;max-width:100%;margin:12px 0 16px;background:#101820;color:#fff;border:1px solid #c49f22;border-radius:12px;padding:10px;font:12px/1.5 system-ui,sans-serif;';
-  const summary=document.createElement('summary');
-  summary.textContent='接続診断ログ（必要なときに開く）';
-  summary.style.cssText='cursor:pointer;font-weight:900;user-select:none;padding:3px 0';
-  const toolbar=document.createElement('div');
-  toolbar.style.cssText='display:flex;justify-content:flex-end;padding:8px 0 2px';
-  const copy=document.createElement('button');
-  copy.textContent='ログをコピー';
-  copy.type='button';
-  copy.style.cssText='padding:7px 10px;border-radius:7px;background:#fff;color:#101820;border:0;font-size:12px;font-weight:700;';
-  copy.onclick=()=>{
-    const t=records.join('\n');
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).catch(()=>prompt('診断記録',t));
-    else prompt('診断記録',t);
-  };
-  toolbar.appendChild(copy);
-  const pre=document.createElement('pre');
-  pre.style.cssText='max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.45 monospace;margin:7px 0 0';
-  box.append(summary,toolbar,pre);
-  anchor.insertAdjacentElement('afterend',box);
-  display();
-}
-window.__roundtripDiag=function(label,value){
-  stage=String(label||'不明');
-  const message=String(value?.code||value?.message||value||'').slice(0,180).replace(/AIza[0-9A-Za-z_-]+/g,'[hidden]');
-  records.push(new Date().toLocaleTimeString('ja-JP',{hour12:false})+' '+stage+(message?' : '+message:''));
-  if(records.length>30)records.shift();
-  mount();display();
-};
-document.addEventListener('DOMContentLoaded',mount,{once:true});
-if(document.readyState!=='loading')mount();
-window.addEventListener('error',e=>window.__roundtripDiag('JS ERROR',e.message));
-window.addEventListener('unhandledrejection',e=>window.__roundtripDiag('PROMISE ERROR',e.reason));
-window.__roundtripDiag('起動','standalone='+Boolean(window.matchMedia?.('(display-mode: standalone)').matches));
-setInterval(display,1000);
-})();
-</script>
 <script id="top-run-stage3-device-registration-20261023">
 /* Stage3 device enrollment for existing identity. This block introduces no Firebase
    initialisation, listener, Auth issuance, saved token, or formal delivery trigger. */
@@ -26667,141 +26645,8 @@ setInterval(display,1000);
 })();
 </script>
 
-<!-- P99 UID check / iPhone Safari and home-screen standalone / READ-ONLY REVIEW FILE. Not published. -->
-<style id="p99-uid-visibility-review-style">
-#p99UidCheckOnly{all:initial;position:fixed;left:8px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483600;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,Meiryo,sans-serif;font-size:13px;color:#111}
-#p99UidCheckOnly button{box-sizing:border-box;min-height:38px;border:1px solid #ad9742;background:#211f1b;color:#fff5cb;border-radius:9px;padding:7px 9px;font-size:12px;font-weight:750}
-#p99UidCheckOnly .p99UidPanel{box-sizing:border-box;position:absolute;left:0;bottom:46px;width:min(360px,calc(100vw - 16px));max-height:55dvh;overflow:auto;box-shadow:0 10px 34px #0007;border:2px solid #b69f45;border-radius:12px;background:#f9f8f3;color:#222;padding:13px}
-#p99UidCheckOnly .p99UidPanel[hidden]{display:none!important}
-#p99UidCheckOnly h3{margin:0 0 8px;font-size:15px;color:#222}
-#p99UidCheckOnly p{margin:7px 0;font-size:12px;line-height:1.45;color:#333}
-#p99UidCheckOnly textarea{display:block;width:100%;min-height:172px;box-sizing:border-box;background:white;color:#111;border:1px solid #aaa;border-radius:7px;padding:9px;font:12px/1.55 ui-monospace,monospace;resize:vertical;overflow-wrap:anywhere}
-#p99UidCheckOnly .p99UidButtons{display:flex;gap:7px;margin-top:8px}
-#p99UidCheckOnly .p99UidButtons button{flex:1;min-height:41px;background:#3b4543;color:#fff}
 
-/* P101 calendar fit: 1fr columns could not shrink below the 43px day cell (aspect-ratio + min-height),
-   so the 7-column grid overflowed on narrow screens / Android font scaling. Let columns shrink; height follows width. */
-#calendar,.calendarCard{max-width:100%;box-sizing:border-box}
-#calendar .week,#calendar .days,#calendar .portalFullWeek,#calendar .portalFullDays,
-.calendarCard .week,.calendarCard .days,.calendarCard .portalFullWeek,.calendarCard .portalFullDays{
-  grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;box-sizing:border-box}
-#calendar .day,#calendar .portalFullDay,.calendarCard .day,.calendarCard .portalFullDay{
-  min-width:0;min-height:0;width:100%;box-sizing:border-box;aspect-ratio:1/1;overflow:hidden}
-#calendar .calHead,.calendarCard .calHead{flex-wrap:wrap;min-width:0}
-#calendar .calKey,.calendarCard .calKey{flex-wrap:wrap;min-width:0}
 
-#portalGateSteps{margin:12px 0;padding:12px 14px;border-radius:12px;background:rgba(228,202,88,.12);border:1px solid rgba(228,202,88,.45);color:#fff;font-size:14px;line-height:1.7}
-#portalGateSteps ol{margin:6px 0 0;padding-left:1.4em}
-#portalGateSteps p{margin:8px 0 0;font-size:13px;color:#f0e6b9}
-#portalParticipantIdentityGate:has(#portalParticipantLoginRetry:not([hidden])) .portalParticipantSplashLogo{width:72px}
-#portalParticipantIdentityGate:has(#portalParticipantLoginRetry:not([hidden])) .portalParticipantSplash{margin:0 0 6px}
-#portalParticipantLoginRetry{font-size:17px;min-height:54px}
-.portalVersionPill{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin:2px 0 14px;padding:7px 12px;border-radius:999px;background:#2b3130;color:#ffe367;font-size:12px;line-height:1.3;font-weight:800;letter-spacing:.02em}
-.portalVersionPill b{font-size:14px;color:#fff}
-.portalVersionPill .portalVersionDiag{color:#d8e0de;font-weight:700}
-#screen-management-settings #portalMovedAccessSection .portalManageAccessDisclosure{border:1px solid var(--pc-panel-soft-border,var(--line,#528080));border-radius:12px;margin:0;overflow:hidden;color:#f2faf9}
-#screen-management-settings #portalMovedAccessSection .portalManageAccessDisclosure>summary{cursor:pointer;padding:14px 15px;font-weight:900;font-size:14px;line-height:1.5;color:#f2faf9;list-style-position:inside}
-#screen-management-settings #portalManagementAccessBody{padding:0 12px 12px}
-#screen-management-settings #portalIdentityLinkDeveloper{margin:0 0 15px!important}
-/* v105: settings (gear) screens follow the HOME colours (cream cards, dark text); dark themes keep their own look. */
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) .portalVersionPill{background:#eceae4;color:var(--gold-deep,#8a6d12);border:1px solid #d8d4c9}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) .portalVersionPill b{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) .portalVersionPill .portalVersionDiag{color:var(--muted,#656b69)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalManagementSettingsSection{background:rgba(250,249,245,.96);border:1px solid #d8d4c9;color:var(--ink,#2e3433);box-shadow:0 6px 18px rgba(46,52,51,.07)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalManagementSettingsSection>.portalPanelHead b{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalManagementSettingsSection>.portalPanelHead small{color:var(--gold-deep,#8a6d12)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalConnectionDetails,html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalConnectionDetails summary{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalManagementExtras{color:var(--ink,#2e3433);border-color:#d8d4c9;background:#f3f1ea}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalManageMoreTabs button{background:#eceae4;color:var(--ink,#2e3433);border-color:#d8d4c9}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalMovedAccessSection .portalManageAccessDisclosure{background:#f3f1ea;border-color:#d8d4c9;color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalMovedAccessSection .portalManageAccessDisclosure>summary{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalIdentityLinkDeveloper{background:rgba(250,249,245,.96)!important;color:var(--ink,#2e3433)!important;border:1px solid #d8d4c9!important}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalIdentityLinkDeveloper summary{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalIdentityLinkDeveloper hr{border-top-color:#d8d4c9!important}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalIdentityLinkDeveloper button{background:#2e3433;color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:800}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #portalIdentityLinkDeveloper button:disabled{opacity:.45}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #roundtripReadonlyDiagnostic{background:#f3f1ea!important;color:var(--ink,#2e3433)!important;border:1px solid #d8d4c9!important}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings #roundtripReadonlyDiagnostic pre{color:var(--ink,#2e3433)}
-html:not([data-portal-personal-color="winter"]):not([data-portal-personal-color="matte"]) #screen-management-settings .portalRoleBadge{background:#eceae4;color:var(--ink,#2e3433);border:1px solid #d8d4c9}
-.portalEventSupportChoice{border-left:0!important;padding:0!important}
-.portalEventSupportChoice p{color:inherit;opacity:.78}
-.portalRsvpOptions.portalRsvpOptionsSingle{grid-template-columns:minmax(0,1fr)}
-.portalEventSupportChoice .portalRsvpOptions button{width:100%}
-/* v107: buttons that cannot be pressed look clearly different (grey, no shadow, not-allowed cursor). */
-.portalParticipantGateCard button:disabled{background:#6b726f!important;border-color:#6b726f!important;color:#cfd5d2!important;cursor:not-allowed;opacity:1!important;box-shadow:none!important}
-.portalParticipantGateCard .portalHandoffSecondary:disabled{background:transparent!important;border-color:#5b625f!important;color:#8d9591!important}
-#portalParticipantRoleNext:disabled{opacity:1!important}
-.portalParticipantGateCard .portalRoleOption:disabled{background:#3a403e!important;border-color:#555c59!important;color:#8d9591!important}
-/* v108: one clear path. Old confusing entrances are hidden; plain-language boxes are styled. */
-#portalIdentityLinkOpen,#portalExistingParticipantStart{display:none!important}
-.portalWaitTips{margin:12px 0;padding:12px 14px;border-radius:12px;background:rgba(228,202,88,.12);border:1px solid rgba(228,202,88,.45);color:#fff;font-size:14px;line-height:1.75}
-.portalWaitTips ol{margin:6px 0 0;padding-left:1.4em}
-.portalContactBox{margin:12px 0;padding:12px 14px;border-radius:12px;background:#242c29;border:1px solid #a9a58a;color:#fff}
-.portalContactBox .portalContactLead{margin:0 0 8px;font-size:14px;line-height:1.7;font-weight:800}
-.portalContactBox pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:10px;border-radius:10px;background:rgba(228,202,88,.12);border:1px solid rgba(228,202,88,.45);font:14.5px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif}
-.portalApprovalBanner{margin:14px 0;padding:18px 14px;border-radius:14px;text-align:center;border:2px solid #e4c74d;background:rgba(228,199,77,.14);color:#fff}
-:where(html:not(.portalAndroidHomeFontMatch)) .portalApprovalBanner .portalApprovalBig{display:block;font-size:30px;font-weight:950;letter-spacing:.08em;color:#e4c74d;line-height:1.3}
-:where(html.portalAndroidHomeFontMatch) .portalApprovalBanner .portalApprovalBig{display:block;font-size:30px;font-weight:800;letter-spacing:.08em;color:#e4c74d;line-height:1.3}
-.portalApprovalBanner .portalApprovalLead{display:block;margin-top:8px;font-size:15px;font-weight:800;line-height:1.7}
-.portalApprovalBanner ul{margin:10px 0 0;padding:0;list-style:none;text-align:left;font-size:14px;line-height:1.8}
-.portalApprovalBanner li::before{content:"✓ ";color:#e4c74d;font-weight:900}
-.portalApprovalBanner.portalApprovalStepNeeded{border-color:#7fd1c4;background:rgba(127,209,196,.12)}
-.portalApprovalBanner.portalApprovalStepNeeded .portalApprovalBig{color:#7fd1c4}
-.portalContactBox .portalContactDone{margin:8px 0 0;font-size:13px;color:#f0e6b9}
-</style>
-<style>#p99UidCheckOnly{display:none!important}</style>
-<div id="p99UidCheckOnly">
-  <button type="button" id="p99UidToggle">UID確認</button>
-  <section id="p99UidPanel" class="p99UidPanel" hidden aria-label="UID確認 読み取りのみ">
-    <h3>現在の本人認証 UID（読み取りのみ）</h3>
-    <p>Safari／ホーム画面アプリでそれぞれ表示してください。新しいUIDを作成しません。</p>
-    <textarea id="p99UidResult" readonly spellcheck="false" aria-label="UID確認結果"></textarea>
-    <div class="p99UidButtons">
-      <button type="button" id="p99UidCopy">UIDをコピー</button>
-      <button type="button" id="p99UidClose">閉じる</button>
-    </div>
-    <p id="p99UidHint" aria-live="polite">※この診断用HTMLは未公開です。</p>
-  </section>
-</div>
-<script id="p99-uid-only-no-firebase">
-(()=>{
-  const root=document.getElementById('p99UidCheckOnly');
-  const panel=document.getElementById('p99UidPanel');
-  const result=document.getElementById('p99UidResult');
-  const hint=document.getElementById('p99UidHint');
-  let refreshTimer=null;
-  const get=()=>typeof window.__TR_P99_READ_ONLY_UID__==='function'?window.__TR_P99_READ_ONLY_UID__():null;
-  const render=()=>{
-    const state=get();
-    const mode=(window.matchMedia?.('(display-mode: standalone)')?.matches||navigator.standalone===true)?'ホーム画面アプリ':'Safari／ブラウザ';
-    const uid=state?.selectedUid||'(認証復元中・未取得)';
-    const lines=[
-      '表示環境: '+mode,
-      'ページ: '+location.pathname,
-      'PORTAL選択中 UID: '+uid,
-      '匿名Auth: '+(state?String(state.selectedAnonymous):'未確認'),
-      '本人ゲート UID: '+(state?.gateUid||'(まだ確定していない)'),
-      'Auth名: '+(state?.selectedApp||'(認証復元中)'),
-      'eventbase-rebuild UID: '+(state?.legacyUid||'(未認証)'),
-      'eventbase-rebuild-v22 UID: '+(state?.v22Uid||'(未認証)'),
-      '権限状態: '+(state?.gateRole||'(未確認)')+(state?.gateVerified?' [検証済み]':' [未検証]')
-    ];
-    result.value=lines.join('\n');
-  };
-  const hide=()=>{panel.hidden=true;clearInterval(refreshTimer);refreshTimer=null;};
-  document.getElementById('p99UidToggle').addEventListener('click',()=>{
-    if(!panel.hidden){hide();return;}
-    panel.hidden=false;render();refreshTimer=setInterval(render,1600);
-  });
-  document.getElementById('p99UidClose').addEventListener('click',hide);
-  document.getElementById('p99UidCopy').addEventListener('click',async()=>{
-    render();const state=get();
-    if(!state?.selectedUid){hint.textContent='UID未取得です。認証復元後にもう一度確認してください。';return;}
-    try{await navigator.clipboard.writeText(state.selectedUid);hint.textContent='UIDをコピーしました';}
-    catch(e){result.focus();result.select();hint.textContent='コピーできない場合は、選択された文字を長押ししてコピーしてください。';}
-  });
-})();
-</script>
 
 <script id="tr-icon-only-registration-v120">
 /* v281: phones opened as a browser (Safari, Chrome, BAND, LINE): show a notice and ask once before
@@ -32179,15 +32024,10 @@ body.portalChatIsolated > #trQuick{visibility:visible!important;opacity:1!import
 })();
 </script>
 <script id="v356-past-import">
+/* v514: 一括取り込みのボタン（開発者の設定）は外した。大会記録のデータと、記録の表示で使う読み取り（__trPastImpV387）だけ残す。 */
 (()=>{
   const DATA={"events":[{"title":"第1回名古屋地区陸上競技大会","dates":["2026-04-05"],"venue":"瑞穂北陸上競技場","id":"event-past26-01"},{"title":"春季第2回","dates":["2026-04-11"],"venue":"","id":"event-past26-02"},{"title":"春季名古屋地区中学校陸上記録会","dates":["2026-05-02","2026-05-03"],"venue":"スポーレ春日井","id":"event-past26-03"},{"title":"中学通信名古屋地区予選（第1日）","dates":["2026-05-16"],"venue":"","id":"event-past26-04"},{"title":"中学通信名古屋地区予選（第2日）","dates":["2026-06-06"],"venue":"","id":"event-past26-05"},{"title":"夏季名古屋地区陸上競技大会","dates":["2026-06-07"],"venue":"美浜町運動公園陸上競技場","id":"event-past26-06"},{"title":"全日本中学校通信陸上 愛知県大会","dates":["2026-06-20","2026-06-21"],"venue":"瑞穂陸上競技場","id":"event-past26-07"},{"title":"全日本中学校陸上競技選手権","dates":["2026-06-27"],"venue":"","id":"event-past26-08"},{"title":"知多地方中学校陸上競技大会","dates":["2026-07-04"],"venue":"","id":"event-past26-09"},{"title":"日本福祉大学ナイター陸上競技会","dates":["2026-07-11"],"venue":"","id":"event-past26-10"},{"title":"愛知県中学校総合体育大会 陸上競技","dates":["2026-07-25","2026-07-26"],"venue":"瑞穂北陸上競技場","id":"event-past26-11"},{"title":"愛知県ジュニアオリンピック陸上競技大会","dates":["2026-08-30"],"venue":"スポーレ春日井","id":"event-past26-12"},{"title":"名古屋地区中学新人陸上競技選手権大会","dates":["2026-09-12","2026-09-13"],"venue":"","id":"event-past26-13"},{"title":"県新人陸上競技大会","dates":["2026-10-24"],"venue":"","id":"event-past26-14"}],"records":[{"e":"event-past26-01","n":"沼澤 史弥","d":"2026-04-05","m":"1500","r":"","s":"DNF","t":"","k":"b9bd4fb3"},{"e":"event-past26-02","n":"沼澤 史弥","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:18.78","k":"53594d3e"},{"e":"event-past26-05","n":"沼澤 史弥","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:40.67","k":"16f362dd"},{"e":"event-past26-09","n":"沼澤 史弥","d":"2026-07-04","m":"1500","r":"","s":"time","t":"4:39.00","k":"88c71db6"},{"e":"event-past26-10","n":"沼澤 史弥","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:36.54","k":"5e3f0777"},{"e":"event-past26-01","n":"松永 ののか","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:31.16","k":"10dde8c2"},{"e":"event-past26-02","n":"松永 ののか","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:34.72","k":"f2f20e71"},{"e":"event-past26-03","n":"松永 ののか","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:38.67","k":"064ed506"},{"e":"event-past26-04","n":"松永 ののか","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:37.45","k":"3fa33ce3"},{"e":"event-past26-05","n":"松永 ののか","d":"2026-06-06","m":"1500","r":"","s":"time","t":"6:04.84","k":"0ab931cb"},{"e":"event-past26-09","n":"松永 ののか","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:49.08","k":"af541366"},{"e":"event-past26-01","n":"金城 実嘉子","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:09.79","k":"0994daae"},{"e":"event-past26-02","n":"金城 実嘉子","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:33.08","k":"6dcfd9b5"},{"e":"event-past26-03","n":"金城 実嘉子","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:09.04","k":"97e77e2e"},{"e":"event-past26-03","n":"金城 実嘉子","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:34.86","k":"4316eb70"},{"e":"event-past26-04","n":"金城 実嘉子","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:34.71","k":"8c1dd15d"},{"e":"event-past26-05","n":"金城 実嘉子","d":"2026-06-06","m":"1500","r":"","s":"time","t":"5:05.67","k":"0dc61b97"},{"e":"event-past26-06","n":"金城 実嘉子","d":"2026-06-07","m":"800","r":"","s":"time","t":"2:29.09","k":"35d90261"},{"e":"event-past26-08","n":"金城 実嘉子","d":"2026-06-27","m":"1000","r":"","s":"time","t":"3:14.79","k":"1ca918a2"},{"e":"event-past26-09","n":"金城 実嘉子","d":"2026-07-04","m":"1500","r":"","s":"time","t":"5:10.26","k":"4deb0398"},{"e":"event-past26-10","n":"金城 実嘉子","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:07.65","k":"9bdb5a4b"},{"e":"event-past26-13","n":"金城 実嘉子","d":"2026-09-13","m":"3000","r":"","s":"time","t":"11:39.13","k":"2d1a7380"},{"e":"event-past26-01","n":"寺田 幸晟","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:49.62","k":"846a3aa6"},{"e":"event-past26-02","n":"寺田 幸晟","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:21.89","k":"0acee7a8"},{"e":"event-past26-03","n":"寺田 幸晟","d":"2026-05-02","m":"1500","r":"","s":"time","t":"4:45.11","k":"5a4f649c"},{"e":"event-past26-04","n":"寺田 幸晟","d":"2026-05-16","m":"3000","r":"","s":"time","t":"10:00.05","k":"c859c31a"},{"e":"event-past26-06","n":"寺田 幸晟","d":"2026-06-07","m":"3000","r":"","s":"time","t":"9:54.61","k":"de5e21e5"},{"e":"event-past26-09","n":"寺田 幸晟","d":"2026-07-04","m":"1500","r":"","s":"time","t":"4:42.77","k":"7d268b47"},{"e":"event-past26-10","n":"寺田 幸晟","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:46.26","k":"efabd493"},{"e":"event-past26-13","n":"寺田 幸晟","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:36.64","k":"62e161e6"},{"e":"event-past26-14","n":"寺田 幸晟","d":"2026-10-24","m":"1500","r":"","s":"time","t":"4:36.87","k":"18271b2b"},{"e":"event-past26-01","n":"佐野 湊","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:53.89","k":"a379d13c"},{"e":"event-past26-02","n":"佐野 湊","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:21.58","k":"34a52c22"},{"e":"event-past26-03","n":"佐野 湊","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:00.44","k":"c7aa1b63"},{"e":"event-past26-04","n":"佐野 湊","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:23.78","k":"a3796613"},{"e":"event-past26-06","n":"佐野 湊","d":"2026-06-07","m":"800","r":"","s":"time","t":"2:17.72","k":"e3bb528a"},{"e":"event-past26-09","n":"佐野 湊","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:19.96","k":"cf9dfafc"},{"e":"event-past26-14","n":"佐野 湊","d":"2026-10-24","m":"800","r":"","s":"time","t":"2:20.06","k":"64bfec2f"},{"e":"event-past26-01","n":"竹村 諒陽","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:35.29","k":"12984eb7"},{"e":"event-past26-02","n":"竹村 諒陽","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:17.27","k":"ebdf2bab"},{"e":"event-past26-03","n":"竹村 諒陽","d":"2026-05-02","m":"1500","r":"","s":"time","t":"4:39.53","k":"22b486e1"},{"e":"event-past26-04","n":"竹村 諒陽","d":"2026-05-16","m":"3000","r":"","s":"time","t":"9:45.29","k":"5404f782"},{"e":"event-past26-05","n":"竹村 諒陽","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:27.79","k":"232eda0c"},{"e":"event-past26-06","n":"竹村 諒陽","d":"2026-06-07","m":"3000","r":"","s":"time","t":"9:38.94","k":"bc22ee06"},{"e":"event-past26-07","n":"竹村 諒陽","d":"2026-06-20","m":"3000","r":"","s":"time","t":"9:48.71","k":"33d03c8f"},{"e":"event-past26-08","n":"竹村 諒陽","d":"2026-06-27","m":"1000","r":"","s":"time","t":"2:53.07","k":"dfe0f24e"},{"e":"event-past26-09","n":"竹村 諒陽","d":"2026-07-04","m":"1500","r":"","s":"time","t":"4:37.12","k":"9b5203f1"},{"e":"event-past26-10","n":"竹村 諒陽","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:33.11","k":"781af22c"},{"e":"event-past26-11","n":"竹村 諒陽","d":"2026-07-25","m":"1500","r":"中2予選","s":"time","t":"4:33.35","k":"a5f4e967"},{"e":"event-past26-11","n":"竹村 諒陽","d":"2026-07-26","m":"1500","r":"中2決勝","s":"time","t":"4:29.72","k":"8ff791aa"},{"e":"event-past26-14","n":"竹村 諒陽","d":"2026-10-24","m":"1500","r":"","s":"time","t":"4:34.52","k":"9fab6211"},{"e":"event-past26-01","n":"黒木 柳斗","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:38.92","k":"b7980c66"},{"e":"event-past26-02","n":"黒木 柳斗","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:19.40","k":"a0d8cb3e"},{"e":"event-past26-03","n":"黒木 柳斗","d":"2026-05-02","m":"1500","r":"","s":"time","t":"4:44.03","k":"8eade378"},{"e":"event-past26-04","n":"黒木 柳斗","d":"2026-05-16","m":"3000","r":"","s":"time","t":"9:54.22","k":"dcc676e2"},{"e":"event-past26-05","n":"黒木 柳斗","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:33.63","k":"78d4d192"},{"e":"event-past26-06","n":"黒木 柳斗","d":"2026-06-07","m":"3000","r":"","s":"time","t":"9:52.86","k":"d3558eb2"},{"e":"event-past26-08","n":"黒木 柳斗","d":"2026-06-27","m":"1000","r":"","s":"time","t":"2:52.88","k":"633bdbe4"},{"e":"event-past26-09","n":"黒木 柳斗","d":"2026-07-04","m":"1500","r":"","s":"time","t":"4:33.00","k":"5ab4939b"},{"e":"event-past26-10","n":"黒木 柳斗","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:31.95","k":"db6b689b"},{"e":"event-past26-11","n":"黒木 柳斗","d":"2026-07-25","m":"1500","r":"中2予選","s":"time","t":"4:39.62","k":"612377a9"},{"e":"event-past26-13","n":"黒木 柳斗","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:14.53","k":"0eaecf6f"},{"e":"event-past26-14","n":"黒木 柳斗","d":"2026-10-24","m":"1500","r":"","s":"time","t":"4:39.01","k":"33f84444"},{"e":"event-past26-01","n":"新美 心陽","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:12.06","k":"c9fa9b33"},{"e":"event-past26-02","n":"新美 心陽","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:35.12","k":"9565812b"},{"e":"event-past26-03","n":"新美 心陽","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:17.46","k":"da46b8c1"},{"e":"event-past26-03","n":"新美 心陽","d":"2026-05-03","m":"3000","r":"","s":"time","t":"11:28.99","k":"cf572cc0"},{"e":"event-past26-05","n":"新美 心陽","d":"2026-06-06","m":"1500","r":"","s":"time","t":"5:03.99","k":"2ac0304f"},{"e":"event-past26-06","n":"新美 心陽","d":"2026-06-07","m":"800","r":"","s":"time","t":"2:26.65","k":"37175bb2"},{"e":"event-past26-07","n":"新美 心陽","d":"2026-06-20","m":"800","r":"予選","s":"time","t":"2:25.91","k":"6505b24a"},{"e":"event-past26-08","n":"新美 心陽","d":"2026-06-27","m":"1000","r":"","s":"time","t":"3:14.59","k":"6a285cfe"},{"e":"event-past26-09","n":"新美 心陽","d":"2026-07-04","m":"1500","r":"","s":"time","t":"5:01.15","k":"dca1d1ab"},{"e":"event-past26-10","n":"新美 心陽","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:07.45","k":"13ff6dc8"},{"e":"event-past26-11","n":"新美 心陽","d":"2026-07-25","m":"1500","r":"予選","s":"time","t":"5:18.55","k":"6bbb52c5"},{"e":"event-past26-12","n":"新美 心陽","d":"2026-08-30","m":"1000","r":"予選","s":"time","t":"3:20.14","k":"d60ed901"},{"e":"event-past26-14","n":"新美 心陽","d":"2026-10-24","m":"1500","r":"","s":"time","t":"5:26.50","k":"d994a506"},{"e":"event-past26-13","n":"金田一 伶奈","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:47.52","k":"ab4758d8"},{"e":"event-past26-01","n":"新海 心菜","d":"2026-04-05","m":"1500","r":"","s":"DNS","t":"","k":"3ea507b0"},{"e":"event-past26-02","n":"新海 心菜","d":"2026-04-11","m":"800","r":"","s":"DNS","t":"","k":"fce26f3f"},{"e":"event-past26-03","n":"新海 心菜","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:27.90","k":"033ee9ee"},{"e":"event-past26-04","n":"新海 心菜","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:26.68","k":"bdaa26d9"},{"e":"event-past26-05","n":"新海 心菜","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:59.94","k":"6add57ac"},{"e":"event-past26-07","n":"新海 心菜","d":"2026-06-20","m":"800","r":"","s":"time","t":"2:23.99","k":"2a0af2c4"},{"e":"event-past26-07","n":"新海 心菜","d":"2026-06-21","m":"1500","r":"","s":"time","t":"5:03.42","k":"06b55495"},{"e":"event-past26-09","n":"新海 心菜","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:25.52","k":"02a327a0"},{"e":"event-past26-10","n":"新海 心菜","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:02.32","k":"a5a8ccb8"},{"e":"event-past26-11","n":"新海 心菜","d":"2026-07-25","m":"800","r":"予選","s":"time","t":"2:26.31","k":"13bc4f65"},{"e":"event-past26-12","n":"新海 心菜","d":"2026-08-30","m":"1000","r":"予選","s":"time","t":"3:08.32","k":"c1323326"},{"e":"event-past26-14","n":"新海 心菜","d":"2026-10-24","m":"800","r":"","s":"time","t":"2:28.32","k":"abe294b7"},{"e":"event-past26-01","n":"山盛 由結","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:55.98","k":"b0212535"},{"e":"event-past26-02","n":"山盛 由結","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:49.44","k":"812f2a71"},{"e":"event-past26-03","n":"山盛 由結","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:58.31","k":"f6f4f379"},{"e":"event-past26-09","n":"山盛 由結","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:52.28","k":"15c76bf0"},{"e":"event-past26-13","n":"山盛 由結","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:53.63","k":"0746a5c7"},{"e":"event-past26-01","n":"新美 絢咲","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:39.89","k":"b2965348"},{"e":"event-past26-02","n":"新美 絢咲","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:48.21","k":"6f46cbbc"},{"e":"event-past26-03","n":"新美 絢咲","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:43.43","k":"3ba54096"},{"e":"event-past26-05","n":"新美 絢咲","d":"2026-06-06","m":"1500","r":"","s":"time","t":"5:34.61","k":"91487764"},{"e":"event-past26-09","n":"新美 絢咲","d":"2026-07-04","m":"1500","r":"","s":"time","t":"5:40.92","k":"3ce76657"},{"e":"event-past26-10","n":"新美 絢咲","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:37.87","k":"ca745132"},{"e":"event-past26-13","n":"新美 絢咲","d":"2026-09-12","m":"1500","r":"","s":"time","t":"5:36.22","k":"aacb05bc"},{"e":"event-past26-01","n":"水野 琉輝","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:07.24","k":"21ffd56a"},{"e":"event-past26-02","n":"水野 琉輝","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:31.64","k":"b3e4bc02"},{"e":"event-past26-03","n":"水野 琉輝","d":"2026-05-02","m":"1500","r":"","s":"time","t":"4:59.99","k":"579a25a1"},{"e":"event-past26-03","n":"水野 琉輝","d":"2026-05-03","m":"3000","r":"","s":"time","t":"10:45.75","k":"dabd7b2a"},{"e":"event-past26-05","n":"水野 琉輝","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:53.23","k":"29d7671c"},{"e":"event-past26-06","n":"水野 琉輝","d":"2026-06-07","m":"3000","r":"","s":"time","t":"10:23.93","k":"79d4cb6c"},{"e":"event-past26-07","n":"水野 琉輝","d":"2026-06-21","m":"1500","r":"","s":"time","t":"5:21.60","k":"028d22ec"},{"e":"event-past26-10","n":"水野 琉輝","d":"2026-07-11","m":"1500","r":"","s":"DNS","t":"","k":"c26bb7ae"},{"e":"event-past26-13","n":"水野 琉輝","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:58.67","k":"1fd303fd"},{"e":"event-past26-01","n":"上温湯 成真","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:52.93","k":"b2b0fb9d"},{"e":"event-past26-02","n":"上温湯 成真","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:26.27","k":"aed34643"},{"e":"event-past26-03","n":"上温湯 成真","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:27.76","k":"d98d34a6"},{"e":"event-past26-04","n":"上温湯 成真","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:27.37","k":"42947b45"},{"e":"event-past26-07","n":"上温湯 成真","d":"2026-06-21","m":"1500","r":"","s":"time","t":"4:54.13","k":"ed2a94c4"},{"e":"event-past26-09","n":"上温湯 成真","d":"2026-07-04","m":"3000","r":"","s":"time","t":"10:46.47","k":"318168a6"},{"e":"event-past26-10","n":"上温湯 成真","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:02.20","k":"b38b5c1e"},{"e":"event-past26-13","n":"上温湯 成真","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:49.98","k":"335adc48"},{"e":"event-past26-01","n":"井元 蒼空","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:56.16","k":"66f61726"},{"e":"event-past26-02","n":"井元 蒼空","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:20.28","k":"a626cbb7"},{"e":"event-past26-03","n":"井元 蒼空","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:25.68","k":"045ad74e"},{"e":"event-past26-04","n":"井元 蒼空","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:15.23","k":"fd93a7f0"},{"e":"event-past26-06","n":"井元 蒼空","d":"2026-06-07","m":"3000","r":"","s":"time","t":"9:59.55","k":"0a526973"},{"e":"event-past26-07","n":"井元 蒼空","d":"2026-06-21","m":"1500","r":"中1","s":"time","t":"4:48.43","k":"2e9a184a"},{"e":"event-past26-09","n":"井元 蒼空","d":"2026-07-04","m":"1500","r":"","s":"time","t":"4:47.31","k":"479832db"},{"e":"event-past26-10","n":"井元 蒼空","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:47.82","k":"cc93ac72"},{"e":"event-past26-11","n":"井元 蒼空","d":"2026-07-25","m":"1500","r":"中1予選","s":"time","t":"4:52.29","k":"9195d32a"},{"e":"event-past26-13","n":"井元 蒼空","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:13.91","k":"5b7bc8a1"},{"e":"event-past26-14","n":"井元 蒼空","d":"2026-10-24","m":"800","r":"","s":"time","t":"2:19.98","k":"bfd562b9"},{"e":"event-past26-01","n":"山口 蒼大","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:00.92","k":"ee0a0f34"},{"e":"event-past26-02","n":"山口 蒼大","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:30.41","k":"2296c432"},{"e":"event-past26-03","n":"山口 蒼大","d":"2026-05-02","m":"1500","r":"","s":"time","t":"4:56.16","k":"dde0c85e"},{"e":"event-past26-04","n":"山口 蒼大","d":"2026-05-16","m":"3000","r":"","s":"time","t":"10:26.24","k":"75c4be03"},{"e":"event-past26-05","n":"山口 蒼大","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:44.79","k":"7930de08"},{"e":"event-past26-07","n":"山口 蒼大","d":"2026-06-21","m":"1500","r":"","s":"DNS","t":"","k":"8f21adb7"},{"e":"event-past26-09","n":"山口 蒼大","d":"2026-07-04","m":"3000","r":"","s":"time","t":"10:34.07","k":"42e8bfe7"},{"e":"event-past26-10","n":"山口 蒼大","d":"2026-07-11","m":"1500","r":"","s":"DNS","t":"","k":"e1800a12"},{"e":"event-past26-13","n":"山口 蒼大","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:22.66","k":"5fed6b0f"},{"e":"event-past26-14","n":"山口 蒼大","d":"2026-10-24","m":"1500","r":"","s":"time","t":"4:55.26","k":"0eea01a7"},{"e":"event-past26-01","n":"鈴木 駿","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:52.18","k":"0395f589"},{"e":"event-past26-02","n":"鈴木 駿","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:27.44","k":"b43c964b"},{"e":"event-past26-03","n":"鈴木 駿","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:19.12","k":"7a3073aa"},{"e":"event-past26-03","n":"鈴木 駿","d":"2026-05-03","m":"3000","r":"","s":"time","t":"10:21.52","k":"a046db4b"},{"e":"event-past26-05","n":"鈴木 駿","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:47.61","k":"ba3f6308"},{"e":"event-past26-07","n":"鈴木 駿","d":"2026-06-21","m":"1500","r":"","s":"DNS","t":"","k":"5f2fc6c5"},{"e":"event-past26-09","n":"鈴木 駿","d":"2026-07-04","m":"1500","r":"","s":"time","t":"5:03.84","k":"27dd8381"},{"e":"event-past26-10","n":"鈴木 駿","d":"2026-07-11","m":"1500","r":"","s":"time","t":"4:56.74","k":"3e9ef719"},{"e":"event-past26-13","n":"鈴木 駿","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:47.99","k":"00515473"},{"e":"event-past26-14","n":"鈴木 駿","d":"2026-10-24","m":"3000","r":"","s":"time","t":"10:19.23","k":"5af87661"},{"e":"event-past26-01","n":"渕上 武","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:26.73","k":"09d79517"},{"e":"event-past26-03","n":"渕上 武","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:43.02","k":"8f848574"},{"e":"event-past26-05","n":"渕上 武","d":"2026-06-06","m":"1500","r":"","s":"time","t":"5:29.76","k":"26cc8cd6"},{"e":"event-past26-09","n":"渕上 武","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:36.56","k":"2e987718"},{"e":"event-past26-10","n":"渕上 武","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:26.28","k":"930903d2"},{"e":"event-past26-13","n":"渕上 武","d":"2026-09-12","m":"1500","r":"","s":"time","t":"5:21.45","k":"ab2e72c0"},{"e":"event-past26-01","n":"井川 翔太","d":"2026-04-05","m":"1500","r":"","s":"time","t":"4:48.80","k":"ed4278e2"},{"e":"event-past26-02","n":"井川 翔太","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:17.20","k":"54f3c622"},{"e":"event-past26-03","n":"井川 翔太","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:16.16","k":"41eb830b"},{"e":"event-past26-04","n":"井川 翔太","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:12.68","k":"924e130d"},{"e":"event-past26-06","n":"井川 翔太","d":"2026-06-07","m":"3000","r":"","s":"time","t":"9:54.51","k":"c028598b"},{"e":"event-past26-07","n":"井川 翔太","d":"2026-06-21","m":"1500","r":"","s":"time","t":"4:36.31","k":"c81dcac8"},{"e":"event-past26-08","n":"井川 翔太","d":"2026-06-27","m":"1000","r":"","s":"DNS","t":"","k":"a2c821c6"},{"e":"event-past26-10","n":"井川 翔太","d":"2026-07-11","m":"1500","r":"","s":"DNS","t":"","k":"4b086251"},{"e":"event-past26-14","n":"井川 翔太","d":"2026-10-24","m":"800","r":"","s":"time","t":"2:11.35","k":"66a8b5b1"},{"e":"event-past26-01","n":"石橋 陽生","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:11.77","k":"6d74dcfe"},{"e":"event-past26-02","n":"石橋 陽生","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:34.85","k":"0f23621e"},{"e":"event-past26-03","n":"石橋 陽生","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:30.10","k":"94731a4b"},{"e":"event-past26-05","n":"石橋 陽生","d":"2026-06-06","m":"1500","r":"","s":"time","t":"4:54.30","k":"88a4079d"},{"e":"event-past26-07","n":"石橋 陽生","d":"2026-06-21","m":"1500","r":"中1","s":"time","t":"4:50.64","k":"321947e6"},{"e":"event-past26-09","n":"石橋 陽生","d":"2026-07-04","m":"3000","r":"","s":"time","t":"10:45.01","k":"7cbf89dd"},{"e":"event-past26-10","n":"石橋 陽生","d":"2026-07-11","m":"1500","r":"","s":"time","t":"5:01.64","k":"c181b340"},{"e":"event-past26-13","n":"石橋 陽生","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:47.62","k":"ac1b437f"},{"e":"event-past26-13","n":"松本 遼","d":"2026-09-12","m":"1500","r":"","s":"time","t":"4:56.65","k":"d4e98d0f"},{"e":"event-past26-01","n":"三枝 愛利","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:41.91","k":"cf59c65c"},{"e":"event-past26-02","n":"三枝 愛利","d":"2026-04-11","m":"800","r":"","s":"time","t":"2:47.59","k":"de308b35"},{"e":"event-past26-03","n":"三枝 愛利","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:27.96","k":"32a8b160"},{"e":"event-past26-03","n":"三枝 愛利","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:39.11","k":"60bf1120"},{"e":"event-past26-04","n":"三枝 愛利","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:34.68","k":"9f5753d2"},{"e":"event-past26-05","n":"三枝 愛利","d":"2026-06-06","m":"1500","r":"","s":"time","t":"5:24.19","k":"d0fef799"},{"e":"event-past26-06","n":"三枝 愛利","d":"2026-06-07","m":"800","r":"","s":"time","t":"2:33.42","k":"653ed675"},{"e":"event-past26-07","n":"三枝 愛利","d":"2026-06-20","m":"800","r":"予選","s":"time","t":"2:34.83","k":"e4a9dd5b"},{"e":"event-past26-08","n":"三枝 愛利","d":"2026-06-27","m":"1000","r":"","s":"time","t":"3:22.59","k":"788ff5cc"},{"e":"event-past26-09","n":"三枝 愛利","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:31.47","k":"f8eaf1b8"},{"e":"event-past26-10","n":"三枝 愛利","d":"2026-07-11","m":"800","r":"","s":"time","t":"2:38.35","k":"f27b9d90"},{"e":"event-past26-11","n":"三枝 愛利","d":"2026-07-25","m":"800","r":"中1予選","s":"time","t":"2:33.40","k":"9527b1dd"},{"e":"event-past26-11","n":"三枝 愛利","d":"2026-07-26","m":"800","r":"中1決勝","s":"time","t":"2:33.97","k":"2b5cbd93"},{"e":"event-past26-13","n":"三枝 愛利","d":"2026-09-12","m":"1500","r":"","s":"time","t":"5:16.29","k":"ee60e95d"},{"e":"event-past26-14","n":"三枝 愛利","d":"2026-10-24","m":"800","r":"","s":"time","t":"2:31.69","k":"0c7811b9"},{"e":"event-past26-01","n":"笠島 新菜","d":"2026-04-05","m":"1500","r":"","s":"time","t":"5:48.39","k":"c1becf17"},{"e":"event-past26-02","n":"笠島 新菜","d":"2026-04-11","m":"800","r":"","s":"time","t":"3:01.32","k":"02ec6572"},{"e":"event-past26-03","n":"笠島 新菜","d":"2026-05-02","m":"1500","r":"","s":"time","t":"5:53.53","k":"c9f16d58"},{"e":"event-past26-03","n":"笠島 新菜","d":"2026-05-03","m":"800","r":"","s":"time","t":"2:49.34","k":"c467890c"},{"e":"event-past26-04","n":"笠島 新菜","d":"2026-05-16","m":"800","r":"","s":"time","t":"2:45.29","k":"8a1dbffd"},{"e":"event-past26-06","n":"笠島 新菜","d":"2026-06-07","m":"800","r":"","s":"time","t":"2:49.03","k":"fd966795"},{"e":"event-past26-09","n":"笠島 新菜","d":"2026-07-04","m":"800","r":"","s":"time","t":"2:49.13","k":"1289c8a1"},{"e":"event-past26-10","n":"笠島 新菜","d":"2026-07-11","m":"800","r":"","s":"time","t":"2:53.57","k":"22567d09"},{"e":"event-past26-13","n":"笠島 新菜","d":"2026-09-13","m":"800","r":"","s":"time","t":"2:48.15","k":"ac32434b"}]};
-  const $=id=>document.getElementById(id);
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const gate=()=>window.__TR_PORTAL_SYNC__;
-  const norm=v=>String(v||'').replace(/（本人）$/,'').normalize('NFKC').replace(/[\s\u3000]/g,'');
-  const isDev=()=>{const g=gate();return g?.roleVerified===true&&g?.role==='developer'&&!window.__TR_COMMON_PILOT_UI__?.isParticipantPreview?.();};
-  let plan=null,busy=false;
-  const say=t=>{const el=$('trPastImpState');if(el)el.textContent=t||'';};
   // v387: 取り込んだ過去大会の記録を、記録の紐付け・選手一覧の「確認待ち」でも同じ大会として扱えるように出す（読むだけ）。
   //   PORTALのイベントになっている大会（一括取り込みで作った大会）だけ。記録IDは取り込みと同じ（local-flow-<大会ID>__<記録キー>）。
   const useIdOf=e=>{const items=gate()?.eventItems||{};if(items[e.id])return e.id;const hit=Object.entries(items).find(([k,v])=>v&&String(v.title||'').trim()===e.title&&String(v.date||'')===e.dates[0]);return hit?hit[0]:'';};
@@ -32208,106 +32048,6 @@ body.portalChatIsolated > #trQuick{visibility:visible!important;opacity:1!import
       return out.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
     }
   };
-  function mount(){
-    if($('trPastImpSection'))return true;
-    const anchor=$('trRecMoveSection')||$('trFamilySection')||document.querySelector('#screen-management-settings .portalScreenBody > section');
-    if(!anchor)return false;
-    anchor.insertAdjacentHTML('afterend',
-      '<section id="trPastImpSection" class="portalManagementSettingsSection" hidden>'+
-        '<div class="portalPanelHead"><small>PAST RECORDS IMPORT</small><b>過去大会記録の一括取り込み（開発者）</b></div>'+
-        '<details class="portalManageAccessDisclosure" id="trPastImpDetails"><summary>2026年度 大会記録（'+DATA.events.length+'大会・'+DATA.records.length+'件）</summary>'+
-          '<div class="portalIdentityLinkBody">'+
-            '<p style="font-size:12px;line-height:1.6">大会をPORTALのイベント（開催済み）として作り、記録を「非公認」で各選手の個人記録に保存します。取り込んだ大会・記録は、イベント管理と「過去大会記録を登録・修正・削除」で修正・削除できます。すでにある大会・記録は上書きしません。PORTAL未登録の選手の記録は、登録後にもう一度取り込むと追加されます。</p>'+
-            '<button id="trPastImpCheck" type="button" style="min-height:43px">内容を確認する</button>'+
-            '<div id="trPastImpPreview" style="font-size:13px;line-height:1.7;margin:8px 0"></div>'+
-            '<button id="trPastImpRun" type="button" style="min-height:43px" hidden>この内容で取り込む</button>'+
-            '<p id="trPastImpState" role="status" style="white-space:pre-wrap;font-size:12px"></p>'+
-          '</div>'+
-        '</details>'+
-      '</section>');
-    $('trPastImpCheck').addEventListener('click',check);
-    $('trPastImpRun').addEventListener('click',run);
-    return true;
-  }
-  function visible(){if(!mount())return;$('trPastImpSection').hidden=!isDev();}
-  async function buildPlan(){
-    const g=gate();
-    if(!isDev()||!g?.loadPastEventOverview||!g?.saveStaffPastRecord||!g?.saveEvent||!g?.listApprovedMembers)throw Error('開発者の本人認証を確認できません');
-    const items=g.eventItems||{};
-    const events=DATA.events.map(e=>{
-      let id=items[e.id]?e.id:'';
-      if(!id){const hit=Object.entries(items).find(([k,v])=>v&&/^event-[A-Za-z0-9_-]{1,80}$/.test(k)&&String(v.title||'').trim()===e.title&&String(v.date||'')===e.dates[0]);if(hit)id=hit[0];}
-      return {...e,useId:id||e.id,exists:!!id};
-    });
-    const evById=new Map(events.map(e=>[e.id,e]));
-    // v357: 本人は承認済み（memberAccess の uid・profileId）から取る。Rulesが照合する profileId と同じ正本。
-    // 同じ名前の承認者が複数いるときは二重登録とみなし、新しく承認された方に付ける（方針どおり）。
-    const members=(await g.listApprovedMembers()).filter(c=>c&&c.uid&&c.profileId);
-    const byName=new Map();
-    for(const c of members){for(const nm of new Set([norm(c.name),norm(c.reg)])){if(!nm)continue;if(!byName.has(nm))byName.set(nm,new Map());byName.get(nm).set(c.uid,c);}}
-    const overview=await g.loadPastEventOverview();
-    const save=[],saved=[],waiting=new Map(),dup=new Map();
-    for(const r of DATA.records){
-      const ev=evById.get(r.e),people=byName.get(norm(r.n));
-      if(!people||!people.size){waiting.set(r.n,(waiting.get(r.n)||0)+1);continue;}
-      const person=[...people.values()].sort((a,b)=>(Number(b.at)||0)-(Number(a.at)||0))[0];
-      if(people.size>1)dup.set(r.n,(dup.get(r.n)||0)+1);
-      const id='local-flow-'+ev.useId+'__'+r.k;
-      if(overview?.[person.uid]?.[id]){saved.push(r);continue;}
-      save.push({person,value:{id,name:ev.title+(r.r?'（'+r.r+'）':''),date:r.d,metric:r.m,time:r.s==='time'?r.t:'',status:r.s,venue:ev.venue||'',official:false}});
-    }
-    return {events,save,saved,waiting,dup};
-  }
-  async function check(){
-    if(busy)return;busy=true;$('trPastImpRun').hidden=true;$('trPastImpPreview').innerHTML='';say('確認しています…');
-    try{
-      plan=await buildPlan();
-      const newEv=plan.events.filter(e=>!e.exists),list=m=>[...m.entries()].map(([n,c])=>esc(n)+'（'+c+'件）').join('、');
-      $('trPastImpPreview').innerHTML=
-        '<b>大会</b>：新しく作る '+newEv.length+'件 ／ すでにある '+(plan.events.length-newEv.length)+'件<br>'+
-        '<b>記録</b>：保存する '+plan.save.length+'件 ／ 保存済み '+plan.saved.length+'件'+
-        (plan.waiting.size?'<br><b>PORTAL未登録のため待ち</b>：'+list(plan.waiting):'')+
-        (plan.dup.size?'<br><b>同じ名前の承認者が複数（新しく承認された方に付けます）</b>：'+list(plan.dup):'');
-      $('trPastImpRun').hidden=!(newEv.length||plan.save.length);
-      say(newEv.length||plan.save.length?'':'取り込む新しい大会・記録はありません。');
-    }catch(e){plan=null;say('確認できませんでした：'+String(e?.message||e).slice(0,160));}
-    finally{busy=false;}
-  }
-  async function run(){
-    if(busy||!plan)return;
-    const newEv=plan.events.filter(e=>!e.exists);
-    if(!window.confirm('大会 '+newEv.length+'件を作成し、記録 '+plan.save.length+'件を「非公認」で保存します。よろしいですか？'))return;
-    busy=true;$('trPastImpRun').disabled=true;
-    const g=gate(),errors=[];let evDone=0,recDone=0;
-    try{
-      for(const e of newEv){
-        say('大会を作成しています… '+(evDone+1)+'/'+newEv.length);
-        const item={id:e.id,date:e.dates[0],dates:e.dates,metricDates:{},startTime:'',title:e.title,place:e.venue||'未定',type:'OTHER',url:'',state:'DEVELOPMENT',relay:false,displayCategory:'competition',registration:'受付前',enabled:true,copiedFrom:'',previewOnly:false,pendingId:'',official:false,eligibility:{enabled:false,rules:[],note:''},requiresDeclaredTime:false,raceMetrics:[],raceEntryEnabled:false,entryDeadline:'',attendanceOpen:false,goalDefaultFromMyPage:true};
-        try{await g.saveEvent(item,null);evDone++;}catch(err){errors.push(e.title+'：'+String(err?.message||err).slice(0,60));}
-      }
-      const failedEv=new Set(newEv.filter((e,i)=>errors.some(x=>x.startsWith(e.title+'：'))).map(e=>e.id));
-      const todo=plan.save.filter(x=>![...failedEv].some(id=>x.value.id.startsWith('local-flow-'+id+'__')));
-      let cursor=0;
-      await Promise.all(Array.from({length:Math.min(3,todo.length)},async()=>{
-        while(cursor<todo.length){
-          const x=todo[cursor++];
-          try{await g.saveStaffPastRecord({uid:x.person.uid,profileId:x.person.profileId},x.value,null);recDone++;}
-          catch(err){errors.push(x.person.name+' '+x.value.name+'：'+String(err?.message||err).slice(0,60));}
-          say('記録を保存しています… '+recDone+'/'+todo.length);
-        }
-      }));
-      say('大会 '+evDone+'件・記録 '+recDone+'件を保存しました。'+(errors.length?'\n保存できなかったもの '+errors.length+'件：\n'+errors.slice(0,12).join('\n'):''));
-      try{window.showActionFeedback?.(errors.length?'一部保存できませんでした':'保存しました','大会 '+evDone+'件・記録 '+recDone+'件');}catch(_){}
-      $('trPastImpRun').hidden=true;plan=null;
-    }finally{busy=false;$('trPastImpRun').disabled=false;}
-  }
-  window.addEventListener('tr-portal-authorized',visible);
-  const start=()=>{
-    visible();
-    const screen=$('screen-management-settings');
-    if(screen)new MutationObserver(()=>{if(!screen.classList.contains('hidden'))visible();}).observe(screen,{attributes:true,attributeFilter:['class']});
-  };
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
 </script>
 <style id="v265-revoke-style">
@@ -38663,23 +38403,23 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     for(const info of list){
       const r=S.draws[info.key];const today=ymd(new Date())===ymd(new Date(info.startT));const t=(today?'':info.label.replace(/[0-9:]+$|時間未定$/,''))+(info.hasStart?String(info.p.start).slice(0,5):'')+' の練習';
       if(isViewerMe()&&!isAthleteMe()){
-        parts.push(r?`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpL"><span class="tcpK">TODAY'S CAPTAIN</span><b>当番</b><small>${esc(t)}</small></span>${duo(r)}</button>`
-          :`<div class="tcpBand wait"><span class="tcpMedal">${DIE}</span><span><span class="tcpK">TODAY'S CAPTAIN</span><b>当番はまだ決まっていません</b><small>${esc(t)}・選手が抽選中</small></span></div>`);
+        parts.push(r?`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpL"><span class="tcpK">RANDOM PICK・日直</span><b>当番</b><small>${esc(t)}</small></span>${duo(r)}</button>`
+          :`<div class="tcpBand wait"><span class="tcpMedal">${DIE}</span><span><span class="tcpK">RANDOM PICK・日直</span><b>当番はまだ決まっていません</b><small>${esc(t)}・選手が抽選中</small></span></div>`);
         continue;
       }
       if(!isAthleteMe())continue;
       if(r){
         if(seen[info.key])continue;
         const mine=r.m===x.uid?'m':r.s===x.uid?'s':'';
-        parts.push(mine?`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpMedal">${CROWN}</span><span><span class="tcpK">TODAY'S CAPTAIN</span><b>あなたは<span class="tcpTag ${mine==='s'?'b':''}">${mine==='m'?'正当番':'副当番'}</span>です</b><small>${esc(t)}</small></span></button>`
-          :`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpL"><span class="tcpK">TODAY'S CAPTAIN</span><b>当番</b><small>${esc(t)}</small></span>${duo(r)}</button>`);
+        parts.push(mine?`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpMedal">${CROWN}</span><span><span class="tcpK">RANDOM PICK・日直</span><b>あなたは<span class="tcpTag ${mine==='s'?'b':''}">${mine==='m'?'正当番':'副当番'}</span>です</b><small>${esc(t)}</small></span></button>`
+          :`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpL"><span class="tcpK">RANDOM PICK・日直</span><b>当番</b><small>${esc(t)}</small></span>${duo(r)}</button>`);
         continue;
       }
       // まだ決まっていない：自分が参加予定で抽選権があるときだけ出す
       let ok=false;
       try{const raw=await x.captainResponsesV506(info.key);if(raw?.[x.uid]?.answer==='join'){const ath=await athletesOf(info.key);if(ath.some(p=>p.uid===x.uid)){const h=await history();ok=holders(info,ath,h).includes(x.uid);}}}catch(_){ok=false;}
       if(seq!==renderSeq)return;
-      if(ok)parts.push(`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpMedal">${DIE}</span><span><span class="tcpK">TODAY'S CAPTAIN</span><b>今日の当番を引けます</b><small>${esc(t)}</small></span><span class="tcpGo">抽選する ›</span></button>`);
+      if(ok)parts.push(`<button type="button" class="tcpBand" data-tcp-open="${esc(info.key)}"><span class="tcpMedal">${DIE}</span><span><span class="tcpK">RANDOM PICK・日直</span><b>今日の当番を引けます</b><small>${esc(t)}</small></span><span class="tcpGo">抽選する ›</span></button>`);
     }
     if(seq!==renderSeq)return;
     const html=parts.join('');
@@ -38779,16 +38519,33 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div class="tcpRow g"><div class="crw">${CROWN}</div>${av({uid:r.m,name:r.mName},62,'tcpRingG')}<div><span class="tcpTag">正当番</span><b>${esc(r.mName)}</b><small>${esc(r.rm||'')}</small></div></div>
       <div class="tcpRow b">${av({uid:r.s,name:r.sName},62,'tcpRingB')}<div><span class="tcpTag b">副当番</span><b>${esc(r.sName)}</b><small>${esc(r.rs||'')}</small></div></div>
       ${r.manual?'<div class="tcpBy">管理者が決めました</div>':''}</div><button type="button" class="tcpCta" data-tcp="close">OK</button>`;
-    if(isAthleteMe())seenSet(info.key);
+    if(isAthleteMe()&&!info.pv)seenSet(info.key);
     if(inPlace&&$('tcpBody')){unstage();$('tcpBody').innerHTML=body;paintAll($('tcpBody'));$('tcpSkip')?.classList.add('ghost');}
     else shell(info,body);
+  }
+  /* v513：選手に見える画面の見本（保存しない・管理者だけ） */
+  async function preview(fx){
+    if(!isStaffRole())return;const x=g();
+    fx=['card','wheel','tile'].includes(fx)?fx:'tile';
+    const t=new Date();
+    const info={key:'__preview',pv:true,label:(t.getMonth()+1)+'/'+t.getDate()+'（'+'日月火水木金土'[t.getDay()]+'）見本',dd:pad(t.getDate()),mon:['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][t.getMonth()]+' / '+t.getFullYear()};
+    const ro=x?.clubRoster||{};
+    let list=Object.keys(ro).filter(u=>String(ro[u]?.roleCodes||'').split(',').includes('athlete')).map(u=>({uid:u,name:nameOf(u)})).filter(p=>p.name);
+    if(list.length<4)list=['佐藤 はると','伊藤 ゆい','渡辺 陸','山本 さくら','中村 颯太','小林 ひなた','吉田 湊','加藤 美咲'].map((n,i)=>({uid:'sample'+i+'pv',name:n}));
+    list=list.sort(()=>Math.random()-.5).slice(0,10);
+    let roles=DEF_ROLES;try{roles=await rolesNow();}catch(_){}
+    info.pvList=list;info.pvR={m:list[0].uid,s:list[1].uid,mName:list[0].name,sName:list[1].name,rm:roleText(roles),rs:roles.s,fx};
+    const FXN={card:'カード',wheel:'ルーレット',tile:'ロゴパネル'};
+    shell(info,`<div class="tcpBar">DRAW<small>見本（保存されません）</small></div><div class="tcpCard"><div class="tcpMedallion"><div class="rot"></div><div class="core">${DIE}</div></div>
+      <div class="tcpLead">抽選権のある選手には、この画面が出ます。<br>押すと<b>${FXN[fx]}</b>の演出を試せます</div></div><button type="button" class="tcpCta" data-tcp="pvstart">抽選スタート（見本）</button>`);
   }
   document.addEventListener('click',ev=>{
     const t=ev.target.closest('[data-tcp]');if(!t||!t.closest('#tcpOvV506'))return;
     const a=t.dataset.tcp;
     if(a==='close')close();
     else if(a==='start')start();
-    else if(a==='skip'){const r=cur&&S.draws[cur.key];if(r)showResult(cur,r,true);}
+    else if(a==='pvstart'){if(cur?.pvR){t.disabled=true;run(cur,cur.pvList,cur.pvR,cur.pvR.fx);}}
+    else if(a==='skip'){const r=cur&&(cur.pvR||S.draws[cur.key]);if(r)showResult(cur,r,true);}
   });
 
   /* ---------- 練習の詳細：参加者一覧の印・管理者の操作 ---------- */
@@ -38923,7 +38680,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick();});
   setInterval(()=>{if(!document.hidden){render();addManageEntry();}},60000);
   setTimeout(kick,2500);
-  window.trCaptainV506={render,openFor,decorateRoster};
+  window.trCaptainV506={render,openFor,decorateRoster,openList,openRoles,preview};
 })();
 </script>
 <style id="portal-v507-access">
@@ -39303,5 +39060,460 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #screen-goal-tools .trLapRowV511 input:disabled{opacity:.4}
 #screen-goal-tools .trGlV508{background:#fffdf4;border:1px solid #c9aa43;border-radius:16px;padding:10px;margin:10px 0}
 </style>
+<style id="portal-v513-randompick">
+/* v513：ランダム抽選（RANDOM PICK）。日直当番ガチャと同じ見た目の部品（tcp*）を使い、足りない所だけここで足す。 */
+#trRpBoxV513{display:block}#trRpBoxV513[hidden]{display:none}
+.rpTop .tcpCta{margin-top:14px}
+.rpList{min-height:0;align-items:stretch;justify-content:flex-start;text-align:left;padding:4px 14px}
+.rpRow{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line,#d1cdc2);background:transparent;font:inherit;color:var(--ink,#252b2b);text-align:left;cursor:pointer}
+.rpRow:last-child{border-bottom:0}
+.rpRow .ic{width:36px;height:36px;flex:none;border-radius:11px;background:var(--dark,#2e3433);color:var(--tcp-acc);display:grid;place-items:center;font-weight:900;font-size:12px}
+.rpRow .tx{flex:1;min-width:0}.rpRow b{display:block;font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpRow small{display:block;font-size:12px;color:var(--muted,#7c817e);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpRow strong{font-weight:900;color:var(--muted,#7c817e)}
+.rpEmpty{padding:14px 0;font-size:13px;color:var(--muted,#7c817e);font-weight:700;text-align:center}
+.rpStep{display:flex;align-items:center;gap:8px;margin:16px 0 7px;font-weight:900;font-size:15px;color:var(--ink,#252b2b)}
+.rpStep i{font-style:normal;width:24px;height:24px;flex:none;border-radius:50%;background:var(--dark,#2e3433);color:var(--tcp-acc);display:grid;place-items:center;font-size:12px}
+.rpSeg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+.rpSeg button{border:1px solid var(--line,#d1cdc2);background:var(--paper2,#e7e5dd);color:var(--ink,#252b2b);border-radius:999px;padding:8px 13px;font:inherit;font-size:13.5px;font-weight:900;min-height:38px;cursor:pointer}
+.rpSeg button.on{background:var(--tcp-acc);color:var(--tcp-on);border-color:transparent}
+.rpChip{display:inline-flex;align-items:center;gap:6px}.rpChip em{font-style:normal;opacity:.6;font-size:12px}
+.rpItem{display:flex;gap:6px;margin:0 0 6px}.rpItem input{flex:1}
+.rpItem button,.rpAdd{border:1px solid var(--line,#d1cdc2);background:var(--paper2,#e7e5dd);color:var(--ink,#252b2b);border-radius:12px;padding:0 12px;font:inherit;font-weight:900;min-height:44px;cursor:pointer}
+.rpAdd{display:block;width:100%;border-style:dashed;background:transparent;margin:2px 0 4px}
+.rpLine{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#d1cdc2);font-size:14px;font-weight:800;color:var(--ink,#252b2b)}
+.rpNum{display:flex;align-items:center;gap:10px}.rpNum b{font-size:22px;min-width:34px;text-align:center}
+.rpNum button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line,#d1cdc2);background:var(--paper2,#e7e5dd);color:var(--ink,#252b2b);font:inherit;font-size:20px;font-weight:900;cursor:pointer}
+.rpNum button:disabled{opacity:.35}
+.rpErr{color:#b3261e;font-size:13px;font-weight:800;margin-top:8px;min-height:1em}
+.rpChk{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border:0;border-bottom:1px solid var(--line,#d1cdc2);background:transparent;font:inherit;font-size:15px;font-weight:800;color:var(--ink,#252b2b);text-align:left;cursor:pointer}
+.rpChk i{width:24px;height:24px;flex:none;border-radius:7px;border:2px solid var(--line,#bbb)}
+.rpChk.on i{background:var(--tcp-acc);border-color:transparent;box-shadow:inset 0 0 0 4px var(--tcp-acc)}
+.rpChk.on i::after{content:"✓";display:block;color:var(--tcp-on);font-size:15px;line-height:20px;text-align:center;font-style:normal}
+.rpChk .tcpAv{width:34px;height:34px}.rpChk small{margin-left:auto;font-size:11.5px;color:var(--muted,#7c817e);font-weight:700;text-align:right}
+.rpPrac{display:block;width:100%;text-align:left;border:1px solid var(--line,#d1cdc2);background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 6px;font:inherit;font-weight:800;color:var(--ink,#252b2b);cursor:pointer}
+.rpBottom{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));background:var(--white,#faf9f5);padding:6px 0 4px;margin-top:6px}
+/* 演出：くじのタイル */
+.rpTiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:340px}
+.rpTiles.m4{grid-template-columns:repeat(4,1fr)}.rpTiles.m5{grid-template-columns:repeat(5,1fr);gap:6px}
+.rpTile{position:relative;aspect-ratio:1/1.08;border-radius:14px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px;color:#fff;font-weight:900;font-size:12px;line-height:1.25;text-align:center;overflow:hidden;transition:transform .12s,opacity .3s,box-shadow .12s}
+.rpTile .tcpAv{width:44%;height:auto;aspect-ratio:1}
+.rpTile span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;word-break:break-all}
+.rpTiles.m5 .rpTile{font-size:10px;border-radius:10px}
+.rpTile.on{transform:scale(1.07);border-color:var(--tcp-acc);box-shadow:0 0 0 2px var(--tcp-acc),0 0 22px color-mix(in srgb,var(--tcp-acc) 70%,transparent);background:color-mix(in srgb,var(--tcp-acc) 30%,transparent)}
+.rpTile.dim{opacity:.18;transform:scale(.92)}
+.rpTile.win{transform:scale(1.12);border-color:var(--tcp-acc);box-shadow:0 0 0 3px var(--tcp-acc),0 0 30px var(--tcp-acc);background:color-mix(in srgb,var(--tcp-acc) 45%,transparent);z-index:2}
+.rpWins{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:16px;padding:0 8px}
+.rpWin{display:flex;flex-direction:column;align-items:center;gap:6px;animation:tcpUp .5s ease-out both;max-width:150px}
+.rpWin .ph{position:relative;display:grid;place-items:center}
+.rpWin .bub{min-width:110px;max-width:150px;min-height:70px;border-radius:18px;background:var(--white,#faf9f5);color:var(--ink,#252b2b);display:grid;place-items:center;padding:10px;font-weight:900;font-size:17px;line-height:1.35;box-shadow:0 0 0 3px var(--tcp-acc),0 0 30px color-mix(in srgb,var(--tcp-acc) 60%,transparent);word-break:break-all}
+.rpWin .nm{color:#fff;font-weight:900;font-size:17px;text-align:center}
+.rpWin:nth-child(2){animation-delay:.12s}.rpWin:nth-child(3){animation-delay:.24s}
+.rpMore{color:#fff;font-weight:900;font-size:14px;margin-top:10px}
+.rpRes{min-height:0;align-items:stretch;text-align:left}
+.rpRes .rpHd{text-align:center;font-weight:900;font-size:19px;margin:2px 0 12px}
+.rpRes .tcpRow b{display:block;font-size:17px;margin-top:3px;word-break:break-all}
+.rpRes .tcpRow .tx{width:52px;height:52px;flex:none;border-radius:14px;background:var(--dark,#2e3433);color:var(--tcp-acc);display:grid;place-items:center;font-weight:900;font-size:20px}
+.rpAll{margin-top:8px;font-size:13px;color:var(--muted,#7c817e);font-weight:700}.rpAll summary{cursor:pointer;padding:6px 0}
+.rpAll ol{margin:4px 0 0;padding-left:22px;line-height:1.8;color:var(--ink,#252b2b)}.rpAll li.w{color:var(--tcp-acc);font-weight:900}
+.rpWait{min-height:0;padding:22px 14px}
+.rpDel{display:block;width:100%;margin-top:10px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;border-radius:14px;padding:12px;font:inherit;font-weight:800;cursor:pointer}
+.rpPv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.rpPv button{border:1px solid var(--line,#d1cdc2);background:var(--paper2,#e7e5dd);color:var(--ink,#252b2b);border-radius:14px;padding:12px 6px;font:inherit;font-weight:900;font-size:13px;min-height:64px;cursor:pointer}
+.rpPv button small{display:block;font-size:11px;color:var(--muted,#7c817e);font-weight:700;margin-top:3px}
+</style>
+
+<script id="portal-v513-randompick-js">
+/* v513：ランダム抽選（RANDOM PICK）
+   ・くじは3つだけ決める：(1) 何を決める？ (2) くじの中身（メンバー／自分で書く もの・お題）と当たりの数 (3) だれが引く？（自分／メンバーのだれか／選んだ人）
+   ・作れるのは管理者・開発者だけ（管理画面の⚙「ランダム抽選」）。よく使うくじは「いつものくじ」に保存。日直当番も「いつものくじ」の一つ。
+   ・「引く人」が自分でないときは、その人のホームに「引いて！」の帯。引いた結果は、関わった人（中身のメンバー・引いた人・作った人）と、その家族のホームに帯で届く（見たら消える。見た記録はこの端末だけ。3日で消える）。
+   ・Firebase の監視は最新30件だけ（randomPick/draws）。 */
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const g=()=>window.__TR_PORTAL_SYNC__;
+  const UID=/^[A-Za-z0-9_-]{6,128}$/;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pad=n=>String(n).padStart(2,'0');
+  const isAdm=()=>{const x=g();return !!(x&&x.roleVerified===true&&['developer','admin'].includes(x.role));};
+  const nameOf=uid=>String(g()?.nameBookRaw?.[uid]?.displayName||'').trim().slice(0,24);
+  const ROLES=[['athlete','選手'],['parent','保護者'],['instructor','指導者'],['coach','コーチ'],['representative','代表'],['vice','副代表'],['officer','役員']];
+  const ROLE_L=Object.fromEntries(ROLES);
+  const SEEN_KEY='trRpSeenV513',DAY=864e5;
+  const DICE='<svg viewBox="0 0 48 48" fill="none" style="width:40px;height:40px"><rect x="8" y="8" width="32" height="32" rx="7" style="stroke:var(--tcp-acc)" stroke-width="2.6"/><circle cx="17" cy="17" r="2.6" style="fill:var(--tcp-acc)"/><circle cx="31" cy="31" r="2.6" style="fill:var(--tcp-acc)"/><circle cx="24" cy="24" r="2.6" style="fill:var(--tcp-acc)"/><circle cx="31" cy="17" r="2.6" style="fill:var(--tcp-acc)"/><circle cx="17" cy="31" r="2.6" style="fill:var(--tcp-acc)"/></svg>';
+  const S={draws:{},stopW:null,members:null,memBusy:null,saved:null,last:'',busy:false};
+  function toast(t){const d=document.createElement('div');d.className='tcpToast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600);}
+  const seenGet=()=>{try{return JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')||{};}catch(_){return {};}};
+  const seenSet=k=>{try{const d=seenGet();d[k]=Date.now();for(const x of Object.keys(d))if(Date.now()-Number(d[x]||0)>10*DAY)delete d[x];localStorage.setItem(SEEN_KEY,JSON.stringify(d));}catch(_){}};
+  const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n;};
+  const pickIdx=(n,w)=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,w).sort((x,y)=>x-y);};
+  const newId=()=>(Date.now().toString(36)+Math.random().toString(36).slice(2,8)).toLowerCase();
+  const av=(uid,name,size,cls='')=>`<span class="tcpAv ${cls}" data-tcp-uid="${esc(uid)}" data-tcp-name="${esc(name)}" style="width:${size}px;height:${size}px"></span>`;
+  function paintAll(root){(root||document).querySelectorAll('.tcpAv[data-tcp-uid]:not([data-tcp-done])').forEach(el=>{el.dataset.tcpDone='1';try{window.trPaintProfV397?.(el,el.dataset.tcpUid,el.dataset.tcpName);}catch(_){}});}
+  const itemsOf=d=>Object.keys(d?.items||{}).filter(k=>/^i\d{1,2}$/.test(k)).sort((a,b)=>+a.slice(1)-+b.slice(1)).map(k=>d.items[k]).filter(it=>it&&it.n);
+  const winIdx=d=>d?.res?.p?String(d.res.p).split(',').map(Number).filter(Number.isFinite):[];
+  const winsOf=d=>{const it=itemsOf(d);return winIdx(d).map(i=>it[i]).filter(Boolean);};
+  const fmtDay=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'（'+'日月火水木金土'[d.getDay()]+'）';};
+  const fmtAt=t=>{const d=new Date(t);return fmtDay(t)+pad(d.getHours())+':'+pad(d.getMinutes());};
+  const short=n=>String(n||'').split(/[ 　]/)[0];
+
+  /* ---------- 監視（最新30件） ---------- */
+  function startWatch(){
+    const x=g();if(S.stopW||!x?.uid||x.roleVerified!==true||!x.rpWatchV513||window.__TR_PORTAL_VIEW_ONLY__)return;
+    S.stopW=x.rpWatchV513((v,err)=>{if(err)return;S.draws=v||{};render();if($('rpOvV513')&&OV?.kind==='top')drawTop();if(OV?.kind==='wait'&&S.draws[OV.id]?.res&&!S.busy)openDraw(OV.id);});
+  }
+
+  /* ---------- ホームの帯 ---------- */
+  function box(){
+    let b=$('trRpBoxV513');if(b)return b;
+    const anchor=$('trCaptainV506')||$('trEntryAlertV449');if(!anchor)return null;
+    b=document.createElement('div');b.id='trRpBoxV513';b.hidden=true;anchor.insertAdjacentElement('beforebegin',b);
+    b.addEventListener('click',ev=>{const t=ev.target.closest('[data-rp-band]');if(!t)return;openDraw(t.dataset.rpBand);});
+    return b;
+  }
+  function bands(){
+    const x=g(),me=x?.uid;if(!me)return [];
+    const kids=Object.entries(x.familyChildren||{}).filter(([u,c])=>c&&c.profileId).map(([u,c])=>({u,n:nameOf(u)||c.name||'お子さん'}));
+    const seen=seenGet(),now=Date.now(),out=[];
+    const list=Object.entries(S.draws||{}).filter(([id,d])=>d&&Number(d.at)>now-3*DAY).sort((a,b)=>Number(b[1].at)-Number(a[1].at));
+    for(const [id,d] of list){
+      if(!d.res){
+        if(d.dr===me)out.push({id,go:true,k:'RANDOM PICK',b:'「'+d.t+'」のくじを引いてください',s:(d.byName||'管理者')+'さんから'});
+        continue;
+      }
+      if(seen[id])continue;
+      const aud=d.aud||{},kidIn=kids.filter(k=>aud[k.u]);
+      if(!(aud[me]||d.dr===me||d.by===me||kidIn.length))continue;
+      const wins=winsOf(d),myWin=d.k==='m'&&wins.some(w=>w.u===me),kidWin=d.k==='m'?kidIn.filter(k=>wins.some(w=>w.u===k.u)):[];
+      const b=myWin?'「'+d.t+'」に決まりました':kidWin.length?kidWin[0].n+'さんが「'+d.t+'」に決まりました':'「'+d.t+'」の結果が出ました';
+      const s=d.k==='t'?'結果：'+wins.map(w=>w.n).join('・'):'引いた人：'+(d.drName||'');
+      out.push({id,go:false,win:myWin||kidWin.length>0,k:'RANDOM PICK',b,s});
+    }
+    return out.slice(0,3);
+  }
+  function render(){
+    const b=box();if(!b)return;const x=g();
+    if(!x?.uid||x.roleVerified!==true||window.__TR_PORTAL_VIEW_ONLY__){b.hidden=true;b.innerHTML='';S.last='';return;}
+    startWatch();
+    const html=bands().map(o=>`<button type="button" class="tcpBand" data-rp-band="${esc(o.id)}"><span class="tcpMedal">${DICE}</span><span><span class="tcpK">${esc(o.k)}</span><b>${esc(o.b)}</b><small>${esc(o.s)}</small></span><span class="tcpGo">${o.go?'引く ›':'見る ›'}</span></button>`).join('');
+    if(S.last!==html){S.last=html;b.innerHTML=html;}
+    b.hidden=!html;
+  }
+
+  /* ---------- 大きい画面（トップ・抽選・結果） ---------- */
+  let OV=null,timers=[];
+  const stop=()=>{timers.forEach(clearTimeout);timers=[];};
+  function closeOv(){stop();$('rpOvV513')?.remove();document.documentElement.style.overflow='';OV=null;render();}
+  function shell(o,title,sub,body){
+    stop();$('rpOvV513')?.remove();OV=o;
+    const d=document.createElement('div');d.className='tcpOv';d.id='rpOvV513';const t=new Date();
+    d.innerHTML=`<div class="tcpOvW"><header class="tcpOvH"><button type="button" class="tcpPill" data-rp="${o.kind==='top'?'close':'back'}">${o.kind==='top'?'← 閉じる':'← 戻る'}</button><span class="tt"><small>RANDOM PICK</small><b>${esc(title)}</b></span><button type="button" class="tcpPill ghost" data-rp="skip" id="rpSkip">スキップ</button></header>
+      <section class="tcpHero" id="rpHero"><div id="rpHead"><div class="lb">TOP RUN PORTAL</div><div class="w">PICK<span>.</span></div><p>${esc(sub)}</p></div><div class="dt"><b>${pad(t.getDate())}</b><small>${['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][t.getMonth()]} / ${t.getFullYear()}</small></div></section>
+      <div class="tcpBody" id="rpBody">${body}</div></div>`;
+    document.body.appendChild(d);document.documentElement.style.overflow='hidden';paintAll(d);return d;
+  }
+  function stage(inner){const h=$('rpHero');if(!h)return null;h.classList.add('stage');$('rpHead').hidden=true;let s=$('rpHS');if(!s){s=document.createElement('div');s.className='tcpHS';s.id='rpHS';h.appendChild(s);}s.innerHTML=inner;$('rpBody').innerHTML='';paintAll(s);return s;}
+  function unstage(){const h=$('rpHero');if(!h)return;h.classList.remove('stage');$('rpHead').hidden=false;$('rpHS')?.remove();}
+  function burst(host,n){for(let k=0;k<n;k++){const e=document.createElement('i');e.className='tcpSpark';const a=Math.random()*Math.PI*2,r=80+Math.random()*120;e.style.setProperty('--x',Math.cos(a)*r+'px');e.style.setProperty('--y',Math.sin(a)*r+'px');e.style.background=k%3?'#e8c66e':'#fff';e.style.animationDelay=(Math.random()*.15)+'s';host.appendChild(e);setTimeout(()=>e.remove(),1500);}}
+
+  async function openTop(){
+    if(!isAdm())return;
+    shell({kind:'top'},'ランダム抽選','迷ったら、くじで決めよう','<p class="tcpMsg">読み込んでいます…</p>');
+    startWatch();
+    if(!S.saved){try{S.saved=await g().rpSavedV513();}catch(_){S.saved={};}}
+    if(OV?.kind==='top')drawTop();
+  }
+  function drawTop(){
+    const body=$('rpBody');if(!body||OV?.kind!=='top')return;
+    const saved=Object.entries(S.saved||{}).filter(([id,v])=>v&&v.t).sort((a,b)=>String(a[1].t).localeCompare(String(b[1].t),'ja'));
+    const draws=Object.entries(S.draws||{}).filter(([id,d])=>d&&d.t).sort((a,b)=>Number(b[1].at)-Number(a[1].at));
+    const tplSub=v=>{const n=itemsOf(v).length;return (v.k==='t'?'もの・お題 ':'メンバー ')+n+(v.k==='t'?'つ':'人')+' → '+(v.w||1)+(v.k==='t'?'つ':'人')+'・'+({self:'自分が引く',any:'メンバーのだれかが引く',pick:(v.drName||'選んだ人')+'が引く'}[v.dm]||'');};
+    const resSub=d=>{if(!d.res)return (d.drName||'')+'さんが引くのを待っています・'+fmtDay(d.at);const w=winsOf(d);return w.map(x=>x.n).slice(0,3).join('・')+(w.length>3?' ほか'+(w.length-3):'')+' に決定・'+fmtDay(d.res.at||d.at);};
+    body.innerHTML=`<div class="rpTop"><button type="button" class="tcpCta" data-rp="new">＋ くじを作る</button>
+      <div class="tcpBar">SAVED<small>いつものくじ</small></div>
+      <div class="tcpCard rpList"><button type="button" class="rpRow" data-rp="captain"><span class="ic">日直</span><span class="tx"><b>日直当番</b><small>練習ごとに自動・選手が正と副を引く</small></span><strong>›</strong></button>
+      ${saved.map(([id,v])=>`<button type="button" class="rpRow" data-rp-tpl="${esc(id)}"><span class="ic">${v.k==='t'?'お題':'人'}</span><span class="tx"><b>${esc(v.t)}</b><small>${esc(tplSub(v))}</small></span><strong>›</strong></button>`).join('')}</div>
+      <div class="tcpBar">RESULT<small>最近のくじ</small></div>
+      <div class="tcpCard rpList">${draws.length?draws.map(([id,d])=>`<button type="button" class="rpRow" data-rp-see="${esc(id)}"><span class="ic">${d.res?(d.k==='t'?'お題':'人'):'待ち'}</span><span class="tx"><b>${esc(d.t)}</b><small>${esc(resSub(d))}</small></span><strong>›</strong></button>`).join(''):'<div class="rpEmpty">まだくじはありません</div>'}</div></div>`;
+  }
+
+  /* くじを開く：引く番なら抽選、決まっていれば結果 */
+  function openDraw(id){
+    const d=S.draws[id];const x=g();if(!d||!x?.uid){toast('このくじは見つかりませんでした');return;}
+    const sub=d.t+'・'+fmtDay(d.at);
+    if(d.res){showResult(id,d,false);return;}
+    if(d.dr===x.uid){
+      const it=itemsOf(d);
+      shell({kind:'draw',id},'くじを引く',sub,`<div class="tcpBar">DRAW<small>${esc(d.t)}</small></div><div class="tcpCard"><div class="tcpMedallion"><div class="rot"></div><div class="core">${DICE}</div></div>
+        <div class="tcpLead">「<b>${esc(d.t)}</b>」<br>${it.length}${d.k==='t'?'つ':'人'}の中から<b>${d.w}${d.k==='t'?'つ':'人'}</b>を引きます</div></div><button type="button" class="tcpCta" data-rp="start">抽選スタート</button><div class="tcpMsg" id="rpMsg"></div>`);
+      return;
+    }
+    shell({kind:'wait',id},'くじ',sub,`<div class="tcpBar">WAIT<small>${esc(d.t)}</small></div><div class="tcpCard rpWait"><div class="tcpMedallion"><div class="rot"></div><div class="core">${DICE}</div></div><div class="tcpLead"><b>${esc(d.drName||'')}</b>さんが引くのを待っています<br>引いたら、ここに結果が出ます</div></div>${isAdm()?'<button type="button" class="rpDel" data-rp="del">このくじを消す</button>':''}`);
+  }
+  async function start(){
+    const id=OV?.id,d=S.draws[id],x=g();if(!d||S.busy)return;
+    const btn=document.querySelector('[data-rp="start"]');if(btn)btn.disabled=true;
+    const msg=t=>{const m=$('rpMsg');if(m)m.textContent=t;};
+    S.busy=true;msg('準備しています…');
+    try{
+      const it=itemsOf(d),idx=pickIdx(it.length,Math.min(it.length,Math.max(1,Number(d.w)||1)));
+      const saved=await x.rpResultV513(id,idx.join(','));
+      if(!saved){msg('保存を確認できませんでした。通信を確かめて、もう一度押してください。');if(btn)btn.disabled=false;return;}
+      d.res=saved;S.draws[id]=d;
+      run(id,d);
+    }catch(e){msg('抽選を保存できませんでした（'+String(e?.message||e).slice(0,60)+'）');if(btn)btn.disabled=false;}
+    finally{S.busy=false;}
+  }
+  function tileHtml(it,d){return `<div class="rpTile">${d.k==='m'&&it.u?av(it.u,it.n,40):''}<span>${esc(d.k==='m'?short(it.n):it.n)}</span></div>`;}
+  function run(id,d){
+    $('rpSkip')?.classList.remove('ghost');
+    const it=itemsOf(d),win=winIdx(d),N=it.length;
+    if(N<=1){reveal(id,d);return;}
+    let c=3;const cd=()=>{stage(`<div class="tcpCount">${c}</div>`);if(--c>0)timers.push(setTimeout(cd,650));else timers.push(setTimeout(go,650));};cd();
+    function go(){
+      const show=N>40?it.slice(0,40):it; // 多いときは40枚まで（当たりは必ず入れる）
+      let list=show.map((x,i)=>i);if(N>40){const keep=new Set(win);list=[...win,...[...Array(N).keys()].filter(i=>!keep.has(i)).sort(()=>Math.random()-.5).slice(0,40-win.length)].sort((a,b)=>a-b);}
+      const M=list.length,cls=M>20?'m5':M>9?'m4':'';
+      stage(`<div class="tcpStat">DRAWING</div><div class="rpTiles ${cls}">${list.map(i=>tileHtml(it[i],d)).join('')}</div>`);
+      const tiles=[...document.querySelectorAll('#rpHS .rpTile')],wpos=win.map(i=>list.indexOf(i)).filter(i=>i>=0);
+      const k=Math.min(wpos.length,M);let delay=70,steps=0;
+      const hop=()=>{tiles.forEach(t=>t.classList.remove('on'));const last=delay>380&&steps>14;
+        const on=last?wpos:pickIdx(M,k);on.forEach(i=>tiles[i]?.classList.add('on'));steps++;delay*=1.09;
+        if(last){timers.push(setTimeout(()=>{tiles.forEach((t,i)=>{if(!wpos.includes(i))t.classList.add('dim');else{t.classList.remove('on');t.classList.add('win');}});timers.push(setTimeout(()=>reveal(id,d),1300));},450));return;}
+        timers.push(setTimeout(hop,delay));};
+      hop();
+    }
+  }
+  function reveal(id,d){
+    stop();const wins=winsOf(d),big=wins.slice(0,3);
+    const one=w=>d.k==='m'?`<div class="rpWin"><div class="ph"><div class="glow" style="background:#d1ad55"></div>${av(w.u||'',w.n,big.length>2?84:108,'tcpRingG')}</div><div class="nm">${esc(w.n)}</div></div>`
+      :`<div class="rpWin"><div class="bub">${esc(w.n)}</div></div>`;
+    stage(`<div class="tcpFlash" style="background:radial-gradient(circle at 50% 55%,rgba(255,240,200,.85),transparent 62%)"></div><div class="tcpSweep"></div>
+      <div class="tcpWord">RANDOM PICK<span>.</span><small>「${esc(d.t)}」が決まりました</small></div>
+      <div class="rpWins" id="rpWins">${big.map(one).join('')}</div>${wins.length>3?`<div class="rpMore">ほか ${wins.length-3}${d.k==='t'?'つ':'人'}</div>`:''}`);
+    const h=$('rpHero');h.classList.remove('tcpShake');void h.offsetWidth;h.classList.add('tcpShake');
+    timers.push(setTimeout(()=>{const a=$('rpWins');if(a)burst(a,30);},350));
+    timers.push(setTimeout(()=>showResult(id,d,true),3200));
+  }
+  function showResult(id,d,inPlace){
+    stop();const x=g(),wins=winsOf(d),it=itemsOf(d),win=new Set(winIdx(d));
+    const row=(w,i)=>`<div class="tcpRow g">${d.k==='m'?av(w.u||'',w.n,52,'tcpRingG'):'<span class="tx">'+(i+1)+'</span>'}<div><span class="tcpTag">${wins.length>1?'当選 '+(i+1):'当選'}</span><b>${esc(w.n)}</b></div></div>`;
+    const body=`<div class="tcpBar">RESULT<small>${esc(d.t)}</small></div><div class="tcpCard rpRes"><div class="rpHd">「${esc(d.t)}」決定</div>${wins.map(row).join('')}
+      <div class="tcpBy">引いた人：${esc(d.drName||'')}・${it.length}${d.k==='t'?'つ':'人'}の中から${wins.length}${d.k==='t'?'つ':'人'}・${esc(fmtAt(d.res?.at||d.at))}</div>
+      <details class="rpAll"><summary>くじの中身を見る</summary><ol>${it.map((v,i)=>`<li class="${win.has(i)?'w':''}">${esc(v.n)}</li>`).join('')}</ol></details></div>
+      <button type="button" class="tcpCta" data-rp="ok">OK</button>${isAdm()?'<button type="button" class="rpDel" data-rp="del">このくじを消す</button>':''}`;
+    seenSet(id);
+    if(inPlace&&$('rpBody')){OV={...OV,kind:'res',id};unstage();$('rpBody').innerHTML=body;paintAll($('rpBody'));$('rpSkip')?.classList.add('ghost');}
+    else shell({kind:'res',id,fromTop:OV?.kind==='top'},'結果',d.t+'・'+fmtDay(d.at),body);
+    render();
+  }
+
+  /* ---------- くじを作る（下から出る窓） ---------- */
+  let F=null,U=[],R=[],FX=null;
+  const snap=()=>JSON.stringify(F);
+  function push(){U.push(snap());if(U.length>60)U.shift();R=[];}
+  function sheet(html){let m=$('rpMdV513');if(!m){m=document.createElement('div');m.className='tcpMd';m.id='rpMdV513';document.body.appendChild(m);}m.innerHTML=`<div class="tcpSh">${html}</div>`;paintAll(m);return m;}
+  const closeSheet=()=>{$('rpMdV513')?.remove();F=null;FX=null;U=[];R=[];};
+  function newForm(tplId){
+    const v=tplId?S.saved?.[tplId]:null;
+    F=v?{t:v.t,k:v.k,mem:v.k==='m'?itemsOf(v).map(i=>({u:i.u,n:i.n})):[],txt:v.k==='t'?itemsOf(v).map(i=>i.n):['',''],w:v.w||1,dm:v.dm||'self',dr:v.dr||'',drName:v.drName||'',tpl:tplId,view:'form',role:'all'}
+      :{t:'',k:'m',mem:[],txt:['',''],w:1,dm:'self',dr:'',drName:'',tpl:'',view:'form',role:'all'};
+    if(v&&v.k==='t')F.mem=[];if(v&&v.k==='m')F.txt=['',''];
+    U=[];R=[];drawForm();
+  }
+  const count=()=>F.k==='m'?F.mem.length:F.txt.map(s=>String(s).trim()).filter(Boolean).length;
+  const unit=()=>F.k==='t'?'つ':'人';
+  const urBar=()=>`<div class="tcpUr"><button type="button" data-rpf="undo" ${U.length?'':'disabled'}>↶ 1つ戻す</button><button type="button" data-rpf="redo" ${R.length?'':'disabled'}>進む ↷</button></div>`;
+  function drawForm(err){
+    if(!F)return;if(F.view!=='form'){drawPicker();return;}
+    const n=count();F.w=Math.max(1,Math.min(F.w,Math.max(1,n)));if(F.k==='t'&&F.dm==='any')F.dm='self';
+    const me=g()?.uid;
+    const goLabel=F.dm==='self'?'くじを引く':F.dm==='any'?'メンバーのだれかに引いてもらう':F.dr?short(F.drName)+'さんに引いてもらう':'引く人を選んでください';
+    sheet(`<h2>${F.tpl?'いつものくじ':'くじを作る'}</h2><p>3つ決めるだけ</p>${urBar()}
+      <div class="rpStep"><i>1</i>何を決める？</div><input type="text" id="rpT" maxlength="40" placeholder="例：片付け当番、罰ゲーム、じゃんけんの代わり" value="${esc(F.t)}">
+      <div class="rpStep"><i>2</i>くじの中身</div>
+      <div class="rpSeg"><button type="button" data-rpf="k" data-v="m" class="${F.k==='m'?'on':''}">メンバー</button><button type="button" data-rpf="k" data-v="t" class="${F.k==='t'?'on':''}">自分で書く（もの・お題）</button></div>
+      ${F.k==='m'?`<div class="rpSeg">${F.mem.map((m,i)=>`<button type="button" class="on rpChip" data-rpf="rm" data-i="${i}">${esc(m.n)}<em>×</em></button>`).join('')}</div><button type="button" class="rpAdd" data-rpf="pick">＋ メンバーを選ぶ（いま ${F.mem.length}人）</button>`
+        :`${F.txt.map((t,i)=>`<div class="rpItem"><input type="text" maxlength="40" data-rpi="${i}" placeholder="例：腕立て10回" value="${esc(t)}"><button type="button" data-rpf="rmi" data-i="${i}" aria-label="消す">×</button></div>`).join('')}<button type="button" class="rpAdd" data-rpf="addi">＋ 書いて追加</button>`}
+      <div class="rpLine">当たりの数<span class="rpNum"><button type="button" data-rpf="w-" ${F.w<=1?'disabled':''}>−</button><b>${F.w}</b><button type="button" data-rpf="w+" ${F.w>=n?'disabled':''}>＋</button></span></div>
+      <div class="rpStep"><i>3</i>だれが引く？</div>
+      <div class="rpSeg"><button type="button" data-rpf="dm" data-v="self" class="${F.dm==='self'?'on':''}">自分</button>${F.k==='m'?`<button type="button" data-rpf="dm" data-v="any" class="${F.dm==='any'?'on':''}">メンバーのだれか</button>`:''}<button type="button" data-rpf="dm" data-v="pick" class="${F.dm==='pick'?'on':''}">選んだ人</button></div>
+      ${F.dm==='pick'?`<div class="rpSeg">${F.dr?`<button type="button" class="on">${esc(F.drName)}</button>`:''}<button type="button" data-rpf="pickdr">${F.dr?'変える':'＋ 引く人を選ぶ'}</button></div>`:''}
+      <div class="rpErr" id="rpErr">${esc(err||'')}</div>
+      <button type="button" class="tcpBtn pri" data-rpf="go">${esc(goLabel)}</button>
+      <button type="button" class="tcpBtn" data-rpf="save">${F.tpl?'いつものくじを上書き保存':'いつものくじに保存'}</button>
+      ${F.tpl?'<button type="button" class="tcpBtn" data-rpf="deltpl">このいつものくじを消す</button>':''}
+      <button type="button" class="tcpBtn" data-rpf="cancel">閉じる</button>`);
+  }
+  async function loadMembers(){
+    if(S.members)return S.members;if(S.memBusy)return S.memBusy;
+    const x=g();
+    S.memBusy=(async()=>{
+      let list=[];try{list=Array.isArray(window.__rpAllMembers)?window.__rpAllMembers:await x.listApprovedMembers();window.__rpAllMembers=list;}catch(_){list=[];}
+      try{if(!x.clubRoster&&x.loadClubRoster)await x.loadClubRoster(true);}catch(_){}
+      const ro=x.clubRoster||{};
+      let rows=(list||[]).filter(m=>m&&UID.test(String(m.uid||''))).map(m=>({uid:m.uid,profileId:m.profileId,name:(nameOf(m.uid)||String(m.name||'')).slice(0,24),r:String(ro[m.uid]?.roleCodes||'').split(',').map(s=>s.trim()).filter(Boolean)})).filter(m=>m.name);
+      try{rows=window.trClubSortV333?window.trClubSortV333(rows.map(m=>({...m,key:m.profileId}))):rows.sort((a,b)=>a.name.localeCompare(b.name,'ja'));}catch(_){rows.sort((a,b)=>a.name.localeCompare(b.name,'ja'));}
+      S.members=rows.map(m=>({u:m.uid,n:m.name,r:m.r}));S.memBusy=null;return S.members;
+    })();
+    return S.memBusy;
+  }
+  function upcomingPractices(){
+    const x=g(),out=[],t0=new Date();t0.setHours(0,0,0,0);
+    for(const [k,p] of Object.entries(x?.practices||{})){
+      if(!p||p.enabled===false||p.noticeKind==='cancel'||!/^\d{4}-\d{2}-\d{2}/.test(k))continue;
+      const day=x.practiceDayOf?x.practiceDayOf(k,p):k.slice(0,10);const [a,b,c]=String(day).split('-').map(Number);const t=new Date(a,b-1,c).getTime();
+      if(t<t0.getTime()-DAY||t>t0.getTime()+8*DAY)continue;
+      out.push({k,t,label:fmtDay(t)+(p.start?String(p.start).slice(0,5):'')+' '+(p.kind==='practice'?'練習':(p.title||'イベント'))});
+    }
+    return out.sort((a,b)=>a.t-b.t).slice(0,8);
+  }
+  async function drawPicker(){
+    const single=F.view==='pickdr';
+    if(!S.members){sheet(`<h2>${single?'引く人を選ぶ':'メンバーを選ぶ'}</h2><p>名簿を読み込んでいます…</p>`);await loadMembers();if(!F||F.view==='form')return;}
+    const all=S.members||[],rf=F.role||'all';
+    const vis=all.filter(m=>rf==='all'||(rf==='none'?!m.r.length:m.r.includes(rf)));
+    const sel=new Set(single?[F.dr]:F.mem.map(m=>m.u));
+    const rl=m=>m.r.map(r=>ROLE_L[r]).filter(Boolean).join('・');
+    sheet(`<h2>${single?'引く人を選ぶ':'メンバーを選ぶ'}</h2><p>${single?'押した人が「引く人」になります':'くじに入れる人にチェック（いま '+F.mem.length+'人）'}</p>${single?'':urBar()}
+      <div class="rpSeg"><button type="button" data-rpm="role" data-v="all" class="${rf==='all'?'on':''}">全員</button>${ROLES.map(([c,l])=>`<button type="button" data-rpm="role" data-v="${c}" class="${rf===c?'on':''}">${l}</button>`).join('')}</div>
+      ${single?'':`<div class="rpSeg"><button type="button" data-rpm="allin">表示中を全部入れる</button><button type="button" data-rpm="allout">表示中を全部外す</button><button type="button" data-rpm="prac">練習・イベントの参加者</button></div>`}
+      <div id="rpPracBox"></div>
+      ${vis.length?vis.map(m=>`<button type="button" class="rpChk ${sel.has(m.u)?'on':''}" data-rpm-u="${esc(m.u)}"><i></i>${av(m.u,m.n,34)}<span>${esc(m.n)}</span><small>${esc(rl(m))}</small></button>`).join(''):'<div class="rpEmpty">この立場の人はいません</div>'}
+      <div class="rpBottom"><button type="button" class="tcpBtn pri" data-rpm="done">${single?'もどる':F.mem.length+'人で決定'}</button></div>`);
+  }
+  async function addPractice(k){
+    const x=g();let raw={};try{raw=await x.captainResponsesV506(k)||{};}catch(_){raw={};}
+    const all=S.members||[],rf=F.role||'all',have=new Set(F.mem.map(m=>m.u));
+    const add=all.filter(m=>raw[m.u]?.answer==='join'&&!have.has(m.u)&&(rf==='all'||m.r.includes(rf)));
+    if(!add.length){toast('新しく入れる参加者はいませんでした');return;}
+    push();F.mem=F.mem.concat(add.map(m=>({u:m.u,n:m.n})));toast(add.length+'人を入れました');drawPicker();
+  }
+  async function goDraw(){
+    const x=g(),me=x?.uid;F.t=String($('rpT')?.value??F.t).trim();
+    if(!F.t){drawForm('「何を決める？」を書いてください');return;}
+    const items=F.k==='m'?F.mem.map(m=>({n:m.n,u:m.u})):F.txt.map(s=>({n:String(s).trim()})).filter(i=>i.n);
+    if(items.length<1){drawForm(F.k==='m'?'メンバーを選んでください':'くじの中身を書いてください');return;}
+    if(items.length>99){drawForm('くじの中身は99までです');return;}
+    let dr=me,drName=nameOf(me)||'管理者';
+    if(F.dm==='any'){const c=F.mem.filter(m=>UID.test(String(m.u||'')));if(!c.length){drawForm('引く人がいません');return;}const p=c[rnd(c.length)];dr=p.u;drName=p.n;}
+    if(F.dm==='pick'){if(!F.dr){drawForm('引く人を選んでください');return;}dr=F.dr;drName=F.drName;}
+    const aud=[...new Set([...(F.k==='m'?F.mem.map(m=>m.u):[]),dr,me].filter(u=>UID.test(String(u||''))))];
+    const id=newId(),btn=document.querySelector('[data-rpf="go"]');if(btn)btn.disabled=true;const fromTop=OV?.kind==='top';
+    try{
+      const d=await x.rpCreateV513(id,{t:F.t,k:F.k,items,w:F.w,dr,drName,byName:nameOf(me)||'管理者',aud});
+      S.draws[id]=d;closeSheet();
+      if(dr===me){openDraw(id);if(OV)OV.fromTop=fromTop;setTimeout(()=>{if(OV?.kind==='draw'&&OV.id===id)start();},250);}
+      else{toast(short(drName)+'さんに「くじを引いて」を届けました');if(OV?.kind==='top')drawTop();else openTop();}
+    }catch(e){if(btn)btn.disabled=false;drawForm('保存できませんでした（'+String(e?.message||e).slice(0,60)+'）');}
+  }
+  async function saveTpl(){
+    const x=g();F.t=String($('rpT')?.value??F.t).trim();
+    if(!F.t){drawForm('「何を決める？」を書いてください');return;}
+    const items=F.k==='m'?F.mem.map(m=>({n:m.n,u:m.u})):F.txt.map(s=>({n:String(s).trim()})).filter(i=>i.n);
+    if(!items.length){drawForm('くじの中身がありません');return;}
+    const id=F.tpl||newId();
+    try{const row=await x.rpSaveTplV513(id,{t:F.t,k:F.k,items,w:F.w,dm:F.dm,dr:F.dr,drName:F.drName});S.saved={...(S.saved||{}),[id]:row};F.tpl=id;toast('いつものくじに保存しました');drawForm();drawTop();}
+    catch(e){drawForm('保存できませんでした（'+String(e?.message||e).slice(0,60)+'）');}
+  }
+  async function delTpl(){
+    if(!F?.tpl||!confirm('いつものくじ「'+F.t+'」を消します。よろしいですか？'))return;
+    try{await g().rpSaveTplV513(F.tpl,null);delete S.saved[F.tpl];closeSheet();toast('消しました');drawTop();}catch(e){toast('消せませんでした');}
+  }
+
+  /* ---------- 日直当番（いつものくじの一つ） ---------- */
+  function openCaptain(){
+    F=null;FX='captain';
+    sheet(`<h2>日直当番</h2><p>練習ごとに自動で始まるくじです。選手が正当番・副当番を同時に引きます。</p>
+      <button type="button" class="tcpBtn" data-rpc="list" style="margin-top:4px">当番の一覧・手で決める</button>
+      <button type="button" class="tcpBtn" data-rpc="roles">正・副の役割の文章</button>
+      <div class="rpStep" style="margin-top:18px">選手に見える画面の見本（保存されません）</div>
+      <div class="rpPv"><button type="button" data-rpc="pv" data-v="card">カード<small>名前が流れる</small></button><button type="button" data-rpc="pv" data-v="wheel">ルーレット<small>円が回る</small></button><button type="button" data-rpc="pv" data-v="tile">ロゴパネル<small>パネルがめくれる</small></button></div>
+      <div class="rpLine" style="display:block;border:0;font-size:12.5px;color:var(--muted,#7c817e);font-weight:700;line-height:1.8">決まり：午後の練習は当日12時から、午前の練習は前日18時から引けます。引けるのは参加する選手のうち2人（最近当番が少ない人）で、練習開始1時間前からは参加する選手全員。22時以降は知らせません。演出は毎回この3つからランダムです。</div>
+      <button type="button" class="tcpBtn" data-rpf="cancel">閉じる</button>`);
+  }
+
+  /* ---------- 操作 ---------- */
+  document.addEventListener('click',ev=>{
+    const t=ev.target;
+    const open=t.closest('[data-rp-open]');if(open){ev.preventDefault();openTop();return;}
+    const ov=t.closest('#rpOvV513');
+    if(ov){
+      const a=t.closest('[data-rp]')?.dataset.rp;
+      if(a==='close')closeOv();
+      else if(a==='back'||a==='ok'){if(isAdm()&&OV?.fromTop)openTop();else closeOv();}
+      else if(a==='new'){newForm('');}
+      else if(a==='captain')openCaptain();
+      else if(a==='start')start();
+      else if(a==='skip'){const d=OV&&S.draws[OV.id];if(d?.res)showResult(OV.id,d,true);}
+      else if(a==='del'){const id=OV?.id;if(!id||!confirm('このくじを消します。結果の帯も消えます。よろしいですか？'))return;g().rpDeleteV513(id).then(()=>{delete S.draws[id];toast('消しました');openTop();}).catch(()=>toast('消せませんでした'));}
+      const tp=t.closest('[data-rp-tpl]');if(tp)newForm(tp.dataset.rpTpl);
+      const se=t.closest('[data-rp-see]');if(se){const id=se.dataset.rpSee,d=S.draws[id];if(!d)return;if(d.res)showResult(id,d,false);else openDraw(id);if(OV)OV.fromTop=true;}
+      return;
+    }
+    const md=t.closest('#rpMdV513');if(!md)return;
+    const c=t.closest('[data-rpc]');
+    if(c){const a=c.dataset.rpc,C=window.trCaptainV506;closeSheet();
+      if(a==='list')C?.openList?.();else if(a==='roles')C?.openRoles?.();else if(a==='pv')C?.preview?.(c.dataset.v);return;}
+    const f=t.closest('[data-rpf]');
+    if(f&&F||f?.dataset.rpf==='cancel'){
+      const a=f.dataset.rpf;
+      if(a==='cancel'){closeSheet();return;}
+      if(F&&$('rpT'))F.t=$('rpT').value;
+      if(a==='undo'){if(!U.length)return;R.push(snap());F=JSON.parse(U.pop());drawForm();return;}
+      if(a==='redo'){if(!R.length)return;U.push(snap());F=JSON.parse(R.pop());drawForm();return;}
+      if(a==='go'){goDraw();return;}
+      if(a==='save'){saveTpl();return;}
+      if(a==='deltpl'){delTpl();return;}
+      if(a==='pick'){F.view='pick';drawPicker();return;}
+      if(a==='pickdr'){F.view='pickdr';drawPicker();return;}
+      push();
+      if(a==='k')F.k=f.dataset.v;
+      else if(a==='rm')F.mem.splice(+f.dataset.i,1);
+      else if(a==='rmi'){F.txt.splice(+f.dataset.i,1);if(!F.txt.length)F.txt=[''];}
+      else if(a==='addi')F.txt.push('');
+      else if(a==='w-')F.w=Math.max(1,F.w-1);
+      else if(a==='w+')F.w=Math.min(count(),F.w+1);
+      else if(a==='dm')F.dm=f.dataset.v;
+      drawForm();
+      if(a==='addi'){const ins=document.querySelectorAll('[data-rpi]');ins[ins.length-1]?.focus();}
+      return;
+    }
+    const m=t.closest('[data-rpm],[data-rpm-u]');if(!m||!F)return;
+    const single=F.view==='pickdr';
+    if(m.dataset.rpmU){const u=m.dataset.rpmU,p=(S.members||[]).find(x=>x.u===u);if(!p)return;
+      if(single){F.dr=p.u;F.drName=p.n;F.view='form';drawForm();return;}
+      push();const i=F.mem.findIndex(x=>x.u===u);if(i>=0)F.mem.splice(i,1);else F.mem.push({u:p.u,n:p.n});drawPicker();return;}
+    const a=m.dataset.rpm;
+    if(a==='done'){F.view='form';drawForm();return;}
+    if(a==='role'){F.role=m.dataset.v;drawPicker();return;}
+    if(a==='undo'||a==='redo')return;
+    if(a==='prac'){const box=$('rpPracBox');if(!box)return;const ps=upcomingPractices();box.innerHTML=ps.length?ps.map(p=>`<button type="button" class="rpPrac" data-rpm="pk" data-v="${esc(p.k)}">${esc(p.label)} の参加者を入れる</button>`).join(''):'<div class="rpEmpty">近くの予定がありません</div>';return;}
+    if(a==='pk'){addPractice(m.dataset.v);return;}
+    const rf=F.role||'all',vis=(S.members||[]).filter(x=>rf==='all'||x.r.includes(rf));
+    push();
+    if(a==='allin'){const have=new Set(F.mem.map(x=>x.u));vis.forEach(x=>{if(!have.has(x.u))F.mem.push({u:x.u,n:x.n});});}
+    if(a==='allout'){const out=new Set(vis.map(x=>x.u));F.mem=F.mem.filter(x=>!out.has(x.u));}
+    drawPicker();
+  });
+  // 文字の入力：書き終わったときに1つ戻すの記録を残す
+  let before=null;
+  document.addEventListener('focusin',ev=>{if(F&&ev.target.closest?.('#rpMdV513 input[type=text]'))before=snap();});
+  document.addEventListener('input',ev=>{if(!F)return;const el=ev.target;if(el.id==='rpT')F.t=el.value;else if(el.dataset?.rpi!=null)F.txt[+el.dataset.rpi]=el.value;});
+  document.addEventListener('change',ev=>{if(!F||!ev.target.closest?.('#rpMdV513'))return;if(before&&before!==snap()){U.push(before);if(U.length>60)U.shift();R=[];const ub=document.querySelector('#rpMdV513 [data-rpf="undo"]');if(ub)ub.disabled=false;}before=snap();
+    if(ev.target.dataset?.rpi!=null){const n=count();if(F.w>n){F.w=Math.max(1,n);}const w=document.querySelector('#rpMdV513 .rpNum b');if(w)w.textContent=F.w;const p=document.querySelector('#rpMdV513 [data-rpf="w+"]');if(p)p.disabled=F.w>=n;}});
+
+  /* ---------- 動かすタイミング ---------- */
+  const kick=()=>{try{render();}catch(_){}};
+  window.addEventListener('tr-portal-authorized',()=>{[1800,5000,12000,25000].forEach(ms=>setTimeout(kick,ms));});
+  window.addEventListener('tr-family-updated',()=>setTimeout(kick,400));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick();});
+  setInterval(()=>{if(!document.hidden)render();},60000);
+  setTimeout(kick,2600);
+  window.trRandomPickV513={render,openTop,openDraw};
+})();
+</script>
+
 </body>
 </html>
