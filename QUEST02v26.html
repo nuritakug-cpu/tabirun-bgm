@@ -224,6 +224,8 @@ html.g2lock,html.g2lock body{overflow:hidden!important;background:#000!important
 .tmap{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;background:#1d1610}
 .tm-stage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .tm-stage img,.tm-stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+.tm-bgm{position:absolute;left:10px;bottom:10px;z-index:2;padding:8px 10px;border:1px solid rgba(243,234,216,.5);border-radius:2px;background:rgba(29,25,21,.78);color:#f3ead8;font-family:var(--sans);font-size:12px;letter-spacing:.04em;cursor:pointer}.tm-bgm.off{opacity:.85}
+.tmap.popopen .tm-bgm{display:none}
 .tm-all{position:absolute;right:10px;bottom:10px;padding:8px 12px;border:1px solid rgba(243,234,216,.5);border-radius:2px;background:rgba(29,25,21,.78);color:#f3ead8;font-family:var(--sans);font-size:12px;letter-spacing:.06em;cursor:pointer}
 .tm-z{position:absolute;right:10px;top:10px;width:38px;height:38px;border:1px solid rgba(243,234,216,.5);border-radius:2px;background:rgba(29,25,21,.78);color:#f3ead8;font-size:20px;line-height:1;cursor:pointer}
 .tm-z.out{top:52px}
@@ -691,12 +693,24 @@ const HIT=[[560,900],[620,742],[640,592],[470,462],[680,238],[905,336],[1070,128
 let TM=null;
 function mapState(){const d=M2.editing?M2.d:(M2.mine||{});const f=d.from??null,t=d.from===6?6:(d.to??null);
   return {f,t,sel:TM?TM.popFor():null,cnt:MP.map((_,i)=>Object.values(M2.plans).filter(pl=>active(pl)&&pl.from===i).length),onTap:null}}
+/* 地図の画面の曲（合戦前夜）。ボタンで止められる。止めた設定は覚えておく */
+const MBG={a:null,want:()=>{try{return localStorage.getItem('tabirunQ02MapBgm')!=='0'}catch{return true}}};
+function mapBgm(on,fade){if(!MBG.a){MBG.a=new Audio('QUEST02MAPBGMv1.m4a');MBG.a.loop=true;MBG.a.preload='auto';MBG.a.playsInline=true}
+  const a=MBG.a;clearInterval(MBG.iv);
+  if(on){a.volume=fade?0:.45;a.play().then(()=>{if(fade){let k=0;MBG.iv=setInterval(()=>{k++;a.volume=Math.min(.45,.45*k/20);if(k>=20)clearInterval(MBG.iv)},100)}}).catch(()=>{});}
+  else a.pause();
+  const b=$('bgmBtn');if(b){b.textContent=on?'♪ 曲を止める':'♪ 曲を流す';b.classList.toggle('off',!on)}}
+function addBgmBtn(){const b=document.createElement('button');b.id='bgmBtn';b.className='tm-bgm off';b.textContent='♪ 曲を流す';$('mapview').append(b);
+  b.addEventListener('pointerdown',e=>e.stopPropagation());
+  /* 映像を見ずに開いたときは、最初に画面に触れたときから流す（止めた人には流さない） */
+  const first=()=>{document.removeEventListener('pointerdown',first,true);if(!G2.on&&MBG.want()&&!(MBG.a&&!MBG.a.paused))mapBgm(true,true)};document.addEventListener('pointerdown',first,true);b.onclick=e=>{e.stopPropagation();const on=!(MBG.a&&!MBG.a.paused);try{localStorage.setItem('tabirunQ02MapBgm',on?'1':'0')}catch{}mapBgm(on)}}
 function ensureMap(){
   if(TM)return TM;
   TM=TabiMap($('mapview'),{src:'QUEST02MAPv1.jpg',alt:'尾張の進軍地図',w:1536,h:1024,maxZoom:5,focusZoom:1.7,hitR:170,
     points:MP.map((p,i)=>({x:p.x,y:p.y,hx:HIT[i][0],hy:HIT[i][1]})),
     onTap:i=>{if(i==null){TM.closePopup();drawMap();return}showPoint(i,false)},
     onClose:()=>drawMap()});
+  addBgmBtn();
   return TM;
 }
 /* 区間ごとに何人で進むか */
@@ -905,9 +919,9 @@ function se(kind,gain=1){const ac=G2.ac;if(!ac)return;const t=ac.currentTime;con
   if(kind==='tick'){/* 拍子木のような小さな木の音 */const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(1150,t);o.frequency.exponentialRampToValueAtTime(820,t+.06);const g=ac.createGain();g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(out);o.start(t);o.stop(t+.1)}
 }
 /* 時刻表（秒）。曲（無音→低弦→低鼓→軍鼓）の流れに合わせている */
-const T={tel1:[1.0,4.8],strips:[3.9,10.4],count:[5.2,7.2],tel2:[10.5,13.6],s1:12.0,title1:14.09,date:16.09,rsv:17.4,s1end:21.0,wipe:[21.0,22.4],s2tel:[23.0,27.4],flash:28.8,mapIn:[28.6,29.8],seg0:32.3,segD:3.4,lead:.55,arr:2.75,mapSet:31.4,flag0:31.6,pull:[52.8,54.2],tel3:[53.6,56.8],tel4:[54.2,58.2],title2:57.0,title2end:59.8,flip:[59.8,61.8],tilt:44};
+const T={tel1:[1.0,4.8],strips:[3.9,10.4],count:[5.2,7.2],tel2:[10.5,13.6],s1:12.0,title1:14.09,date:16.09,rsv:17.4,s1end:21.0,wipe:[21.0,22.4],s2tel:[23.0,27.4],flash:28.8,mapIn:[28.6,29.8],seg0:32.3,segD:3.4,lead:.55,arr:2.75,mapSet:31.4,flag0:31.6,pull:[52.8,54.2],tel3:[53.6,56.8],tel4:[54.2,58.2],title2:56.85,title2end:59.8,flip:[59.8,61.8],tilt:44};
 /* 短冊・日の決定の効果音はなし（曲だけで見せる） */
-const CUES=[[28.3,'paper',1],[56.55,'taiko',.6],[57.0,'taiko',1.2]];
+const CUES=[[28.3,'paper',1],[56.4,'taiko',.5],[56.85,'taiko',1.0]];
 for(let i=0;i<7;i++)CUES.push([i===0?T.flag0:T.seg0+T.segD*(i-1)+T.arr,'flag',.9]);
 
 function D_KM(){return G2.data?G2.data.sc.km:[0,0,0,0,0,0]}
@@ -962,12 +976,13 @@ function buildG2(autoStart){
   G2.el.vt=mk('div','g2title small',tel,'諸将 '+kNum(D.voters)+'名の意');G2.el.vt.style.bottom='14%';
   /* 開始・スキップ */
   const sk=mk('button',null,g,'軍議へ進む');sk.id='g2skip';sk.onclick=()=>endG2(true);
-  G2.audio=new Audio('QUEST02G2BGMv3.m4a');G2.audio.preload='auto';G2.audio.playsInline=true;
+  G2.audio=new Audio('QUEST02G2BGMv4.m4a');G2.audio.preload='auto';G2.audio.playsInline=true;
   if(autoStart)beginG2();
   else{const st=mk('button',null,g);st.id='g2start';mk('div','t1',st,'第二回 軍議');const r=mk('span','playring',st);r.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';mk('b',null,st,'出陣の書を開く');mk('small',null,st,'音が流れます（約1分）');st.onclick=()=>{st.remove();beginG2()}}
   G2.on=true;G2.t=0;G2.prev=-1;renderG2(0);
 }
 async function beginG2(){
+  if(MBG.a)MBG.a.pause();
   G2.rev=null;try{G2.ac=new (window.AudioContext||window.webkitAudioContext)();await G2.ac.resume()}catch{}
   G2.useClock=false;try{G2.audio.volume=.9;await G2.audio.play()}catch(e){G2.useClock=true}
   G2.t0=performance.now();G2.prev=-1;
@@ -1059,7 +1074,7 @@ function fxDraw(t,cam1,cam2){
 }
 /* 終わり：映像の地図が、そのままページの地図になる */
 function endG2(skip){
-  if(!G2.on)return;G2.on=false;cancelAnimationFrame(G2.raf);document.documentElement.classList.remove('g2lock');
+  if(!G2.on)return;setTimeout(()=>{if(MBG.want())mapBgm(true,true)},skip?700:1800);G2.on=false;cancelAnimationFrame(G2.raf);document.documentElement.classList.remove('g2lock');
   try{localStorage.setItem('tabirunQ02G2Seen','1')}catch{}
   const g=G2.el.root;
   if(skip){if(G2.audio){const a=G2.audio;const v0=a.volume;let k=0;const iv=setInterval(()=>{k++;a.volume=Math.max(0,v0*(1-k/8));if(k>=8){a.pause();clearInterval(iv)}},50)}showCouncilNow();g.style.transition='opacity .6s';g.style.opacity=0;setTimeout(()=>g.remove(),650);return}
