@@ -1,3 +1,6 @@
+<!-- TOP RUN PORTAL v529 | 2026-12-06 | Parent v528。画面の版の表示（右下の小さな版の札）を v529 に。v527・v528 は中身を変えたのに札が v526 のままだった。中身は v528 と同じ。Rules v523 のまま。 -->
+<!-- TOP RUN PORTAL v528 | 2026-12-06 | Parent v527（v527の内容を含む）。個人記録の表示だけ：(1) 駅伝の記録に「第◯区」を出す（大会結果一覧から来た記録は出走カードの区、PORTALの個人記録は記録に入っている区 relayLeg。区が入っていない古い記録は出さない）。(2) 自己ベストの「駅伝」カードは一番速いタイムをやめ、出場した大会の数と最新の区間記録（日付・第◯区）。Rules v523 のまま（relayLeg は追加の項目として保存できる）。通信は v526 と同じ。 -->
+<!-- TOP RUN PORTAL v527 | 2026-12-06 | Parent v526。個人記録の表示だけ：(1) 駅伝（区間記録）には PB を付けない（区間ごとに距離が違うため。いつも「区間記録」）。(2) 大会名の後ろの「（N回）」を付けない。(3) 大会名は記録に保存されている大会名（その日の大会名）を使い、今の大会一覧の名前に置き換えない（第3回の記録が第5回の大会名で出ていた件）。保存されている記録・Rules・通信は v526 と同じ。 -->
 <!-- TOP RUN PORTAL v526 | 2026-12-05 | Parent v525。練習日誌：「4000〜6000P」のような幅のあるペース走は、日誌の質問で走った距離を選ぶ（1000mごと＋ほかの距離を入力）。選んだ距離はペース走の距離と合計距離に入る。保存する項目・Rules・通信は v525 と同じ。 -->
 <!-- TOP RUN PORTAL v525 | 2026-12-05 | Parent v524。調査用：通信量メーターの計測範囲を広げただけ（起動ごと・画面別・大会ID別・控えの利用・重複・購読の開始/解除と稼働数・再接続・エラー・日別・版別・JSON/CSV書き出し・UTF-8推定）。Firebaseの読み方・回数・Rules・データ構造は v524 と同じ。参加者端末は ?traffic=1 で1回開くと「通信量」ボタンが出る（?traffic=0 で消える）。 -->
 <!-- TOP RUN PORTAL v524 | 2026-12-05 | Parent v523。変更は1か所だけ：練習日誌のメニュー読み取りで、かっこの中の「+」で区切らない（5000P(4周+400)+流し100×3 → ペース走5000m＋流し300m＝5.3km）。Rules・データ構造・通信は v523 と同じ。 -->
@@ -6532,6 +6535,13 @@ window.trPastTitle=function(id,fallback){
 /* v211: 大会名の表記統一「大会名（第N回）」。表示だけ変換し、保存されている名前は変えない。 */
 function portalEventName(name){return String(name==null?'':name);} /* v215: v211の変換は取り消し（表記は v157 の「大会名（N回）」に統一） */
 function portalRecordEventName(r){
+  /* v527: 個人記録の大会名は、記録に保存されている大会名（その日の大会名）を使う。今の大会一覧の名前に置き換えない。「（N回）」は付けない */
+  const v527Strip=s=>String(s==null?'':s).replace(/（\d+回）$/,'').trim();
+  const v527Bad=s=>!s||/^(大会|大会名未取得|大会正式名称未取得|第\d+回大会(（駅伝）)?)$/.test(s)||/^eventbase_/.test(s);
+  const v527Own=v527Strip(r&&r.event);if(!v527Bad(v527Own))return v527Own;
+  return v527Strip(portalRecordEventNameV526(r));
+}
+function portalRecordEventNameV526(r){
   try{
     const id=String(r&&r.id||''),ui=window.__TR_COMMON_PILOT_UI__;
     if(id.startsWith('local-flow-claim-')&&typeof window.trEventLabel==='function'){
@@ -7680,7 +7690,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v526</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v529</b></div>
   </div>
 </div>
 
@@ -7974,7 +7984,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v526</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v529</b></div>
   </div>
 </div>
 
@@ -12727,7 +12737,8 @@ const gateway=window.__TR_PORTAL_SYNC__;
   }
   function portalRecordRow(r){
     const d=r.date.split('-'),practice=portalIsPracticeRecord(r),best=practice?portalPracticeBest(r.metric):trWithAllV444(()=>portalRecBest(r.metric));
-    let tag=(best?.id===r.id)?(practice?'<span class="crTag">練習参考最速</span>':'<span class="crTag gold">PB</span>'):r.metric==='relay'?'<span class="crTag">区間記録</span>':'';
+    /* v527: 駅伝は区間ごとに距離が違うので PB を付けない（いつも「区間記録」） */
+    let tag=(r.metric==='relay'&&!practice)?'<span class="crTag">区間記録</span>':(best?.id===r.id)?(practice?'<span class="crTag">練習参考最速</span>':'<span class="crTag gold">PB</span>'):'';
     if(!practice&&trPeriodV444!=='all'&&r.metric!=='relay'&&portalRecBest(r.metric)?.id===r.id)tag='<span class="crTag">SB</span>'+tag; // v444: 選んだ期間のベスト
     const certification=!practice&&portalIsCertifiedRecord(r)?'<span class="crTag gold">公認大会</span>':'';
     const display=`<button type="button" class="crRecordRow" data-pr-record="${esc(r.id)}"><div class="crDate"><small>${esc(d[0])}</small><b>${esc(d[1]+'.'+d[2])}</b></div><div class="crRecordInfo"><b>${esc(portalRecordEventName(r))}</b><span>${esc((r.practiceDate?String(r.recordDistanceMeters)+'m ／ ':'')+(r.venue||''))}</span></div><div class="crRecordTime"><small>${esc(r.label)}</small><b>${esc(r.status==='DNF'?'DNF（途中棄権）':r.status==='DNS'?'DNS（欠場）':r.status==='RESERVE_ACCOMPANY'?'補欠（帯同）':r.status==='ELIMINATED'?'予選敗退':r.time)}</b>${tag}${certification}</div></button>`;
@@ -12892,7 +12903,11 @@ const gateway=window.__TR_PORTAL_SYNC__;
     const personal=portalRecFor();portalUpdateRecordMetricOptions();const raceRows=personal.filter(portalIsRaceRecord);$('crRecordCount').innerHTML=raceRows.length+'<em>件</em>';$('crRelayCount').innerHTML=raceRows.filter(r=>r.metric==='relay').length+'<em>大会</em>';
     // v358: 種目は小さな金のラベル、記録は大きな数字、日付を添える（タップの動きは今までどおり）
     $('crPbGrid').innerHTML=['800','1500','3000'].map(m=>{const r=portalRecBest(m);return `<button type="button" class="crPbCard trPb${m===latestPbMetric?' trPbLatest':''}${r?'':' trPbNone'}" data-cr-open-metric="${m}"><span class="trPbHead"><small>${portalMetricNames[m]}</small><i aria-hidden="true"></i></span><b>${esc(r?.time||'—')}</b><em>${r?esc(String(r.date||'').replace(/-/g,'.')):'記録なし'}${r&&portalIsCertifiedRecord(r)?'<span class="trPbCertTxt">公認</span>':''}${trPbMarksV444(m,r)}</em>${trPrevCmpV444(m,r)}</button>`}).join('');
-    $('crSecondaryPbGrid').innerHTML=['relay','1000'].map(m=>{const r=portalRecBest(m);return `<button type="button" class="crPbCard trPb trPbWide${r?'':' trPbEmpty'}" data-cr-open-metric="${m}"><span class="trPbHead"><small>${portalMetricNames[m]}</small>${m==='relay'?'<em>区間記録</em>':''}</span><b>${r?esc(r.time||'—'):'記録なし'}</b>${m==='relay'?'':trPrevCmpV444(m,r)}</button>`}).join('');
+    /* v528: 駅伝は区ごとに距離が違うので一番速いタイムは出さない。出場した大会の数と、最新の区間記録（何区か） */
+    $('crSecondaryPbGrid').innerHTML=['relay','1000'].map(m=>{
+      if(m==='relay'){const rs=portalRecFor('relay').filter(x=>portalIsRaceRecord(x)&&x.time),last=rs[rs.length-1],n=new Set(rs.map(x=>x.date+'|'+portalRecordEventName(x))).size;
+        return `<button type="button" class="crPbCard trPb trPbWide${last?'':' trPbEmpty'}" data-cr-open-metric="relay"><span class="trPbHead"><small>${portalMetricNames.relay}</small><em>${n?n+'大会':'区間記録'}</em></span><b>${last?esc(last.time):'記録なし'}</b>${last?`<em>最新 ${esc(String(last.date||'').replace(/-/g,'.'))}${Number(last.relayLeg)>0?' 第'+Math.round(Number(last.relayLeg))+'区':''}</em>`:''}</button>`}
+      const r=portalRecBest(m);return `<button type="button" class="crPbCard trPb trPbWide${r?'':' trPbEmpty'}" data-cr-open-metric="${m}"><span class="trPbHead"><small>${portalMetricNames[m]}</small></span><b>${r?esc(r.time||'—'):'記録なし'}</b>${trPrevCmpV444(m,r)}</button>`}).join('');
     const practiceMetrics=[...new Set(personal.filter(portalIsPracticeRecord).map(r=>r.metric))].sort(portalMetricSort);
     $('crOtherGrid').innerHTML=practiceMetrics.map(m=>{const r=portalPracticeBest(m);return `<button type="button" class="crOtherItem" data-cr-practice-metric="${esc(m)}"><small>${esc(portalRecordMetricLabel(m))}</small><b>${esc(r?.time||'—')}</b><em>${esc(r?(r.recordKind==='TT'?'TT':r.recordKind==='selection'?'選考':r.recordKind==='trial'?'試走':'練習計測')+' 参考最速':'記録なし')}</em></button>`}).join('')||'<span class="portalHelp">練習計測記録はありません。</span>';
     $('crOfficialGrid').innerHTML=['800','1000','1500','3000'].map(m=>{const r=portalRecBest(m,true);const t=r?(window.trPastTitle?window.trPastTitle(r.id,r.event):r.event)||'':'';return `<button type="button" class="crPbCard trCertPb${r?'':' trCertNone'}" data-cr-official-metric="${m}"><span class="trCertHead"><small>${portalMetricNames[m]}</small><i class="trCertMark" aria-hidden="true">★ OFFICIAL</i></span><b>${esc(r?.time||'—')}</b><em>${r?esc(String(r.date||'').replace(/-/g,'.')):'公認記録なし'}</em>${r&&t?`<span class="trCertEvent">${esc(t)}</span>`:''}</button>`}).join('');
@@ -15657,7 +15672,7 @@ const fiveLine=full&&mark>0&&Math.abs(mark%5000)<.01;
     for(const r of flowState.external){
       if(!r||(!r.time&&!['DNS','DNF','RESERVE_ACCOMPANY'].includes(r.status))||r.source!=='manager-external')continue;
       const official=r.official===true;
-      portalPersonalRecords.push({id:r.id,profileId:r.actorId,metric:r.practiceDate?String(r.recordDistanceMeters):r.metric,date:r.date,event:r.name,venue:r.venue||'',label:r.practiceDate?(('【'+({TT:'TT',selection:'選考',trial:'試走',other:'その他'}[r.recordKind]||'記録練習')+'】 '+String(r.recordDistanceMeters||r.metric)+'m ／ 非公認練習記録')+(r.recordNote?' ／ '+r.recordNote:'')):'',time:r.status==='time'?r.time:'',status:r.status||'time',subjectUid:r.subjectUid||'',practiceDate:r.practiceDate||'',recordDistanceMeters:r.recordDistanceMeters||0,recordKind:r.recordKind||'',recordNote:r.recordNote||'',catalogId:r.firebaseSource==='portalStaff'?portalStaffCatalogId(r):'',official:false,source:r.firebaseSource==='portalStaff'?'PORTAL_STAFF_PAST':r.firebaseSource==='portalSelf'?'PORTAL_SELF_DECLARED':'PORTAL_LOCAL_PREVIEW'});
+      portalPersonalRecords.push({id:r.id,profileId:r.actorId,metric:r.practiceDate?String(r.recordDistanceMeters):r.metric,date:r.date,event:r.name,venue:r.venue||'',label:r.practiceDate?(('【'+({TT:'TT',selection:'選考',trial:'試走',other:'その他'}[r.recordKind]||'記録練習')+'】 '+String(r.recordDistanceMeters||r.metric)+'m ／ 非公認練習記録')+(r.recordNote?' ／ '+r.recordNote:'')):(r.metric==='relay'&&Number(r.relayLeg)>0?'第'+Math.round(Number(r.relayLeg))+'区':''),relayLeg:Number(r.relayLeg)>0?Math.round(Number(r.relayLeg)):0,time:r.status==='time'?r.time:'',status:r.status||'time',subjectUid:r.subjectUid||'',practiceDate:r.practiceDate||'',recordDistanceMeters:r.recordDistanceMeters||0,recordKind:r.recordKind||'',recordNote:r.recordNote||'',catalogId:r.firebaseSource==='portalStaff'?portalStaffCatalogId(r):'',official:false,source:r.firebaseSource==='portalStaff'?'PORTAL_STAFF_PAST':r.firebaseSource==='portalSelf'?'PORTAL_SELF_DECLARED':'PORTAL_LOCAL_PREVIEW'});
     }
     // EVENT BASE results remain authoritative and are never written by this screen.
     const famPids=window.__trFamilyPids?window.__trFamilyPids():new Set(); // v263
@@ -24988,7 +25003,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
             if(!validTime)continue; // Never make DNS, places, or unclear result notation into a time.
             if(claimed.has(gate.claimRecordId(info.id,playerId)))continue; // v120: developer already attached this row as the person's record
             records.push({id:'eb-'+info.id+'-'+playerId,playerId,profileId,subjectUid:uid,metric,date:day,event:shownTitle,
-              venue:info.place,label:(metric==='relay'&&p.ekidenLeg?'第'+String(p.ekidenLeg)+'区間':''),
+              venue:info.place,label:(metric==='relay'&&p.ekidenLeg?'第'+String(p.ekidenLeg)+'区':''),relayLeg:metric==='relay'&&Number(p.ekidenLeg)>0?Number(p.ekidenLeg):0,
               time:result,official:false,confirmedRaceResult:verifiedOfficial,catalogId:info.catalogId,status:'time',source:'EVENT_BASE'});
           }
           gate.officialPlayerResults[info.id]=records;
