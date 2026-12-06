@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v531 | 2026-12-06 | Parent v530。Rules v523 のまま（Firebaseの保存先・Rulesの変更なし）。(1) チャット検索：ヘッダーは変えず、今までの「すべて」の位置に検索バー。押すとバーの下に窓（ことば・本文／写真／リンク／保存済み・投稿した人・投稿した日・自分の投稿・並び順・最近の検索・よく使うことば・最近の大会）。検索は今開いている会話（共通チャット／開いているルーム）の受信済みの投稿だけを端末の中で探す。それより前は「もっと前の投稿も探す」を押したときだけ100件ずつ1回読む（購読は増やさない）。結果を押すと元の投稿へ移動して光らせ、「検索結果に戻る」で条件・結果・位置を戻す。保存済み（★）はこの端末だけ。今までの「すべて／日付／月／期間」は窓の中の「チャット画面に表示する日付」へ移した（働きは同じ）。絞り込み中はバーに表示し、✕で解除。(2) ルームから出たときに下の部分が潰れることがある件：隠れた入力欄に入力中の印が残る場合を解除し、下の余白を測り直す。 -->
 <!-- TOP RUN PORTAL v530 | 2026-12-06 | Parent v529。不具合直し：練習日誌の「✉ COACH LETTER を書く」（返信）を押すと、ランダム抽選の画面が開いていた。原因はランダム抽選（v513）の「開く」ボタンと同じ目印（data-rp-open）を使っていたため。ランダム抽選は管理画面の「ランダム抽選を開く」ボタン（data-rp-open="gear"）だけで開くようにした。Rules v523 のまま。通信量の変化なし。 -->
 <!-- TOP RUN PORTAL v529 | 2026-12-06 | Parent v528。画面の版の表示（右下の小さな版の札）を v529 に。v527・v528 は中身を変えたのに札が v526 のままだった。中身は v528 と同じ。Rules v523 のまま。 -->
 <!-- TOP RUN PORTAL v528 | 2026-12-06 | Parent v527（v527の内容を含む）。個人記録の表示だけ：(1) 駅伝の記録に「第◯区」を出す（大会結果一覧から来た記録は出走カードの区、PORTALの個人記録は記録に入っている区 relayLeg。区が入っていない古い記録は出さない）。(2) 自己ベストの「駅伝」カードは一番速いタイムをやめ、出場した大会の数と最新の区間記録（日付・第◯区）。Rules v523 のまま（relayLeg は追加の項目として保存できる）。通信は v526 と同じ。 -->
@@ -7691,7 +7692,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v530</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v531</b></div>
   </div>
 </div>
 
@@ -7985,7 +7986,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v530</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v531</b></div>
   </div>
 </div>
 
@@ -10780,9 +10781,10 @@ if(prefix==='home'){
     return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}（${['日','月','火','水','木','金','土'][d.getDay()]}）`;
   }
   window.__TR_RENDER_COMMON_CHAT__=()=>{try{renderChat();}catch(_){}};
+  window.__trChatLiveV531=()=>chatMessages.slice(); // v531: チャット検索（受信済みの行を読むだけ）
   function renderChat(){
     const box=$('portalChatThread');
-    const rows=(chatMessages||[]).filter(m=>portalListAccept('chat',portalChatLocalDay(m.ts))).slice().sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0));
+    const rows=(window.__trChatMergeV531?window.__trChatMergeV531('common',chatMessages||[]):(chatMessages||[])).filter(m=>portalListAccept('chat',portalChatLocalDay(m.ts))).slice().sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0));
     let lastDay='';
     const statusGate=window.__TR_PORTAL_SYNC__;
     if(statusGate && statusGate.loaded?.chat!==true){
@@ -24586,6 +24588,20 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
         const v=(await dbMod.get(q)).val()||{};
         return Object.entries(v).map(([k,r])=>({...r,id:k})).sort((a,b)=>Number(a.ts||0)-Number(b.ts||0));
       };
+      // v531: チャット検索「もっと前の投稿も探す」。押したときだけ、指定時刻より前の100件を1回読む（購読なし）。
+      gate.chatOlderV531=async before=>{
+        if(gate.roleVerified!==true||!['developer','admin','participant'].includes(gate.role))throw Error('チャットを読めません');
+        const q=dbMod.query(ref('chat'),dbMod.orderByChild('ts'),dbMod.endBefore(Number(before)||Date.now()),dbMod.limitToLast(100));
+        const v=(await dbMod.get(q)).val()||{};
+        return Object.entries(v).map(([k,r])=>({...r,id:k})).sort((a,b)=>Number(a.ts||0)-Number(b.ts||0));
+      };
+      gate.roomOlderV531=async(id,before)=>{
+        if(!rOk()||!rId(id))throw Error('ルームを開けません');
+        if(RM.mine[id]?.status!=='joined'&&!isDevRole())throw Error('このルームには入室していません');
+        const q=dbMod.query(ref('roomMessages/'+id),dbMod.orderByChild('ts'),dbMod.endBefore(Number(before)||Date.now()),dbMod.limitToLast(100));
+        const v=(await dbMod.get(q)).val()||{};
+        return Object.entries(v).map(([k,r])=>({...r,id:k})).sort((a,b)=>Number(a.ts||0)-Number(b.ts||0));
+      };
       gate.roomMessagesAll=async id=>{
         if(!isDevRole()||!rId(id))throw Error('開発者の権限が必要です');
         const v=(await dbMod.get(ref('roomMessages/'+id))).val()||{};
@@ -27320,13 +27336,14 @@ html[data-portal-personal-color="matte"] .trRoomMsg,html[data-portal-personal-co
     const box=$('trRoomThread');
     if(s.msgErr){box.innerHTML='<div class="portalEmpty" role="status">メッセージを受信できません（'+esc(s.msgErr)+'）</div>';shownMsgKey='';return;}
     const receiptKey=Object.entries(s.openMembers||{}).filter(([,m])=>m?.status==='joined').map(([u,m])=>u+':'+Number(m.readAt||0)).sort().join('|');
-    const key=s.msgs.map(m=>m.id+':'+(m.ts||'')+':'+(m.editedAt||'')+':'+(window.__trChatDecor?.sig?.(m)||'')).join('|')+'|read:'+receiptKey+'|err:'+(s.readErr||'');
+    const allV531=window.__trChatMergeV531?window.__trChatMergeV531('room:'+view,s.msgs):s.msgs; // v531
+    const key=allV531.map(m=>m.id+':'+(m.ts||'')+':'+(m.editedAt||'')+':'+(window.__trChatDecor?.sig?.(m)||'')).join('|')+'|read:'+receiptKey+'|err:'+(s.readErr||'');
     if(key===shownMsgKey)return;
     shownMsgKey=key;
     const receiptWarning=s.readErr?'<div class="trReadIssue" role="status">'+esc(s.readErr)+'</div>':'';
     if(!s.msgs.length){box.innerHTML=receiptWarning+'<div class="portalEmpty">まだメッセージはありません。</div>';return;}
     captureRoomUnreadBoundary(s.msgs,s.uid);
-    box.innerHTML=receiptWarning+msgsHtml(s.msgs,s.uid,s.openMembers||{});
+    box.innerHTML=receiptWarning+msgsHtml(allV531,s.uid,s.openMembers||{});
     // v196: on entering an unread room, use its pre-open cursor, not the
     // updated readAt that the existing gateway writes when the room is opened.
     const newest=s.msgs[s.msgs.length-1].id;
@@ -27440,7 +27457,8 @@ html[data-portal-personal-color="matte"] .trRoomMsg,html[data-portal-personal-co
     $('trRoomMembersBox').hidden=true;$('trRoomMembersBox').innerHTML='';
     setTitle();setOpen(false);
   }
-  window.__trOpenRoom=(id)=>openRoom(id,0,false); // v246: 写真選択で読み込み直されたとき、ルームへ戻すため
+  window.__trOpenRoom=(id)=>openRoom(id,0,false);
+  window.__trRoomRedrawV531=()=>{shownMsgKey='';try{render();}catch(_){}}; // v531: 検索から元の投稿へ移動するとき // v246: 写真選択で読み込み直されたとき、ルームへ戻すため
   function openRoom(id,tries=0,expect=false){
     const s=state(),r=roomOf(s,id);
     if(!r||(expect&&r.status==='invited')){
@@ -30442,6 +30460,7 @@ window.__trFilePickStart=function(input){
     return arr.filter(x=>x&&ID_RE.test(String(x.id||''))).slice(0,PER_MSG);
   }
   const imgOnly=new Set();
+  window.__trChatThumbV531=id=>ID_RE.test(String(id||''))?load(id,'thumb').then(v=>v?blobUrl('thumb:'+id,v):(v===''?'':null)):Promise.resolve(null); // v531: 検索結果の見本（見えたものだけ）
   function hookDecor(){
     const D=window.__trChatDecor;if(!D||D.__v233)return !!D;
     const orig=D.text.bind(D);
@@ -30901,6 +30920,7 @@ window.__trFilePickStart=function(input){
     })();
     inflight.set(k,p);return p;
   }
+  window.__trAvatarOfV531=uid=>avatarOf(uid).then(v=>v||profOf(uid)).catch(()=>''); // v531: 検索結果のアイコン（チャットと同じ控えを使う）
   // v304: プロフィール画像（丸）。チャット画像と同じ仕組みで、1人1回だけ読み端末に保存。
   function profOf(uid){
     const at=Number(verP[uid])||0;if(!at)return Promise.resolve('');
@@ -36701,6 +36721,7 @@ html[data-portal-personal-color="matte"] .trFmtBtnsV485 .trFmtBtnR,html[data-por
   window.__trChatOpeningV470=opening;
   window.__trChatStickV468=active; // v443・v437・下の余白の処理が参照（この間は一番下を優先）
   window.__trChatFollowV469=active;
+  window.__trChatHoldV531=()=>{follow=false;openDone=true;openUntil=0;sendUntil=0;}; // v531: 検索から移動した位置にとどまる
   function pin(){const m=main();if(!m)return;if(dist(m)>1)m.scrollTop=m.scrollHeight;}
   let raf=0;
   function enforce(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(opening())alignOpen();else if(active())pin();});}
@@ -40475,5 +40496,712 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 .rpSdRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,#d1cdc2);font-size:14px;font-weight:800}
 .rpSdRow b{color:var(--lc);font-weight:900;text-align:right;word-break:break-all}.rpSdRow.w{background:linear-gradient(90deg,rgba(216,177,49,.18),transparent)}.rpSdRow.me span{text-decoration:underline}
 </style>
+<style id="v531-chat-search-style">
+/* v531 チャット検索・絞り込み。ヘッダーは変えない。「すべて」の位置に検索バー、押すとバーの直下に窓。 */
+#screen-chat{--sxAcc:#d7b117;--sxAccDeep:#8a7114;--sxAccInk:#2b3130;--sxAccSoft:#efe2ad;--sxAccLine:#d7bd5e;--sxBg:#fbfaf6;--sxCard:#fff;--sxLine:#ddd8cc;--sxLine2:#ebe7dc;--sxInk:#252b2b;--sxMuted:#646b68;--sxField:#fffdf7;--sxMark:#f6dd6a;--sxTabOn:#2f3435;--sxTabOnInk:#f1d24a;--sxShadow:0 12px 28px rgba(25,28,27,.2)}
+html[data-portal-personal-color="sakura"] #screen-chat{--sxAcc:#e88aaa;--sxAccDeep:#a84a6c;--sxAccInk:#3a1624;--sxAccSoft:#fbe1ea;--sxAccLine:#eeb3c6;--sxMark:#ffc7da;--sxTabOnInk:#ffb8cf}
+html[data-portal-personal-color="blue"] #screen-chat{--sxAcc:#7fb6dc;--sxAccDeep:#2f6b94;--sxAccInk:#0f2c40;--sxAccSoft:#dcecf7;--sxAccLine:#a9cde6;--sxMark:#bfe0f7;--sxTabOn:#2b3d4d;--sxTabOnInk:#a9d6f5}
+html[data-portal-personal-color="clear"] #screen-chat{--sxAcc:#f2cf00;--sxAccDeep:#111;--sxAccInk:#111;--sxAccSoft:#fff6bf;--sxAccLine:#e6c200;--sxBg:#fff;--sxLine:#d9d9d9;--sxLine2:#ececec;--sxInk:#111;--sxMuted:#555;--sxField:#fff;--sxMark:#ffe766;--sxTabOn:#111;--sxTabOnInk:#f7d500}
+html[data-portal-personal-color="winter"] #screen-chat{--sxAcc:#57e5d5;--sxAccDeep:#8ff3e8;--sxAccInk:#063038;--sxAccSoft:#154851;--sxAccLine:#3e797b;--sxBg:#0b313b;--sxCard:#10404b;--sxLine:#2f6a70;--sxLine2:#1d5059;--sxInk:#f2ffff;--sxMuted:#a6d6d4;--sxField:#133f49;--sxMark:#2c8f88;--sxTabOn:#57e5d5;--sxTabOnInk:#063038;--sxShadow:0 12px 28px rgba(0,0,0,.45)}
+html[data-portal-personal-color="matte"] #screen-chat{--sxAcc:#ff8940;--sxAccDeep:#ffb27a;--sxAccInk:#1c0d08;--sxAccSoft:#3a2620;--sxAccLine:#aa6748;--sxBg:#1d1619;--sxCard:#282024;--sxLine:#5a3d35;--sxLine2:#3a2c2c;--sxInk:#fff4ec;--sxMuted:#d9b8a8;--sxField:#281e22;--sxMark:#9a4f22;--sxTabOn:#ff8940;--sxTabOnInk:#1c0d08;--sxShadow:0 12px 28px rgba(0,0,0,.5)}
+
+/* 今までの「すべて」は窓の中へ移したので、本文の上の余白を詰める */
+#screen-chat>main.chatMain{padding-top:6px!important}
+#screen-chat #trRoomView>#trRoomTop:empty{display:none}
+#sxBarWrap{flex:0 0 auto;position:relative;z-index:3;padding:6px 10px 4px;width:min(720px,100%);box-sizing:border-box;margin:0 auto}
+#sxBarWrap[hidden]{display:none!important}
+#sxBar{display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 4px 0 11px;border:1px solid var(--sxLine);border-radius:12px;background:var(--sxField);color:var(--sxMuted);font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05);-webkit-tap-highlight-color:transparent}
+#sxBar.sxOn{border-color:var(--sxAcc);box-shadow:0 0 0 2px color-mix(in srgb,var(--sxAcc) 25%,transparent)}
+#sxBar svg{flex:none;width:18px;height:18px}
+#sxBar .sxBarTxt{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sxBar.sxOn .sxBarTxt{color:var(--sxInk);font-weight:900}
+#sxBar .sxBarChips{display:flex;gap:5px;min-width:0;overflow:hidden}
+.sxChip{display:inline-flex;align-items:center;gap:4px;max-width:100%;flex:none;box-sizing:border-box;height:28px;padding:0 3px 0 9px;border:1px solid var(--sxAccLine);border-radius:999px;background:var(--sxAccSoft);color:var(--sxInk);font-size:12.5px;font-weight:900;white-space:nowrap}
+.sxChip>span{overflow:hidden;text-overflow:ellipsis}
+.sxChip>i{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.09);font-style:normal;font-size:12px;line-height:1;cursor:pointer}
+html[data-portal-personal-color="winter"] .sxChip>i,html[data-portal-personal-color="matte"] .sxChip>i{background:rgba(255,255,255,.14)}
+#sxBar .sxBarIcon{flex:none;display:grid;place-items:center;width:36px;height:32px;border-radius:9px;color:var(--sxAccDeep)}
+#sxBar .sxBarClose{flex:none;height:30px;padding:0 10px;border:1px solid var(--sxLine);border-radius:9px;background:var(--sxCard);color:var(--sxMuted);font-size:12.5px;font-weight:900;display:grid;place-items:center}
+
+#sxDim{position:fixed;left:0;right:0;bottom:0;z-index:2147470000;background:rgba(20,22,21,.18);opacity:0;transition:opacity .22s ease}
+#sxDim.sxOn{opacity:1}
+#sxWin{position:fixed;z-index:2147470001;left:50%;width:min(704px,calc(100% - 16px));transform:translate(-50%,-8px);opacity:0;transition:opacity .22s ease,transform .22s ease,height .22s ease;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;border:1px solid var(--sxLine);border-radius:16px;background:var(--sxBg);color:var(--sxInk);box-shadow:var(--sxShadow)}
+#sxWin.sxOn{opacity:1;transform:translate(-50%,0)}
+#sxWin.sxDrag{transition:none}
+#sxWin[hidden],#sxDim[hidden]{display:none!important}
+#sxWin button{font:inherit;-webkit-tap-highlight-color:transparent}
+.sxTop{flex:none;padding:9px 10px 0}
+.sxInputRow{display:flex;gap:7px;align-items:center}
+.sxInputBox{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:42px;box-sizing:border-box;padding:0 5px 0 10px;border:1.5px solid var(--sxAcc);border-radius:12px;background:var(--sxField)}
+.sxInputBox svg{flex:none;width:18px;height:18px;color:var(--sxAccDeep)}
+#sxInput{flex:1 1 auto;min-width:0;width:100%;height:38px;border:0;outline:0;background:transparent;color:var(--sxInk);font-size:16px;font-weight:700;padding:0;-webkit-appearance:none;appearance:none}
+#sxInput::placeholder{color:var(--sxMuted);opacity:.8;font-weight:600}
+#sxInput::-webkit-search-cancel-button{display:none}
+.sxClear{flex:none;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--sxMuted);font-size:13px}
+.sxClear>b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--sxLine)}
+.sxDetBtn{flex:none;position:relative;display:grid;place-items:center;width:44px;height:42px;border:1px solid var(--sxLine);border-radius:12px;background:var(--sxCard);color:var(--sxAccDeep)}
+.sxDetBtn.sxOn{background:var(--sxTabOn);border-color:var(--sxTabOn);color:var(--sxTabOnInk)}
+.sxDetBtn svg{width:20px;height:20px}
+.sxDetBtn i[hidden]{display:none!important}
+.sxDetBtn i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--sxAcc);color:var(--sxAccInk);font-style:normal;font-size:11px;font-weight:900;display:grid;place-items:center}
+.sxTabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:9px 0 2px}
+.sxTabs::-webkit-scrollbar{display:none}
+.sxTab{flex:none;display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 11px;border:1px solid var(--sxLine);border-radius:999px;background:var(--sxCard);color:var(--sxInk);font-size:13px;font-weight:900;opacity:.92}
+.sxTab svg{width:15px;height:15px}
+.sxTab.sxOn{background:var(--sxTabOn);border-color:var(--sxTabOn);color:var(--sxTabOnInk);opacity:1}
+.sxChips{display:flex;flex-wrap:wrap;gap:6px;padding:7px 0 0}
+.sxTop{padding-bottom:2px}
+.sxChips:empty{display:none}
+.sxDet{margin:0 0 8px;border:1px solid var(--sxLine);border-radius:12px;background:var(--sxCard);overflow:hidden}
+.sxDet[hidden]{display:none}
+.sxRow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:4px 10px;border-top:1px solid var(--sxLine2);font-size:14px;font-weight:900}
+.sxRow:first-child{border-top:0}
+.sxRow>label,.sxRow>span{flex:none;display:flex;align-items:center;gap:7px}
+.sxRow svg{width:17px;height:17px;color:var(--sxAccDeep)}
+.sxRow select,.sxRange input{min-width:0;max-width:62%;height:36px;box-sizing:border-box;border:1px solid var(--sxLine);border-radius:10px;background:var(--sxField);color:var(--sxInk);font-size:16px;font-weight:800;padding:0 8px;text-align:right;-webkit-appearance:none;appearance:none}
+.sxRange{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;padding:0 10px 9px;font-size:13px;color:var(--sxMuted);font-weight:900}
+.sxRange[hidden]{display:none}
+.sxRange input{max-width:100%;width:100%;text-align:left}
+.sxSwitch{position:relative;width:50px;height:30px;flex:none;border:0;border-radius:999px;background:var(--sxLine);padding:0}
+.sxSwitch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s ease}
+.sxSwitch.sxOn{background:var(--sxAcc)}
+.sxSwitch.sxOn::after{transform:translateX(20px)}
+.sxRowFoot{display:flex;justify-content:flex-end;padding:6px 10px 8px;border-top:1px solid var(--sxLine2)}
+.sxReset{height:34px;padding:0 12px;border:1px solid var(--sxLine);border-radius:10px;background:transparent;color:var(--sxMuted);font-size:13px;font-weight:900}
+.sxDisp{margin:0 0 10px;padding:8px 10px 2px;border:1px dashed var(--sxLine);border-radius:12px}
+.sxDisp>b{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:var(--sxMuted)}
+.sxDisp>b svg{width:15px;height:15px}
+.sxDisp>small{display:block;margin:2px 0 0;font-size:11.5px;color:var(--sxMuted);font-weight:700;line-height:1.4}
+#sxDispSlot .portalSimpleFilter{margin:6px 0 6px!important}
+#sxBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 10px 10px}
+.sxSec{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 6px;font-size:12px;font-weight:900;color:var(--sxMuted);letter-spacing:.03em}
+.sxSec button{border:0;background:transparent;color:var(--sxMuted);font-size:12px;font-weight:900;padding:4px 2px}
+.sxQs{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+.sxQ{display:inline-flex;align-items:center;gap:4px;min-height:36px;max-width:100%;box-sizing:border-box;padding:0 12px;border:1px solid var(--sxAccLine);border-radius:999px;background:var(--sxAccSoft);color:var(--sxInk);font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sxQ.sxPlain{border-color:var(--sxLine);background:var(--sxCard)}
+.sxCount{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 2px 7px;font-size:12px;font-weight:900;color:var(--sxMuted)}
+.sxCount b{font-size:15px;color:var(--sxInk)}
+.sxCount small{font-size:11.5px;text-align:right;font-weight:800}
+.sxList{display:grid;gap:7px}
+.sxCard{display:grid;grid-template-columns:34px minmax(0,1fr) 36px;gap:8px;align-items:start;padding:8px 4px 8px 9px;border:1px solid var(--sxLine);border-radius:13px;background:var(--sxCard);cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.sxCard:active{border-color:var(--sxAcc)}
+.sxAv{width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--sxAccSoft);color:var(--sxAccDeep);display:grid;place-items:center;font-size:14px;font-weight:900}
+.sxAv img{width:100%;height:100%;object-fit:cover;display:block}
+.sxMeta{display:flex;align-items:baseline;gap:7px;min-width:0}
+.sxMeta b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:900;color:var(--sxInk)}
+.sxMeta small{flex:none;font-size:11.5px;font-weight:800;color:var(--sxMuted)}
+.sxTxt{margin:2px 0 0;font-size:15px;line-height:1.45;color:var(--sxInk);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sxTxt mark{background:var(--sxMark);color:inherit;border-radius:3px;padding:0 1px}
+.sxSub{display:flex;align-items:center;gap:7px;margin-top:5px;min-width:0}
+.sxTh{flex:none;width:46px;height:46px;border-radius:8px;overflow:hidden;background:var(--sxLine2)}
+.sxTh img{width:100%;height:100%;object-fit:cover;display:block}
+.sxLink{min-width:0;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;color:var(--sxAccDeep);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sxLink svg{flex:none;width:13px;height:13px}
+.sxGone{font-size:12px;font-weight:800;color:var(--sxMuted)}
+.sxBm{display:grid;place-items:center;width:36px;height:36px;margin-top:-3px;border:0;border-radius:10px;background:transparent;color:var(--sxMuted);padding:0}
+.sxBm svg{width:21px;height:21px}
+.sxBm.sxOn{color:var(--sxAcc)}
+.sxBm.sxOn svg{fill:currentColor}
+.sxMore{width:100%;min-height:44px;margin:8px 0 2px;border:1px dashed var(--sxAccLine);border-radius:11px;background:var(--sxAccSoft);color:var(--sxInk);font-size:13.5px;font-weight:900}
+.sxMore:disabled{opacity:.6}
+.sxNote{margin:8px 2px 2px;font-size:12px;line-height:1.5;font-weight:800;color:var(--sxMuted);text-align:center}
+.sxEmpty{margin:18px 4px 10px;text-align:center;font-size:14px;font-weight:800;color:var(--sxMuted);line-height:1.6}
+.sxHandle{flex:none;display:grid;place-items:center;height:24px;border-top:1px solid var(--sxLine2);touch-action:none;cursor:ns-resize}
+.sxHandle i{width:46px;height:5px;border-radius:9px;background:var(--sxLine)}
+#sxBack{position:fixed;z-index:2147469999;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;max-width:calc(100% - 24px);height:38px;padding:0 4px 0 14px;border-radius:999px;background:var(--sxTabOn);color:var(--sxTabOnInk);box-shadow:0 6px 16px rgba(0,0,0,.22);font-size:13px;font-weight:900;white-space:nowrap}
+#sxBack[hidden]{display:none!important}
+#sxBack button{border:0;background:transparent;color:inherit;font:inherit;height:38px;padding:0}
+#sxBack .sxBackX{width:34px;font-size:13px;opacity:.85}
+#screen-chat :is(#portalChatThread,#trRoomThread) .msg.sxHit{animation:sxHit 2.8s ease-out 1}
+@keyframes sxHit{0%,70%{box-shadow:0 0 0 3px var(--sxAcc),0 0 0 8px color-mix(in srgb,var(--sxAcc) 30%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+#sxToast{position:fixed;z-index:2147470002;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 14px;border-radius:12px;background:#2f3435;color:#fff;font-size:13px;font-weight:800;line-height:1.5;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+#sxToast[hidden]{display:none}
+/* ルームの絞り込みは共通チャットでは出さない（窓の中に移している） */
+body:not(.trRoomOpen) #sxDispSlot #trRoomFilter{display:none!important}
+/* テーマの入力欄の指定（!important）に負けないように */
+#screen-chat #sxWin :is(select,.sxRange input){color:var(--sxInk)!important;-webkit-text-fill-color:var(--sxInk)!important;background:var(--sxField)!important;border-color:var(--sxLine)!important;outline:none!important}
+#screen-chat #sxWin #sxInput{color:var(--sxInk)!important;-webkit-text-fill-color:var(--sxInk)!important;background:transparent!important;border:0!important;outline:none!important;box-shadow:none!important;caret-color:var(--sxAcc)}
+#screen-chat #sxWin #sxInput::placeholder{color:var(--sxMuted)!important;-webkit-text-fill-color:var(--sxMuted)!important}
+#screen-chat #sxWin select option{background:var(--sxCard);color:var(--sxInk)}
+@media (prefers-reduced-motion:reduce){#sxWin,#sxDim{transition:none}#screen-chat .msg.sxHit{animation-duration:.01s}}
+</style>
+<script id="v531-chat-search">
+/* v531 チャット検索・絞り込み
+   ・検索するのは、今開いている会話（共通チャット／開いているルーム）だけ。
+   ・受信済みの投稿（共通は最新100件・ルームは最新50件）を端末の中で探す。新しい購読はしない。
+   ・それより前は「もっと前の投稿も探す」を押したときだけ、100件ずつ1回読む（Firebase の get）。
+   ・保存済み（★）はこの端末だけ（localStorage）。Rules・Firebaseの保存先は変えない。
+   ・検索で見た投稿は既読の処理に使わない。 */
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const g=()=>window.__TR_PORTAL_SYNC__;
+  const screen=()=>$('screen-chat');
+  const myUid=()=>String(g()?.uid||window.__TR_COMMON_PILOT__?.uid||'portal-preview-self');
+  const QUICK=['集合時間','集合場所','駐車場','持ち物','大会結果','練習予定','送迎','出欠'];
+  const HKEY='trChatSearchHistV531';
+  const BKEY=()=>'trChatBookmarkV531:'+myUid();
+  const LIVE_MAX={common:100,room:50};
+  const STEP=30;
+  const IC={
+    search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+    filter:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+    all:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    text:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 11h14M5 16h9"/></svg>',
+    photo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>',
+    link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',
+    person:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>',
+    cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+    me:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/><path d="M15.5 13.5l2 2 3.5-4"/></svg>',
+    sort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5"/></svg>',
+    eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+  };
+
+  // ---------- 会話（共通チャット／開いているルーム） ----------
+  const roomScreen=()=>document.body.classList.contains('trRoomOpen');
+  function roomShown(){const v=$('trRoomView');return !!v&&!v.hidden&&v.classList.contains('trIsRoom');}
+  function conv(){
+    if(roomScreen()){if(!roomShown())return '';const id=g()?.roomsState?.()?.openId||'';return id?'room:'+id:'';}
+    return 'common';
+  }
+  function live(c){
+    if(c==='common')return window.__trChatLiveV531?.()||[];
+    if(c&&c.startsWith('room:')){const s=g()?.roomsState?.();return s&&'room:'+s.openId===c?(s.msgs||[]):[];}
+    return [];
+  }
+  // さかのぼって読んだ分（会話ごと・この画面を開いている間だけ端末のメモリに置く）
+  const older=Object.create(null);
+  const ol=c=>older[c]||(older[c]={rows:new Map(),oldest:0,done:false,loading:false,merged:false,err:''});
+  window.__trChatMergeV531=(c,rows)=>{
+    const o=older[c];if(!o||!o.merged||!o.rows.size)return rows;
+    const ids=new Set(rows.map(m=>m&&m.id));
+    const add=[...o.rows.values()].filter(m=>!ids.has(m.id));
+    return add.length?add.concat(rows).sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)):rows;
+  };
+  function pool(c){
+    const map=new Map(),o=older[c];
+    if(o)o.rows.forEach((v,k)=>map.set(k,v));
+    live(c).forEach(m=>{if(m&&m.id)map.set(m.id,m);});
+    return [...map.values()];
+  }
+  function coverage(c){
+    const L=live(c),o=older[c],all=pool(c);
+    let lo=Infinity,hi=0;all.forEach(m=>{const t=Number(m.ts)||0;if(t){if(t<lo)lo=t;if(t>hi)hi=t;}});
+    const max=c==='common'?LIVE_MAX.common:LIVE_MAX.room;
+    return {n:all.length,lo:lo===Infinity?0:lo,hi,done:!!(o&&o.done)||L.length<max};
+  }
+  async function loadMore(c){
+    const o=ol(c);if(o.loading||o.done)return;
+    const cov=coverage(c);if(cov.done){o.done=true;return;}
+    o.loading=true;o.err='';
+    try{
+      const before=cov.lo||Date.now();
+      const gw=g();let rows;
+      if(c==='common'){if(!gw?.chatOlderV531)throw Error('未接続');rows=await gw.chatOlderV531(before);}
+      else{if(!gw?.roomOlderV531)throw Error('未接続');rows=await gw.roomOlderV531(c.slice(5),before);}
+      rows.forEach(m=>{if(m&&m.id&&o.rows.size<2000)o.rows.set(m.id,m);});
+      if(rows.length<100)o.done=true;
+    }catch(e){o.err=String(e?.code||e?.message||e).slice(0,80);}
+    finally{o.loading=false;}
+  }
+
+  // ---------- 文字の表記ゆれ ----------
+  const kata=s=>s.replace(/[ァ-ヶ]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0x60));
+  const norm=s=>kata(String(s||'').normalize('NFKC').toLowerCase()).replace(/\s+/g,' ').trim();
+  const PLACE=/^📷 写真( ?\d+枚)?$/;
+  const bodyText=m=>{const t=String(m?.text||'');return PLACE.test(t.trim())?'':t;};
+  function mapNorm(text){
+    let n='';const st=[],en=[];let oi=0;
+    for(const ch of Array.from(text)){
+      let t=kata(ch.normalize('NFKC').toLowerCase());if(/^\s+$/.test(t))t=' ';
+      for(const c of t){n+=c;st.push(oi);en.push(oi+ch.length);}
+      oi+=ch.length;
+    }
+    return {n,st,en};
+  }
+  function imgsOf(m){
+    const raw=m&&m.images;let arr=[];
+    if(raw&&typeof raw==='object')arr=Array.isArray(raw)?raw:Object.keys(raw).sort().map(k=>raw[k]);
+    if(!arr.length&&m&&m.image)arr=[m.image];
+    return arr.filter(x=>x&&/^i[A-Za-z0-9_]{8,60}$/.test(String(x.id||'')));
+  }
+  const URL_RE=/https?:\/\/[^\s<>"'）」]+/i;
+  function linkOf(m){
+    const t=String(m?.text||'');const u=t.match(URL_RE);if(u)return u[0];
+    try{const f=JSON.stringify(m?.fmt||'');const h=f.match(/https?:\/\/[^"\\\s]+/);if(h)return h[0];}catch(_){}
+    return '';
+  }
+  const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch(_){return u.slice(0,40);}};
+
+  // ---------- 保存済み（この端末だけ） ----------
+  function bmAll(){try{const o=JSON.parse(localStorage.getItem(BKEY())||'{}');return o&&typeof o==='object'?o:{};}catch(_){return {};}}
+  function bmOf(c){const o=bmAll()[c];return o&&typeof o==='object'?o:{};}
+  function bmHas(c,id){return !!bmOf(c)[id];}
+  function bmToggle(c,m){
+    const all=bmAll(),o=all[c]&&typeof all[c]==='object'?all[c]:{};
+    if(o[m.id])delete o[m.id];
+    else{
+      o[m.id]={ts:Number(m.ts)||0,u:String(m.senderUid||''),n:String(m.name||'').slice(0,24),t:bodyText(m).slice(0,160),img:imgsOf(m).length?1:0,l:linkOf(m).slice(0,200),at:Date.now()};
+      const keys=Object.keys(o);if(keys.length>300)keys.sort((a,b)=>o[a].at-o[b].at).slice(0,keys.length-300).forEach(k=>delete o[k]);
+    }
+    all[c]=o;try{localStorage.setItem(BKEY(),JSON.stringify(all));}catch(_){toast('この端末に保存できませんでした');}
+  }
+
+  // ---------- 検索の状態（会話ごと。閉じても残し、開き直したら戻す） ----------
+  const states=Object.create(null);
+  const st=c=>states[c||'none']||(states[c||'none']={q:'',tab:'all',author:'',period:'all',from:'',to:'',mine:false,sort:'new',det:null,shown:STEP,scroll:0});
+  function conds(s){return (s.author?1:0)+(s.period!=='all'?1:0)+(s.mine?1:0)+(s.sort!=='new'?1:0);}
+  const searching=s=>!!norm(s.q)||s.tab!=='all'||conds(s)>0;
+  function periodRange(s){
+    const d=new Date();d.setHours(0,0,0,0);const day=86400000;
+    if(s.period==='today')return [d.getTime(),Infinity];
+    if(s.period==='7')return [d.getTime()-6*day,Infinity];
+    if(s.period==='30')return [d.getTime()-29*day,Infinity];
+    if(s.period==='range'){
+      const p=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?new Date(+m[1],+m[2]-1,+m[3]).getTime():NaN;};
+      const a=p(s.from),b=p(s.to);return [Number.isFinite(a)?a:0,Number.isFinite(b)?b+day-1:Infinity];
+    }
+    return [0,Infinity];
+  }
+  function results(c,s){
+    const terms=norm(s.q).split(' ').filter(Boolean).slice(0,8);
+    const [a,b]=periodRange(s),me=myUid(),bm=s.tab==='saved'?bmOf(c):null;
+    const out=pool(c).filter(m=>{
+      if(!m||!m.id)return false;
+      const ts=Number(m.ts)||0;if(ts<a||ts>b)return false;
+      if(s.author&&String(m.senderUid||'')!==s.author)return false;
+      if(s.mine&&String(m.senderUid||'')!==me)return false;
+      if(s.tab==='text'&&!bodyText(m).trim())return false;
+      if(s.tab==='photo'&&!imgsOf(m).length)return false;
+      if(s.tab==='link'&&!linkOf(m))return false;
+      if(bm&&!bm[m.id])return false;
+      if(terms.length){const n=norm(bodyText(m));for(const t of terms)if(!n.includes(t))return false;}
+      return true;
+    });
+    // 保存済み：受信済みの範囲にない（さかのぼっていない）分は、保存したときの控えで出す
+    if(bm){
+      const have=new Set(out.map(m=>m.id)),cov=coverage(c),ids=new Set(pool(c).map(m=>m.id));
+      Object.entries(bm).forEach(([id,v])=>{
+        if(have.has(id))return;
+        const m={id,ts:v.ts,senderUid:v.u,name:v.n,text:v.t,__snap:true,__img:v.img,__link:v.l};
+        m.__gone=!ids.has(id)&&(cov.done||(Number(v.ts)||0)>=cov.lo);
+        const ts=Number(v.ts)||0;if(ts<a||ts>b)return;
+        if(s.author&&v.u!==s.author)return;if(s.mine&&v.u!==me)return;
+        if(terms.length){const n=norm(v.t);for(const t of terms)if(!n.includes(t))return;}
+        out.push(m);
+      });
+    }
+    out.sort((x,y)=>s.sort==='old'?(Number(x.ts)||0)-(Number(y.ts)||0):(Number(y.ts)||0)-(Number(x.ts)||0));
+    return {rows:out,terms};
+  }
+  function snippet(text,terms){
+    const t=String(text||'').replace(/\s+/g,' ').trim();
+    if(!terms.length)return esc(t.length>90?t.slice(0,88)+'…':t);
+    const {n,st,en}=mapNorm(t);const rs=[];
+    terms.forEach(term=>{let i=n.indexOf(term);let guard=0;while(i>=0&&guard++<30){rs.push([st[i],en[i+term.length-1]]);i=n.indexOf(term,i+term.length);}});
+    rs.sort((x,y)=>x[0]-y[0]);
+    const merged=[];rs.forEach(r=>{const l=merged[merged.length-1];if(l&&r[0]<=l[1])l[1]=Math.max(l[1],r[1]);else merged.push(r.slice());});
+    let from=0,to=t.length;
+    if(t.length>90){const f=merged[0]?merged[0][0]:0;from=Math.max(0,f-24);to=Math.min(t.length,from+92);}
+    let h='',p=from;
+    merged.forEach(([x,y])=>{if(y<=from||x>=to)return;x=Math.max(x,from);y=Math.min(y,to);h+=esc(t.slice(p,x))+'<mark>'+esc(t.slice(x,y))+'</mark>';p=y;});
+    h+=esc(t.slice(p,to));
+    return (from>0?'…':'')+h+(to<t.length?'…':'');
+  }
+  const nameOf=m=>String((window.trChatName?window.trChatName(m.senderUid,m.name):m.name)||m.name||'参加者');
+  function when(ts){
+    const d=new Date(Number(ts)||0);if(!ts||!Number.isFinite(d.getTime()))return '';
+    const now=new Date(),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+    if(d.toDateString()===now.toDateString())return '今日 '+hm;
+    return (d.getFullYear()!==now.getFullYear()?d.getFullYear()+'/':'')+(d.getMonth()+1)+'/'+d.getDate()+' '+hm;
+  }
+  const md=ts=>{const d=new Date(ts);return (d.getMonth()+1)+'/'+d.getDate();};
+
+  // ---------- 今までの「すべて／日付／月／期間」（チャットの表示の絞り込み） ----------
+  function dispEls(){
+    if(roomScreen())return {mode:$('trRoomFilterMode'),day:$('trRoomFilterDay'),month:$('trRoomFilterMonth'),start:$('trRoomFilterStart'),end:$('trRoomFilterEnd')};
+    const el=document.querySelector('#screen-chat [data-list-filter="chat"]');if(!el)return {};
+    return {mode:el.querySelector('[data-filter-mode]'),day:el.querySelector('[data-filter-day]'),month:el.querySelector('[data-filter-month]'),start:el.querySelector('[data-filter-start]'),end:el.querySelector('[data-filter-end]')};
+  }
+  function dispLabel(){
+    const e=dispEls();if(!e.mode||e.mode.value==='all')return '';
+    const sl=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?(+m[2])+'/'+(+m[3]):'';};
+    if(e.mode.value==='day')return sl(e.day?.value)||'日付を選択';
+    if(e.mode.value==='month'){const m=/^(\d{4})-(\d{2})$/.exec(e.month?.value||'');return m?((+m[1]!==new Date().getFullYear()?m[1]+'年':'')+(+m[2])+'月'):'月を選択';}
+    const a=sl(e.start?.value),b=sl(e.end?.value);return a||b?(a+'〜'+b):'期間を選択';
+  }
+  function dispReset(){
+    const e=dispEls();if(!e.mode)return;
+    [e.day,e.month,e.start,e.end].forEach(x=>{if(x)x.value='';});
+    e.mode.value='all';e.mode.dispatchEvent(new Event('change',{bubbles:true}));
+    setTimeout(updateBar,0);
+  }
+  function adoptFilters(){
+    const slot=$('sxDispSlot');if(!slot)return;
+    const a=document.querySelector('#screen-chat [data-list-filter="chat"]');if(a&&a.parentNode!==slot)slot.appendChild(a);
+    const b=$('trRoomFilter');if(b&&b.parentNode!==slot)slot.appendChild(b);
+  }
+
+  // ---------- 画面の部品 ----------
+  let built=false;
+  function build(){
+    if(built)return true;
+    const scr=screen(),head=scr&&scr.querySelector('.portalScreenHead'),main=scr&&scr.querySelector(':scope > main.chatMain');
+    if(!scr||!head||!main)return false;
+    built=true;
+    main.insertAdjacentHTML('beforebegin','<div id="sxBarWrap"><div id="sxBar" role="button" tabindex="0" aria-label="チャット内を検索・絞り込み" aria-expanded="false"></div></div>');
+    scr.insertAdjacentHTML('beforeend',
+      '<div id="sxDim" hidden></div>'+
+      '<section id="sxWin" hidden role="dialog" aria-label="チャット検索">'+
+        '<div class="sxTop">'+
+          '<div class="sxInputRow"><div class="sxInputBox">'+IC.search+'<input id="sxInput" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="ことばで探す" aria-label="検索することば"><button type="button" class="sxClear" id="sxClear" aria-label="入力を消す" hidden><b>✕</b></button></div>'+
+          '<button type="button" class="sxDetBtn" id="sxDetBtn" aria-label="詳しい条件">'+IC.filter+'<i id="sxDetN" hidden></i></button></div>'+
+          '<div class="sxTabs" id="sxTabs" role="tablist"></div>'+
+          '<div class="sxChips" id="sxChips"></div>'+
+          '</div>'+
+        '<div id="sxBody">'+
+          '<div class="sxDet" id="sxDet" hidden>'+
+            '<div class="sxRow"><label for="sxAuthor">'+IC.person+'投稿した人</label><select id="sxAuthor"></select></div>'+
+            '<div class="sxRow"><label for="sxPeriod">'+IC.cal+'投稿した日</label><select id="sxPeriod"><option value="all">すべて</option><option value="today">今日</option><option value="7">7日以内</option><option value="30">30日以内</option><option value="range">期間を指定</option></select></div>'+
+            '<div class="sxRange" id="sxRange" hidden><input type="date" id="sxFrom" aria-label="開始日"><span>〜</span><input type="date" id="sxTo" aria-label="終了日"></div>'+
+            '<div class="sxRow"><span>'+IC.me+'自分の投稿だけ</span><button type="button" class="sxSwitch" id="sxMine" role="switch" aria-checked="false" aria-label="自分の投稿だけ"></button></div>'+
+            '<div class="sxRow"><label for="sxSort">'+IC.sort+'並び順</label><select id="sxSort"><option value="new">新しい順</option><option value="old">古い順</option></select></div>'+
+            '<div class="sxRowFoot"><button type="button" class="sxReset" id="sxReset">検索の条件をリセット</button></div>'+
+          '</div>'+
+          '<div class="sxDisp" id="sxDisp" hidden><b>'+IC.eye+'チャット画面に表示する日付</b><small>窓を閉じたあとのチャットの表示を絞ります（検索の条件とは別）。</small><div id="sxDispSlot"></div></div>'+
+        '<div id="sxRes"></div>'+
+        '</div>'+
+        '<div class="sxHandle" id="sxHandle" aria-hidden="true"><i></i></div>'+
+      '</section>'+
+      '<div id="sxBack" hidden><button type="button" id="sxBackGo"></button><button type="button" class="sxBackX" id="sxBackX" aria-label="閉じる">✕</button></div>'+
+      '<div id="sxToast" role="status" aria-live="polite" hidden></div>');
+    adoptFilters();
+    bind();
+    return true;
+  }
+
+  // ---------- 検索バー ----------
+  let OPEN=false,CUR='';
+  function updateBar(){
+    if(!build())return;
+    const wrap=$('sxBarWrap'),bar=$('sxBar'),c=conv();
+    wrap.hidden=!c;
+    if(!c){if(OPEN)close(false);return;}
+    bar.classList.toggle('sxOn',OPEN);bar.setAttribute('aria-expanded',OPEN?'true':'false');
+    if(OPEN){bar.innerHTML=IC.search+'<span class="sxBarTxt">チャット内を検索・絞り込み</span><span class="sxBarClose">閉じる</span>';return;}
+    const lab=dispLabel();
+    bar.innerHTML=IC.search+(lab?'<span class="sxBarChips"><span class="sxChip"><span>📅 '+esc(lab)+'</span><i data-sx-disp-x role="button" aria-label="日付の絞り込みを解除">✕</i></span></span><span class="sxBarTxt"></span>':'<span class="sxBarTxt">チャット内を検索・絞り込み</span>')+'<span class="sxBarIcon" data-sx-det-open aria-label="詳しい条件">'+IC.filter+'</span>';
+  }
+
+  // ---------- 窓 ----------
+  let EXP=false,closeT=0;
+  function avail(){
+    const bar=$('sxBarWrap').getBoundingClientRect(),vv=window.visualViewport;
+    const top=Math.round(bar.bottom+2);
+    const bottom=vv?vv.offsetTop+vv.height:window.innerHeight;
+    return {top,max:Math.max(200,Math.round(bottom-top-8))};
+  }
+  // 普段の高さ：下の入力欄とメニューは見える高さ（狭い画面でも300px以上）
+  const normalH=a=>Math.min(a.max,Math.max(300,a.max-124));
+  function layout(){
+    if(!OPEN)return;
+    const w=$('sxWin'),d=$('sxDim'),a=avail();
+    const kb=document.activeElement===$('sxInput')&&window.visualViewport&&window.visualViewport.height<window.innerHeight*0.8;
+    const normal=normalH(a);
+    const h=EXP||kb?a.max:normal;
+    w.style.top=a.top+'px';w.style.height=h+'px';d.style.top=a.top+'px';
+  }
+  function open(withDetail){
+    if(!build())return;
+    const c=conv();if(!c)return;
+    clearTimeout(closeT);hideBack();
+    if(CUR&&CUR!==c){EXP=false;}
+    CUR=c;OPEN=true;adoptFilters();
+    const s=st(c);if(withDetail)s.det=true;
+    $('sxInput').value=s.q;
+    $('sxWin').hidden=false;$('sxDim').hidden=false;
+    layout();
+    requestAnimationFrame(()=>{$('sxWin').classList.add('sxOn');$('sxDim').classList.add('sxOn');});
+    updateBar();renderAll(true);
+  }
+  function close(anim=true){
+    if(!OPEN&&$('sxWin')?.hidden)return;
+    const s=st(CUR);s.scroll=$('sxBody')?.scrollTop||0;
+    OPEN=false;stopObservers();clearTimeout(qT);
+    try{if(document.activeElement===$('sxInput'))$('sxInput').blur();}catch(_){}
+    const w=$('sxWin'),d=$('sxDim');if(!w)return;
+    w.classList.remove('sxOn');d.classList.remove('sxOn');
+    const fin=()=>{w.hidden=true;d.hidden=true;};
+    if(anim){closeT=setTimeout(fin,230);}else fin();
+    updateBar();
+  }
+  // 下のつまみ：下へ引くと広げる、上へ押すと元に戻す（つまみの上だけで反応。チャットのスクロールとは別）
+  function bindHandle(){
+    const hd=$('sxHandle'),w=$('sxWin');let y0=0,h0=0,drag=false;
+    hd.addEventListener('pointerdown',e=>{drag=true;y0=e.clientY;h0=w.getBoundingClientRect().height;w.classList.add('sxDrag');try{hd.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});
+    hd.addEventListener('pointermove',e=>{if(!drag)return;const a=avail();w.style.height=Math.max(220,Math.min(a.max,h0+e.clientY-y0))+'px';});
+    const up=e=>{if(!drag)return;drag=false;w.classList.remove('sxDrag');const a=avail(),cur=w.getBoundingClientRect().height,normal=normalH(a);
+      const moved=e.clientY-y0;EXP=Math.abs(moved)<6?!EXP:cur>(normal+a.max)/2;layout();};
+    hd.addEventListener('pointerup',up);hd.addEventListener('pointercancel',up);
+  }
+
+  // ---------- 描画 ----------
+  function renderTabs(s){
+    const T=[['all','すべて',IC.all],['text','本文',IC.text],['photo','写真',IC.photo],['link','リンク',IC.link],['saved','保存済み',IC.star]];
+    $('sxTabs').innerHTML=T.map(([k,l,i])=>'<button type="button" class="sxTab'+(s.tab===k?' sxOn':'')+'" role="tab" aria-selected="'+(s.tab===k)+'" data-sx-tab="'+k+'">'+i+l+'</button>').join('');
+  }
+  function authorOptions(c){
+    const map=new Map();
+    pool(c).forEach(m=>{if(m.senderUid)map.set(String(m.senderUid),nameOf(m));});
+    if(c==='common'){const b=window.__TR_NAMES__?.book||{};Object.keys(b).forEach(u=>{if(!map.has(u)){const n=window.trChatName?.(u,'');if(n)map.set(u,n);}});}
+    else{const s=g()?.roomsState?.();Object.entries(s?.openMembers||{}).forEach(([u,v])=>{if(v?.status==='joined'&&!map.has(u)){const n=window.trChatName?.(u,v?.name||'');if(n)map.set(u,n);}});}
+    return [...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],'ja'));
+  }
+  function renderDet(c,s){
+    const n=conds(s),det=s.det===null?!searching(s):s.det;
+    $('sxDet').hidden=!det;$('sxDisp').hidden=!det;
+    $('sxDetBtn').classList.toggle('sxOn',det);$('sxDetBtn').setAttribute('aria-expanded',det?'true':'false');
+    $('sxDetN').hidden=!n;$('sxDetN').textContent=n;
+    if(det){
+      const opts=authorOptions(c);
+      $('sxAuthor').innerHTML='<option value="">だれでも</option>'+opts.map(([u,nm])=>'<option value="'+esc(u)+'">'+esc(nm)+'</option>').join('')+(s.author&&!opts.some(o=>o[0]===s.author)?'<option value="'+esc(s.author)+'">（選択中の人）</option>':'');
+      $('sxAuthor').value=s.author;$('sxPeriod').value=s.period;$('sxRange').hidden=s.period!=='range';
+      $('sxFrom').value=s.from;$('sxTo').value=s.to;$('sxSort').value=s.sort;
+      $('sxMine').classList.toggle('sxOn',s.mine);$('sxMine').setAttribute('aria-checked',s.mine?'true':'false');
+      adoptFilters();
+    }
+    const chips=[];
+    if(s.author){const o=authorOptions(c).find(x=>x[0]===s.author);chips.push(['author','👤 '+(o?o[1]:'選択中の人')]);}
+    if(s.period!=='all')chips.push(['period','📅 '+({today:'今日','7':'7日以内','30':'30日以内'}[s.period]||((s.from?s.from.slice(5).replace('-','/'):'')+'〜'+(s.to?s.to.slice(5).replace('-','/'):'')))]);
+    if(s.mine)chips.push(['mine','🙋 自分の投稿']);
+    if(s.sort!=='new')chips.push(['sort','古い順']);
+    $('sxChips').innerHTML=chips.map(([k,l])=>'<span class="sxChip"><span>'+esc(l)+'</span><i data-sx-unset="'+k+'" role="button" aria-label="'+esc(l)+'を外す">✕</i></span>').join('');
+    $('sxClear').hidden=!s.q;
+  }
+  function eventNames(){
+    const it=g()?.eventItems,out=[];if(!it||typeof it!=='object')return out;
+    const now=Date.now(),day=86400000;
+    Object.values(it).forEach(e=>{
+      if(!e||!e.title||e.enabled===false)return;
+      const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(e.date||''));if(!m)return;
+      const t=new Date(+m[1],+m[2]-1,+m[3]).getTime();
+      if(t>=now-21*day&&t<=now+60*day)out.push({t,title:String(e.title).trim().slice(0,30)});
+    });
+    out.sort((a,b)=>Math.abs(a.t-now)-Math.abs(b.t-now));
+    return [...new Set(out.map(x=>x.title))].slice(0,6);
+  }
+  function hist(){try{const a=JSON.parse(localStorage.getItem(HKEY)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[];}catch(_){return [];}}
+  function pushHist(q){q=String(q||'').trim().slice(0,40);if(!q)return;const a=hist().filter(x=>x!==q);a.unshift(q);try{localStorage.setItem(HKEY,JSON.stringify(a.slice(0,8)));}catch(_){}}
+  function renderInitial(){
+    const h=hist(),ev=(window.__trChatSearchSuggestV531?.()||eventNames());
+    let html='';
+    if(h.length)html+='<div class="sxSec"><span>最近の検索</span><button type="button" data-sx-hist-clear>消す</button></div><div class="sxQs">'+h.map(q=>'<button type="button" class="sxQ sxPlain" data-sx-q="'+esc(q)+'">🕘 '+esc(q)+'</button>').join('')+'</div>';
+    html+='<div class="sxSec"><span>よく使うことば</span></div><div class="sxQs">'+QUICK.map(q=>'<button type="button" class="sxQ" data-sx-q="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>';
+    if(ev.length)html+='<div class="sxSec"><span>最近の大会・イベント</span></div><div class="sxQs">'+ev.map(q=>'<button type="button" class="sxQ sxPlain" data-sx-q="'+esc(q)+'">🏁 '+esc(q)+'</button>').join('')+'</div>';
+    $('sxRes').innerHTML=html;
+  }
+  let lastRes=null;
+  function renderResults(keepScroll){
+    const c=CUR,s=st(c);
+    if(!searching(s)){lastRes=null;stopObservers();renderInitial();if(keepScroll)$('sxBody').scrollTop=s.scroll||0;return;}
+    const r=results(c,s);lastRes=r;
+    const cov=coverage(c),o=older[c]||{};
+    const scope=cov.n?(cov.done?'受信できたすべての投稿（'+cov.n+'件）から':md(cov.lo)+'〜'+md(cov.hi)+' の '+cov.n+'件から'):'まだ投稿を受信していません';
+    const list=r.rows.slice(0,s.shown);
+    const bm=bmOf(c);
+    let html='<div class="sxCount"><span><b>'+r.rows.length+'</b> 件</span><small>'+esc(scope)+'</small></div>';
+    if(!r.rows.length)html+='<div class="sxEmpty">見つかりませんでした。<br>'+(cov.done?'ことばや条件を変えてみてください。':'もっと前の投稿も探せます。')+'</div>';
+    html+='<div class="sxList">'+list.map(m=>{
+      const imgs=m.__snap?[]:imgsOf(m),link=m.__snap?(m.__link||''):linkOf(m),nm=nameOf(m);
+      const ini=Array.from(nm.trim())[0]||'？';
+      const txt=m.__snap?String(m.text||''):bodyText(m);
+      const sub=(imgs.length?'<span class="sxTh" data-sx-th="'+esc(imgs[0].id)+'"></span>':(m.__snap&&m.__img?'<span class="sxGone">📷 写真あり</span>':''))+(link?'<span class="sxLink">'+IC.link+esc(host(link))+'</span>':'')+(m.__gone?'<span class="sxGone">この投稿は削除されました</span>':'');
+      return '<div class="sxCard" role="button" tabindex="0" data-sx-mid="'+esc(m.id)+'" data-sx-ts="'+(Number(m.ts)||0)+'">'+
+        '<span class="sxAv" data-sx-av="'+esc(m.senderUid||'')+'">'+esc(ini)+'</span>'+
+        '<div><div class="sxMeta"><b>'+esc(nm)+'</b><small>'+esc(when(m.ts))+'</small></div>'+
+        (txt.trim()?'<p class="sxTxt">'+snippet(txt,r.terms)+'</p>':'')+(sub?'<div class="sxSub">'+sub+'</div>':'')+'</div>'+
+        '<button type="button" class="sxBm'+(bm[m.id]?' sxOn':'')+'" data-sx-bm="'+esc(m.id)+'" aria-label="'+(bm[m.id]?'保存を外す':'保存する')+'" aria-pressed="'+(!!bm[m.id])+'">'+IC.star+'</button></div>';
+    }).join('')+'</div>';
+    if(r.rows.length>list.length)html+='<div class="sxNote" id="sxSentinel">さらに表示しています…</div>';
+    if(cov.done)html+='<div class="sxNote">これより前の投稿はありません。</div>';
+    else html+='<button type="button" class="sxMore" id="sxMore"'+(o.loading?' disabled':'')+'>'+(o.loading?'読み込み中…':'もっと前の投稿も探す（'+(cov.lo?md(cov.lo)+'より前・':'')+'100件）')+'</button>'+(o.err?'<div class="sxNote">読み込めませんでした（'+esc(o.err)+'）。通信を確かめてもう一度押してください。</div>':'');
+    $('sxRes').innerHTML=html;
+    if(keepScroll)$('sxBody').scrollTop=s.scroll||0;
+    observe();
+  }
+  function renderAll(keepScroll){
+    if(!OPEN)return;
+    const s=st(CUR);renderTabs(s);renderDet(CUR,s);renderResults(keepScroll);
+  }
+
+  // 見えた分だけ：アイコン・写真の見本を読む／続きを出す（窓を閉じたら止める）
+  let io=null;
+  function stopObservers(){if(io){io.disconnect();io=null;}}
+  function observe(){
+    stopObservers();if(!('IntersectionObserver' in window))return;
+    io=new IntersectionObserver(es=>{es.forEach(e=>{
+      if(!e.isIntersecting)return;const el=e.target;io.unobserve(el);
+      if(el.id==='sxSentinel'){const s=st(CUR);s.shown+=STEP;s.scroll=$('sxBody').scrollTop;renderResults(true);return;}
+      if(el.dataset.sxAv){const u=el.dataset.sxAv;window.__trAvatarOfV531?.(u)?.then(v=>{if(typeof v==='string'&&v.indexOf('data:image/')===0&&el.isConnected)el.innerHTML='<img alt="" src="'+v+'">';});}
+      if(el.dataset.sxTh){window.__trChatThumbV531?.(el.dataset.sxTh)?.then(u=>{if(!el.isConnected)return;if(u)el.innerHTML='<img alt="写真" src="'+esc(u)+'">';else if(u==='')el.outerHTML='<span class="sxGone">写真は保存期間を過ぎました</span>';});}
+    });},{root:$('sxBody'),rootMargin:'120px 0px'});
+    $('sxBody').querySelectorAll('[data-sx-av],[data-sx-th],#sxSentinel').forEach(el=>io.observe(el));
+  }
+
+  // ---------- 元の投稿へ移動 ----------
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const threadOf=c=>c==='common'?$('portalChatThread'):$('trRoomThread');
+  const findMsg=(c,id)=>{const t=threadOf(c);if(!t)return null;try{return t.querySelector('.msg[data-mid="'+CSS.escape(id)+'"]');}catch(_){return null;}};
+  function redraw(c){if(c==='common')window.__TR_RENDER_COMMON_CHAT__?.();else window.__trRoomRedrawV531?.();}
+  function placeAt(el){
+    const main=document.querySelector('#screen-chat > main.chatMain');if(!main||!el.isConnected)return;
+    window.__trChatHoldV531?.();
+    const d=el.getBoundingClientRect().top-main.getBoundingClientRect().top-Math.max(16,Math.round(main.clientHeight*0.22));
+    if(Math.abs(d)>2)main.scrollTop+=d;
+  }
+  let jumpSeq=0;
+  async function jump(id,ts){
+    const c=CUR,seq=++jumpSeq;
+    const s=st(c);s.scroll=$('sxBody').scrollTop;
+    if(norm(s.q))pushHist(s.q);
+    close(true);
+    let el=findMsg(c,id);
+    if(!el){
+      const o=ol(c);
+      if(!pool(c).some(m=>m.id===id)){
+        toast('前の投稿を読み込んでいます…',0);let guard=0;
+        while(!coverage(c).done&&(coverage(c).lo||Infinity)>ts&&guard++<10&&seq===jumpSeq){await loadMore(c);if(o.err)break;}
+      }
+      if(seq!==jumpSeq)return;
+      if(pool(c).some(m=>m.id===id)&&!live(c).some(m=>m.id===id)){o.merged=true;redraw(c);await wait(60);}
+      el=findMsg(c,id);
+      if(!el&&dispLabel()){dispReset();await wait(400);if(o.merged)redraw(c);await wait(60);el=findMsg(c,id);}
+    }
+    if(seq!==jumpSeq)return;
+    if(!el){toast('この投稿は見つかりませんでした。削除された可能性があります。');showBack();return;}
+    hideToast();
+    placeAt(el);[120,350,800,1500].forEach(t=>setTimeout(()=>{if(seq===jumpSeq&&el.isConnected)placeAt(el);},t));
+    el.classList.remove('sxHit');void el.offsetWidth;el.classList.add('sxHit');setTimeout(()=>el.classList.remove('sxHit'),2900);
+    showBack();
+  }
+  let backT=0;
+  function showBack(){
+    const b=$('sxBack');if(!b)return;
+    const n=lastRes?lastRes.rows.length:0;
+    $('sxBackGo').textContent='← 検索結果に戻る'+(n?'（'+n+'件）':'');
+    b.style.top=Math.round($('sxBarWrap').getBoundingClientRect().bottom+8)+'px';
+    b.hidden=false;clearTimeout(backT);backT=setTimeout(hideBack,15000);
+  }
+  function hideBack(){clearTimeout(backT);const b=$('sxBack');if(b)b.hidden=true;}
+  let toastT=0;
+  function toast(t,ms=3200){const el=$('sxToast');if(!el)return;el.textContent=t;el.style.top=Math.round(($('sxBarWrap')?.getBoundingClientRect().bottom||120)+54)+'px';el.hidden=false;clearTimeout(toastT);if(ms)toastT=setTimeout(hideToast,ms);}
+  function hideToast(){clearTimeout(toastT);const el=$('sxToast');if(el)el.hidden=true;}
+
+  // ---------- 操作 ----------
+  let qT=0;
+  function bind(){
+    const bar=$('sxBar');
+    bar.addEventListener('click',e=>{
+      if(e.target.closest('[data-sx-disp-x]')){e.stopPropagation();dispReset();return;}
+      if(OPEN){close(true);return;}
+      open(!!e.target.closest('[data-sx-det-open]'));
+    });
+    bar.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bar.click();}});
+    $('sxDim').addEventListener('click',()=>close(true));
+    $('sxInput').addEventListener('input',()=>{
+      const s=st(CUR);s.q=$('sxInput').value;$('sxClear').hidden=!s.q;
+      clearTimeout(qT);qT=setTimeout(()=>{s.shown=STEP;s.scroll=0;renderDet(CUR,s);renderResults(false);},300);
+    });
+    $('sxInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();pushHist($('sxInput').value);try{$('sxInput').blur();}catch(_){}}});
+    $('sxInput').addEventListener('focus',()=>setTimeout(layout,60));
+    $('sxInput').addEventListener('blur',()=>setTimeout(layout,120));
+    $('sxClear').addEventListener('click',()=>{const s=st(CUR);s.q='';$('sxInput').value='';s.shown=STEP;renderAll(false);try{$('sxInput').focus();}catch(_){}});
+    $('sxDetBtn').addEventListener('click',()=>{const s=st(CUR);const now=s.det===null?!searching(s):s.det;s.det=!now;renderDet(CUR,s);});
+    const set=(k,v)=>{const s=st(CUR);s[k]=v;s.shown=STEP;s.scroll=0;renderDet(CUR,s);renderResults(false);};
+    $('sxAuthor').addEventListener('change',e=>set('author',e.target.value));
+    $('sxPeriod').addEventListener('change',e=>set('period',e.target.value));
+    $('sxFrom').addEventListener('change',e=>set('from',e.target.value));
+    $('sxTo').addEventListener('change',e=>set('to',e.target.value));
+    $('sxSort').addEventListener('change',e=>set('sort',e.target.value));
+    $('sxMine').addEventListener('click',()=>set('mine',!st(CUR).mine));
+    $('sxReset').addEventListener('click',()=>{const s=st(CUR);Object.assign(s,{author:'',period:'all',from:'',to:'',mine:false,sort:'new',shown:STEP,scroll:0});renderAll(false);});
+    $('sxTabs').addEventListener('click',e=>{const b=e.target.closest('[data-sx-tab]');if(b)set('tab',b.dataset.sxTab);});
+    $('sxChips').addEventListener('click',e=>{const x=e.target.closest('[data-sx-unset]');if(!x)return;const k=x.dataset.sxUnset;
+      if(k==='author')set('author','');else if(k==='period'){st(CUR).from='';st(CUR).to='';set('period','all');}else if(k==='mine')set('mine',false);else set('sort','new');});
+    $('sxBody').addEventListener('click',e=>{
+      const q=e.target.closest('[data-sx-q]');
+      if(q){const s=st(CUR);s.q=q.dataset.sxQ;$('sxInput').value=s.q;s.shown=STEP;s.scroll=0;pushHist(s.q);renderAll(false);return;}
+      if(e.target.closest('[data-sx-hist-clear]')){try{localStorage.removeItem(HKEY);}catch(_){}renderResults(false);return;}
+      const bmb=e.target.closest('[data-sx-bm]');
+      if(bmb){e.stopPropagation();const id=bmb.dataset.sxBm;const m=pool(CUR).find(x=>x.id===id)||(lastRes?.rows||[]).find(x=>x.id===id);if(!m)return;
+        bmToggle(CUR,m.__snap?{id,ts:m.ts,senderUid:m.senderUid,name:m.name,text:m.text}:m);
+        const s=st(CUR);s.scroll=$('sxBody').scrollTop;
+        if(s.tab==='saved')renderResults(true);else{const on=bmHas(CUR,id);bmb.classList.toggle('sxOn',on);bmb.setAttribute('aria-pressed',on);bmb.setAttribute('aria-label',on?'保存を外す':'保存する');}
+        return;}
+      if(e.target.closest('#sxMore')){const c=CUR;const s=st(c);s.scroll=$('sxBody').scrollTop;void loadMore(c).then(()=>{if(OPEN&&CUR===c)renderResults(true);});renderResults(true);return;}
+      const card=e.target.closest('[data-sx-mid]');if(card)void jump(card.dataset.sxMid,Number(card.dataset.sxTs)||0);
+    });
+    $('sxBody').addEventListener('keydown',e=>{const card=e.target.closest?.('[data-sx-mid]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void jump(card.dataset.sxMid,Number(card.dataset.sxTs)||0);}});
+    $('sxBackGo').addEventListener('click',()=>{hideBack();open(false);});
+    $('sxBackX').addEventListener('click',hideBack);
+    bindHandle();
+    window.visualViewport?.addEventListener('resize',()=>{if(OPEN)layout();},{passive:true});
+    window.addEventListener('resize',()=>{if(OPEN)layout();},{passive:true});
+    // 今までの絞り込み（窓の中）を変えたら、バーの表示も合わせる
+    screen().addEventListener('change',e=>{if(e.target.closest?.('#sxDispSlot'))setTimeout(updateBar,0);},true);
+  }
+
+  // ---------- 会話の切り替え・チャット画面を出たとき ----------
+  let lastConv='';
+  function onContext(){
+    if(!build())return;
+    const scr=screen(),shown=!scr.classList.contains('hidden');
+    const c=shown?conv():'';
+    if(c!==lastConv){
+      if(OPEN)close(false);
+      hideBack();hideToast();jumpSeq++;
+      Object.values(older).forEach(o=>{o.merged=false;});
+      lastConv=c;
+    }
+    adoptFilters();updateBar();
+  }
+  function start(){
+    if(!build()){setTimeout(start,400);return;}
+    const scr=screen();
+    new MutationObserver(onContext).observe(scr,{attributes:true,attributeFilter:['class']});
+    new MutationObserver(onContext).observe(document.body,{attributes:true,attributeFilter:['class']});
+    const watchRoom=()=>{const v=$('trRoomView');if(!v){setTimeout(watchRoom,600);return;}new MutationObserver(onContext).observe(v,{attributes:true,attributeFilter:['hidden','class']});adoptFilters();};
+    watchRoom();
+    let lastOpen='';setInterval(()=>{if(document.visibilityState!=='visible'||scr.classList.contains('hidden'))return;const id=g()?.roomsState?.()?.openId||'';if(id!==lastOpen){lastOpen=id;onContext();}},1500);
+    onContext();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+</script>
+<script id="v531-chat-room-exit-bottom">
+/* v531 ルームから出たときに下の部分（入力欄・下のメニュー）が潰れることがある件。
+   ルームの入力欄に文字を入れている途中（キーボード表示中）にルームを出ると、隠れた入力欄に入力中の印が残り、
+   「入力中」の配置（下のメニューを隠し、入力欄を下へ寄せる）のままになることがあった。
+   ルームの出入りとチャット画面の切り替えのときに、隠れた入力欄の入力中を解除し、下の余白を測り直す。通信なし。 */
+(function(){
+  'use strict';
+  const body=document.body;
+  function fix(){
+    const a=document.activeElement;
+    if(a&&a!==body&&a.matches&&a.matches('input,textarea,select')&&a.offsetParent===null){try{a.blur();}catch(_){}}
+    const f=document.activeElement;
+    const typing=!!(f&&f.matches&&f.matches('input,textarea,select')&&f.offsetParent!==null&&f.closest&&f.closest('.portalScreen'));
+    if(!typing)body.classList.remove('portalFieldInputActive');
+    [0,150,450,1000].forEach(t=>setTimeout(()=>{try{window.dispatchEvent(new Event('resize'));}catch(_){}},t));
+  }
+  let room=body.classList.contains('trRoomOpen');
+  new MutationObserver(()=>{const r=body.classList.contains('trRoomOpen');if(r!==room){room=r;setTimeout(fix,30);}}).observe(body,{attributes:true,attributeFilter:['class']});
+  const hook=()=>{const s=document.getElementById('screen-chat');if(!s){setTimeout(hook,500);return;}let h=s.classList.contains('hidden');new MutationObserver(()=>{const n=s.classList.contains('hidden');if(n!==h){h=n;setTimeout(fix,30);}}).observe(s,{attributes:true,attributeFilter:['class']});};
+  hook();
+})();
+</script>
+
 </body>
 </html>
