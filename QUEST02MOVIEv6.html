@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>戦国尾張 完結編</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#efe6d2;font-family:"Noto Serif JP",serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{height:100%;max-width:100%;aspect-ratio:9/16;object-fit:contain;display:block}
+video{display:none}
+#cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:#000;transition:opacity 1.2s}
+#cover img{width:96px;opacity:.95}
+#ttl{writing-mode:vertical-rl;font-size:30px;letter-spacing:.35em;line-height:1.6}
+#ttl small{font-size:16px;letter-spacing:.2em;color:#b9ad95}
+#go{font:inherit;font-size:18px;color:#e7c873;background:none;border:1px solid #c9a24a;border-radius:8px;padding:12px 40px;letter-spacing:.2em}
+#note{font-size:13px;color:#8a8478;letter-spacing:.1em}
+#msg{position:fixed;left:0;right:0;bottom:8%;text-align:center;font-size:15px;color:#cfc4ad;opacity:0;transition:opacity .4s;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv" width="720" height="1280"></canvas></div>
+<video id="va" playsinline preload="auto"></video><video id="vb" playsinline preload="auto"></video>
+<div id="cover">
+  <img src="QUEST02KAMONODAv1.png" alt="">
+  <div id="ttl">戦国尾張　完結編<br><small>時を超える者たち</small></div>
+  <button id="go">見る</button>
+  <div id="note">読み込み中…</div>
+</div>
+<div id="msg"></div>
+<script>
+const W=720,H=1280,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+/* 動画は画質を落とさず4本に分けてある（GitHubの25MB制限のため）。2つの再生器を交互に使い、続けて1本のように再生する */
+const V=[document.getElementById('va'),document.getElementById('vb')];let PI=0,cur=V[0];
+const partOff=i=>DATA.parts.slice(0,i).reduce((a,p)=>a+p.d,0);
+const gTime=()=>partOff(PI)+cur.currentTime;
+const isEnded=()=>PI===DATA.parts.length-1&&cur.ended;
+function loadPart(el,i){if(i>=DATA.parts.length){el.removeAttribute('src');return}el.src=DATA.parts[i].src;el.load()}
+function nextEl(){return cur===V[0]?V[1]:V[0]}
+function switchPart(){if(PI>=DATA.parts.length-1)return;const nx=nextEl();PI++;nx.currentTime=0;nx.play().catch(()=>{});cur.pause();const old=cur;cur=nx;setTimeout(()=>loadPart(old,PI+1),300)}
+/* 任意の時刻へ飛ぶ（確認用：URLの末尾に #t=575 のように付けると、その時刻から始まる） */
+function seekTo(t){let i=0;while(i<DATA.parts.length-1&&t>=partOff(i+1))i++;PI=i;cur=V[0];const lt=t-partOff(i);V[0].src=DATA.parts[i].src;V[0].addEventListener('loadedmetadata',()=>{V[0].currentTime=lt},{once:true});V[0].load();loadPart(V[1],i+1)}
+function restart(){PI=0;cur=V[0];loadPart(V[0],0);loadPart(V[1],1);V[0].play().catch(()=>{})}
+const cover=document.getElementById('cover'),note=document.getElementById('note'),go=document.getElementById('go'),msg=document.getElementById('msg');
+const c01=x=>Math.min(Math.max(x,0),1),easeIO=x=>{x=c01(x);return x*x*(3-2*x)},easeOut=x=>{x=c01(x);return 1-(1-x)**3},lerp=(a,b,t)=>a+(b-a)*t;
+let DATA=null,IMGS={},ROLLIMG={},ready=false;
+
+// 周辺減光（土台と同じ式）
+const vig=document.createElement('canvas');vig.width=W/4;vig.height=H/4;
+(()=>{const g=vig.getContext('2d'),d=g.createImageData(vig.width,vig.height);
+ for(let y=0;y<vig.height;y++)for(let x=0;x<vig.width;x++){const X=x*4,Y=y*4;
+  const v=Math.min(Math.max(1-(((X-W/2)/(W*.72))**2+((Y-H/2)/(H*.62))**2)*.55,.35),1);
+  const i=(y*vig.width+x)*4;d.data[i+3]=Math.round((1-v)*255);}
+ g.putImageData(d,0,0);})();
+const off=document.createElement('canvas');off.width=W;off.height=H;const oc=off.getContext('2d');
+
+function drawCam(g,img,z,cx,cy,w,h){
+  const s0=Math.max(w/img.width,h/img.height),s=s0*z,vw=w/s,vh=h/s;
+  const x=Math.min(Math.max(cx*img.width,vw/2),img.width-vw/2),y=Math.min(Math.max(cy*img.height,vh/2),img.height-vh/2);
+  g.drawImage(img,x-vw/2,y-vh/2,vw,vh,0,0,w,h);
+}
+function slotWeight(s,t){
+  const dt=t-s.t0;let w=0;
+  if(t>=s.t0&&t<s.t1){w=1;
+    if(s.tin&&(s.tin[0]==='black'||s.tin[0]==='dis')&&dt<s.tin[1])w*=easeIO(dt/s.tin[1]);
+    if(s.tout&&t>s.t1-s.tout[1])w*=1-easeIO((t-(s.t1-s.tout[1]))/s.tout[1]);
+  }else if(s.nextDis&&t>=s.t1&&t<s.t1+s.nextDis)w=1-easeIO((t-s.t1)/s.nextDis);
+  return w;
+}
+function dimFactor(s,t){
+  if(!s.dim)return 1;const dt=t-s.t0,dur=s.t1-s.t0;let q=0;
+  for(const k of ['flt','flt2']){if(!s[k])continue;let [a,e]=s[k];
+    if(k==='flt2'||!s.flt2)e=Math.max(e,dur-.12);
+    q=Math.max(q,c01((dt-a+.3)/.6)*c01((e+.2-dt)/.6));}
+  return 1-.45*q;
+}
+function drawPhoto(s,t,w){
+  const img=IMGS[s.id];if(!img)return;
+  const dur=s.t1-s.t0,u=c01((t-s.t0)/dur),e=easeIO(u);
+  oc.globalCompositeOperation='source-over';oc.clearRect(0,0,W,H);oc.fillStyle='#000';oc.fillRect(0,0,W,H);
+  if(s.band){
+    const [z0,z1,cx,cy]=s.band,bh=Math.round(W*9/16)+40,y0=Math.round(H*.47-bh/2);
+    oc.save();oc.translate(0,y0);drawCam(oc,img,lerp(z0,z1,e),cx,cy,W,bh);
+    const gt=oc.createLinearGradient(0,0,0,bh);gt.addColorStop(0,'rgba(0,0,0,1)');gt.addColorStop(26/bh,'rgba(0,0,0,0)');gt.addColorStop(1-26/bh,'rgba(0,0,0,0)');gt.addColorStop(1,'rgba(0,0,0,1)');
+    oc.fillStyle=gt;oc.fillRect(0,0,W,bh);oc.restore();
+  }else{
+    const [z0,z1,cx0,cy0,cx1,cy1]=s.cam;drawCam(oc,img,lerp(z0,z1,e),lerp(cx0,cx1,e),lerp(cy0,cy1,e),W,H);
+  }
+  oc.drawImage(vig,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=w*dimFactor(s,t);ctx.drawImage(off,0,0);ctx.restore();
+}
+// 縦書き字幕（土台の字幕と同じ並び・出方）
+function drawSubs(s,t){
+  if(!s.subs.length||t<s.t0||t>=s.t1)return;
+  const dt=t-s.t0,dur=s.t1-s.t0;let act=0;
+  for(const [c,a,e] of s.subs)act=Math.max(act,c01((dt-a+.4)/.6)*c01((e+.3-dt)/.6));
+  if(act>0){const g=ctx.createLinearGradient(W/2,0,W,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${.62*act})`);ctx.fillStyle=g;ctx.fillRect(W/2,0,W/2,H);}
+  const S=40,gap=1.55,step=1.12,xr=W-78,y0=175,per=.075,fo=.5;
+  s.subs.forEach(([cols,a,e],n)=>{
+    if(n===s.subs.length-1)e=Math.max(e,dur-.12);
+    const t0=s.t0+a,t1=s.t0+e;if(t<t0||t>t1)return;
+    const outA=1-easeIO((t-(t1-fo))/fo);let k=0;
+    ctx.save();ctx.font=`600 ${S}px "Noto Serif JP", serif`;ctx.textBaseline='top';ctx.fillStyle='rgb(246,242,232)';
+    ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=14;
+    cols.forEach((col,ci)=>{let y=0;for(const ch of col){
+      const v=easeOut((t-t0-k*per)/.5)*outA;k++;
+      if(v>0&&ch!=='　'){ctx.globalAlpha=v;let x=xr-ci*S*gap-S*.5,yy=y0+y-(1-v)*10;
+        if('「」『』（）'.includes(ch)){ctx.save();ctx.translate(x+S*.5,yy+S*.5);ctx.rotate(Math.PI/2);ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillText(ch,'「『（'.includes(ch)?S*.25:-S*.25,0);ctx.restore();}
+        else{if('、。'.includes(ch)){x+=S*.58;yy-=S*.58;}ctx.fillText(ch,x,yy);}}
+      y+=S*step;}});
+    ctx.restore();
+  });
+}
+function frame(){
+  if(!cur.ended&&cur.duration&&cur.currentTime>=cur.duration-.04)switchPart();else if(cur.ended)switchPart();
+  const t=gTime();
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;if(cur.readyState>=2)ctx.drawImage(cur,0,0,W,H);
+  for(const s of DATA.slots){const w=slotWeight(s,t);if(w>0)drawPhoto(s,t,w);}
+  for(const s of DATA.slots)drawSubs(s,t);
+  drawRoll(t);
+}
+let userPaused=false;
+/* 名前の場面（動画に入っている見本の名前の上から、当日の参加者を描く）
+   一人ずつ「写真＋家紋・武将名＋名前」。写真がない人は家紋のカード。人数に合わせて時間を等分する */
+function spaced(g,txt,x,y,sp){const w=[...txt].map(c=>g.measureText(c).width);const tot=w.reduce((a,b)=>a+b,0)+sp*(w.length-1);let cx=x-tot/2;[...txt].forEach((c,i)=>{g.fillText(c,cx+w[i]/2,y);cx+=w[i]+sp})}
+/* 家紋は、その武将が本当に属した家のもの（武将の一覧 busho で決める） */
+function kamonOf(p){return p.kamon||null}
+function drawCard(p,u,a){const R=DATA.roll;const ph=p.photo&&ROLLIMG[p.photo],km=ROLLIMG[kamonOf(p)];
+  ctx.save();ctx.globalAlpha=a;
+  if(ph){drawCam(ctx,ph,lerp(1.0,1.06,u),p.cx??.5,p.cy??.42,W,H);ctx.drawImage(vig,0,0,W,H);
+    const g=ctx.createLinearGradient(0,H*.6,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.78)');ctx.fillStyle=g;ctx.fillRect(0,H*.6,W,H*.4)}
+  else{const g=ctx.createRadialGradient(W/2,H*.42,20,W/2,H*.42,H*.62);g.addColorStop(0,'#2a2118');g.addColorStop(1,'#070605');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    if(km){const k=300;ctx.save();ctx.shadowColor='rgba(231,200,115,.35)';ctx.shadowBlur=40;ctx.globalAlpha=a*.92;ctx.drawImage(km,W/2-k/2,H*.36-k/2,k,k);ctx.restore()}}
+  const yB=ph?H-170:H*.64,ca=a*easeOut((u*R.per-.35)/.6);
+  ctx.globalAlpha=ca;ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=12;
+  ctx.font='600 28px "Noto Serif JP", serif';ctx.fillStyle='#e7c873';
+  if(ph&&km){const bw=[...p.busho].length*28+(p.busho.length-1)*6;ctx.drawImage(km,W/2-bw/2-44,yB-17,34,34);spaced(ctx,p.busho,W/2+0,yB,6)}else spaced(ctx,p.busho,W/2,yB,6);
+  ctx.font='600 50px "Noto Serif JP", serif';ctx.fillStyle='#f4efe4';spaced(ctx,p.name,W/2,yB+68,18);
+  ctx.restore()}
+function drawRoll(t){const R=DATA.roll;if(!R||!R.people.length||t<R.t0||t>=R.t1)return;
+  const n=R.people.length,per=(R.t1-R.t0)/n,dt=t-R.t0,i=Math.min(n-1,Math.floor(dt/per)),u=(dt-i*per)/per,X=.6;R.per=per;
+  ctx.save();ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.restore();
+  const fin=i===0?1:easeIO((dt-i*per)/X);
+  if(i>0&&fin<1)drawCard(R.people[i-1],1,1);
+  drawCard(R.people[i],u,fin)}
+function loop(){frame();if(isEnded()){say('画面を押すと、もう一度',4000);return}if(!userPaused)schedule();}
+function schedule(){cancelAnimationFrame(schedule.r);schedule.r=requestAnimationFrame(loop);}
+function say(m,ms=1400){msg.textContent=m;msg.style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>msg.style.opacity=0,ms);}
+
+async function init(){
+  DATA=await (await fetch('QUEST02SLOTSv6.json',{cache:'no-store'})).json();
+  /* 名前の場面の参加者は、当日データ（QUEST02FINAL/QUEST02FINALDATAv2.json）から読む。軍ごと→武将の並び順 */
+  try{const F=await (await fetch(DATA.castData,{cache:'no-store'})).json();const root=DATA.castRoot||'';
+    const bo={};F.busho.forEach((b,i)=>bo[b.id]=i);const BM={};F.busho.forEach(b=>BM[b.id]=b);const RM={};F.roles.forEach(r=>RM[r.id]=r);
+    const ord=['rengo','hashiba'];
+    const people=F.participants.slice().sort((a,b)=>ord.indexOf(BM[a.bushoId].army)-ord.indexOf(BM[b.bushoId].army)||bo[a.bushoId]-bo[b.bushoId]).map(p=>({name:p.name,busho:BM[p.bushoId].name,kamon:root+F.kamonFiles[BM[p.bushoId].kamon],photo:p.photo?root+(DATA.photoFix?p.photo.replace(DATA.photoFix[0],DATA.photoFix[1]):p.photo):''}));
+    DATA.roll.people=people}catch(e){console.warn('当日データを読めないため、名前の場面は動画のままにします',e);DATA.roll=null}
+  loadPart(V[0],0);loadPart(V[1],1);
+  let n=0;const tot=DATA.slots.length;
+  await Promise.all(DATA.slots.map(s=>new Promise(r=>{const im=new Image();im.onload=()=>{IMGS[s.id]=im;n++;note.textContent=`写真を読み込み中 ${n}/${tot}`;r();};im.onerror=()=>{n++;r();};im.src=s.photo;})));
+  /* 名前の場面：参加者の写真と家紋を読み込む */
+  const R=DATA.roll;if(R){const urls=new Set();R.people.forEach(p=>{if(p.photo)urls.add(p.photo);const k=kamonOf(p);if(k)urls.add(k)});
+    await Promise.all([...urls].map(u=>new Promise(r=>{const im=new Image();im.onload=()=>{ROLLIMG[u]=im;r()};im.onerror=()=>r();im.src=u})))}
+  try{await document.fonts.load('600 40px "Noto Serif JP"','縦書き字幕');}catch(e){}
+  ready=true;note.textContent='音を出して、縦向きでご覧ください';
+}
+go.onclick=async()=>{
+  if(!ready){say('読み込み中です');return;}
+  {const m=location.hash.match(/t=([\d.]+)/);if(m)seekTo(+m[1]);}
+  try{await V[0].play();}catch(e){say('もう一度押してください');return;}
+  /* 2つ目の再生器も、このタップで音を出せる状態にしておく（iPhone対策） */
+  V[1].muted=true;V[1].play().then(()=>{V[1].pause();V[1].currentTime=0;V[1].muted=false}).catch(()=>{V[1].muted=false});
+  cover.style.opacity=0;setTimeout(()=>cover.style.display='none',1200);schedule();
+};
+cv.onclick=()=>{if(cover.style.display!=='none')return;
+  if(isEnded()){userPaused=false;restart();schedule();return;}
+  if(userPaused){userPaused=false;cur.play();schedule();say('再生');}else{userPaused=true;cur.pause();say('一時停止 ― 画面を押すと続きから');}
+};
+init();
+</script>
+</body>
+</html>
