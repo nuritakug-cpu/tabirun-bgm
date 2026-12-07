@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>旅ランクエスト 戦国尾張 出陣の儀</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@600;800&family=Noto+Sans+JP:wght@400;700&display=swap">
+<!--
+  QUEST02STARTv5.html  旅ランクエスト 戦国尾張：タイトル → オープニング → 出陣の儀（歴史五問・五つの問い）→ 結果
+  2026-12-08 作成。v2：曲を QUEST02OPBGMv1.mp3 に変更。v3：オープニングを「開戦の刻」（約25秒・QUEST02_OPENING_DESIGN_v1_0）に作り直し。v4：羽柴軍の旗の画像を追加。v5：武将の影を「闇から五人が一斉に浮かび上がる」見せ方に変更。曲が読めないときも止まらないように。tabirun の一番上に置く。
+  使うファイル（すべて tabirun の一番上）：
+    QUEST02ASSIGNv3.js / QUEST02ROLEQUIZv13.json / QUEST02TITLEv1.jpg
+    QUEST02KAMONODAv2.png / QUEST02KAMONTOKUGAWAv1.png / QUEST02KAMONHASHIBAv1.png
+    オープニングの絵：QUEST02OPFLAGSv1.jpg / QUEST02OPFLAGHASHIBAv1.jpg / QUEST02OPSILRENGOv1.jpg / QUEST02OPSILHASHIBAv1.jpg
+    QUEST02OPBGMv1.mp3（タイトル・オープニング） / QUEST02MAPBGMv1.m4a（出陣の儀）
+  ※この版は見た目と流れの確認用。他の参加者の配役はこの端末の中だけで数える（Firebaseにはまだつながない）。
+-->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0f0d0b;color:#f4efe4;font-family:'Noto Sans JP',sans-serif;-webkit-text-size-adjust:100%}
+button{font-family:inherit}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.screen.on{display:flex}
+.dark{background:#1c1a17}
+.paper{background:#f4efe4;color:#1c1a17}
+.wrap{width:100%;max-width:440px;margin:0 auto;flex:1;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 100px) 24px calc(env(safe-area-inset-bottom) + 28px)}
+.serif{font-family:'Noto Serif JP',serif}
+.kicker{font-size:14px;letter-spacing:.3em;color:#c9a24a;text-align:center}
+.btnMain{display:block;width:100%;border:0;background:#a8382a;color:#fff;font-size:20px;font-weight:700;padding:18px 0;border-radius:12px;letter-spacing:.2em}
+.btnMain:active{filter:brightness(.9)}
+.linkBtn{display:block;width:100%;border:0;background:none;color:#e3c77a;font-size:14px;padding:16px 0 0;text-decoration:underline}
+.grow{flex:1}
+.note{font-size:12px;color:#b3aa98;text-align:center;line-height:1.7}
+/* BGM */
+#bgmBtn{position:fixed;z-index:50;top:calc(env(safe-area-inset-top) + 14px);right:14px;display:flex;align-items:center;gap:6px;border:1px solid #6b6253;border-radius:20px;padding:8px 14px;font-size:13px;color:#e3c77a;background:rgba(28,26,23,.75)}
+#bgmBtn.off{color:#8a8172;border-color:#4a453c}
+#bgmBtn svg{width:18px;height:18px}
+/* タイトル */
+#title .bg{position:absolute;inset:-40px;background:url(QUEST02TITLEv1.jpg) center/cover;filter:blur(16px) brightness(.45)}
+#title .wrap{position:relative;align-items:center;padding-top:calc(env(safe-area-inset-top) + 110px)}
+#title .hero{display:block;width:calc(100% + 48px);max-width:none;margin:18px -24px 0;aspect-ratio:1671/941;object-fit:cover}
+.kamonRow{display:flex;gap:18px;justify-content:center;align-items:center}
+.kamonRow img{width:56px;height:56px;object-fit:contain}
+/* オープニング */
+#opening{background:#000;overflow:hidden}
+#opening .skip{position:fixed;z-index:50;top:calc(env(safe-area-inset-top) + 20px);left:16px;border:0;background:rgba(0,0,0,.35);border-radius:16px;color:#e3c77a;font-size:15px;padding:6px 12px}
+.lay{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;pointer-events:none}
+.lay.on{opacity:1}
+.lay.cut{transition:none}
+.cover{position:absolute;inset:-4%;background-size:cover;background-position:center;transform:scale(1);transition:transform 6s linear}
+.lay.on .cover.zoom{transform:scale(1.1)}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px;text-align:center}
+.bigText{font-family:'Noto Serif JP',serif;font-weight:800;font-size:34px;letter-spacing:.12em;text-shadow:0 3px 14px rgba(0,0,0,.9)}
+.lowText{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 70px);text-align:center}
+.en{font-family:'Noto Serif JP',serif;font-size:14px;letter-spacing:.6em;color:#c9a24a;margin-top:16px}
+.grp{position:absolute;inset:0;transform:scale(1);transition:transform 2.6s ease-out}
+.lay.on .grp{transform:scale(1.03)}
+.grpImg{position:absolute;inset:0;background-size:100% auto;background-position:center;background-repeat:no-repeat;background-color:#000;filter:brightness(.08);transition:filter .5s ease-out}
+.grpImg.lit{filter:brightness(1.05)}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+.rise{opacity:0;transform:translateY(10px);transition:opacity 1.2s ease,transform 1.2s ease}
+.lay.on .rise{opacity:1;transform:none}
+.fateBtn{pointer-events:auto;margin-top:46px;width:min(100%,360px);opacity:0;transition:opacity .8s}
+.fateBtn.show{opacity:1}
+/* 出陣の儀 */
+.steps{margin-top:30px;background:#f4efe4;color:#1c1a17;border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.steps div{display:flex;align-items:center;gap:14px;font-size:16px;font-weight:700}
+.steps b{width:32px;height:32px;border-radius:16px;background:#1c1a17;color:#e3c77a;display:flex;align-items:center;justify-content:center}
+.steps b.red{background:#a8382a;color:#fff}
+/* 問い */
+#question{overflow:hidden}
+.qHead{flex-shrink:0;background:#1c1a17;color:#f4efe4;padding:calc(env(safe-area-inset-top) + 22px) 24px 14px}
+.qHead .row{display:flex;gap:12px;align-items:baseline;max-width:392px;margin:0 auto;padding-right:120px}
+.qHead .name{font-family:'Noto Serif JP',serif;font-weight:800;font-size:20px}
+.qHead .count{font-size:15px;color:#e3c77a;font-weight:700}
+.bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px auto 0;max-width:392px}
+.bar i{display:block;height:5px;border-radius:3px;background:#4a453c}
+.bar i.on{background:#c9a24a}
+.qBody{width:100%;max-width:440px;margin:0 auto;padding:20px 24px 12px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto}
+.qText{margin:0 0 10px;font-family:'Noto Serif JP',serif;font-weight:600;font-size:21px;line-height:1.6}
+.opt{width:100%;text-align:left;background:#fff;color:#1c1a17;border:2px solid #d8cfbd;border-radius:12px;padding:15px 18px;font-size:17px;line-height:1.5;display:flex;gap:14px;align-items:center}
+.opt .k{font-weight:700;color:#8a7e66}
+.opt.sel{background:#1c1a17;color:#f4efe4;border-color:#1c1a17}
+.opt.sel .k{color:#e3c77a}
+.opt:disabled{opacity:1}
+.qNote{margin:4px 0 0;font-size:13px;color:#6b6253;line-height:1.6}
+.qFoot{flex-shrink:0;background:#ebe3d2;padding:12px 16px calc(env(safe-area-inset-bottom) + 16px);display:flex;gap:10px}
+/* 画面が低いときは詰めて、選択肢が全部見えるようにする */
+#question.tight .qText{font-size:18px;line-height:1.5;margin-bottom:4px}
+#question.tight .opt{padding:11px 16px;font-size:16px}
+#question.tight #qOpts{gap:8px!important}
+#question.tight .qBody{padding-top:14px;gap:8px}
+#question.tighter .qText{font-size:16px}
+#question.tighter .opt{padding:8px 14px;font-size:15px;line-height:1.4}
+#question.tighter .qNote{display:none}
+#question.tighter .qFoot button{padding:11px 0}
+.qFoot button{flex:1;border-radius:12px;padding:14px 0;font-size:16px;font-weight:700;border:2px solid #1c1a17;background:none;color:#1c1a17}
+.qFoot .skipQ{border-color:transparent;color:#6b6253;font-weight:400}
+.qFoot .next{flex:1.4;background:#a8382a;border-color:#a8382a;color:#fff}
+.qFoot .next:disabled{background:#c9b8a8;border-color:#c9b8a8}
+/* 結果 */
+.resKamon{display:block;margin:12px auto 0;width:120px;height:120px;object-fit:contain}
+.resCard{margin-top:22px;background:#f4efe4;color:#1c1a17;border-radius:14px;padding:18px 20px}
+.resRole{display:flex;align-items:baseline;gap:10px}
+.review{margin-top:14px;width:100%;border:1px solid #4a453c;border-radius:12px;padding:14px 18px;font-size:15px;display:flex;justify-content:space-between;background:none;color:#f4efe4}
+.reviewBox{display:none;margin-top:10px;background:#2a2722;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7}
+.reviewBox.on{display:block}
+.reviewBox p{margin:0 0 12px}
+.reviewBox .ok{color:#9fd39b}.reviewBox .ng{color:#f0a08f}
+.busy{position:fixed;inset:0;z-index:60;background:rgba(15,13,11,.85);display:none;align-items:center;justify-content:center;font-family:'Noto Serif JP',serif;font-size:20px;color:#e3c77a}
+.busy.on{display:flex}
+</style>
+</head>
+<body>
+
+<audio id="bgm" loop preload="none" playsinline></audio>
+<button id="bgmBtn" type="button" aria-label="BGMを切り替える" onclick="toggleBgm()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"></path><path id="bgmWave1" d="M16 9a4 4 0 0 1 0 6"></path><path id="bgmWave2" d="M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg><span id="bgmLabel">BGM ON</span></button>
+
+<!-- 1 タイトル -->
+<section id="title" class="screen dark">
+<div class="bg"></div>
+<div class="wrap">
+<div class="kicker" style="color:#e3c77a;letter-spacing:.4em">旅ランクエスト 第二回</div>
+<img class="hero" src="QUEST02TITLEv1.jpg" alt="戦国尾張 熱田から犬山へ">
+<p class="serif" style="margin:22px 0 0;font-size:18px;letter-spacing:.1em">小牧・長久手の地を駆ける</p>
+<div class="kamonRow" style="margin-top:28px">
+<img src="QUEST02KAMONODAv2.png" alt="織田木瓜"><img src="QUEST02KAMONTOKUGAWAv1.png" alt="徳川三つ葉葵"><img src="QUEST02KAMONHASHIBAv1.png" alt="羽柴五七桐">
+</div>
+<div class="grow"></div>
+<button class="btnMain" type="button" onclick="startFromTitle()">はじめる</button>
+<p class="note" style="margin:14px 0 0;color:#d8cfbd">音が出ます。右上のボタンでいつでも消せます。</p>
+</div>
+</section>
+
+<!-- 2 オープニング「開戦の刻」（約25秒） -->
+<section id="opening" class="screen">
+<!-- 0〜4秒：タイトル -->
+<div id="L0" class="lay"><div class="center">
+<div class="kicker rise" style="color:#e3c77a;letter-spacing:.4em">旅ランクエスト 第二回</div>
+<img class="rise" src="QUEST02TITLEv1.jpg" alt="戦国尾張" style="width:calc(100% + 48px);margin-top:18px;transition-delay:.5s">
+<div class="en rise" style="transition-delay:1.2s">SENGOKU OWARI</div>
+</div></div>
+<!-- 4〜9秒：両軍の旗 -->
+<div id="L1" class="lay"><div class="cover zoom" style="background-image:url(QUEST02OPFLAGSv1.jpg)"></div>
+<div class="lowText"><div class="bigText">二つの軍。</div><div style="margin-top:8px;font-size:14px;color:#cfc6b4;letter-spacing:.2em">織田・徳川連合軍</div></div></div>
+<div id="L2" class="lay"><div class="cover zoom" style="background-image:url(QUEST02OPFLAGHASHIBAv1.jpg)"></div>
+<div class="lowText"><div class="bigText">十人の武将。</div><div style="margin-top:8px;font-size:14px;color:#cfc6b4;letter-spacing:.2em">羽柴軍</div></div></div>
+<!-- 9〜14秒：十人の武将の影（並んだ五人に一人ずつ光が当たる） -->
+<div id="L3" class="lay"><div class="grp"><div id="grpR" class="grpImg" style="background-image:url(QUEST02OPSILRENGOv1.jpg)"></div></div></div>
+<div id="L3b" class="lay"><div class="grp"><div id="grpH" class="grpImg" style="background-image:url(QUEST02OPSILHASHIBAv1.jpg)"></div></div></div>
+<!-- 14〜19秒：問い -->
+<div id="L4" class="lay"><div class="center"><div class="bigText rise" style="font-size:26px;letter-spacing:.14em;line-height:1.9;transition-duration:2s">そなたは、<br>誰に仕えるのか。</div></div></div>
+<!-- 19〜25秒：出陣の儀へ -->
+<div id="L5" class="lay"><div class="center">
+<div class="kicker rise">第一章　熱田</div>
+<div class="bigText rise" style="font-size:52px;margin-top:14px;transition-delay:.4s">出陣の儀</div>
+<button id="fateBtn" class="btnMain fateBtn" type="button" onclick="endOpening()">運命を切り開く</button>
+</div></div>
+<div id="flash" class="flash"></div>
+<button class="skip" type="button" onclick="endOpening()">飛ばす ›</button>
+</section>
+
+<!-- 3 出陣の儀 -->
+<section id="intro" class="screen dark">
+<div class="wrap">
+<div class="kicker">旅ランクエスト 戦国尾張　熱田神宮</div>
+<h1 class="serif" style="margin:14px 0 0;font-weight:800;font-size:44px;text-align:center;letter-spacing:.08em">出陣の儀</h1>
+<div style="width:64px;height:2px;background:#c9a24a;margin:18px auto 0"></div>
+<p style="margin:24px 0 0;font-size:16px;line-height:1.8;text-align:center">まず尾張の歴史に挑み、<br>続いて五つの問いに<br>心のままに答えよ。<br>そなたの配下と役目が定まる。</p>
+<div class="steps">
+<div><b>一</b>歴史五問</div>
+<div><b>二</b>五つの問い</div>
+<div><b class="red">三</b>配下と役職が決まる</div>
+</div>
+<p class="note" style="margin-top:18px;font-size:13px;color:#cfc6b4">答えるのも飛ばすのも自由。<br>旅の進み方には関係ありません。</p>
+<div class="grow" style="min-height:24px"></div>
+<button class="btnMain" type="button" onclick="startQuestions()">始める</button>
+<button class="linkBtn" type="button" onclick="skipAll()">すべて飛ばして、くじで決める</button>
+</div>
+</section>
+
+<!-- 4・5 問い（歴史五問・五つの問い 共通） -->
+<section id="question" class="screen paper">
+<div class="qHead">
+<div class="row"><div id="qName" class="name"></div><div id="qCount" class="count"></div></div>
+<div id="qBar" class="bar"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<div class="qBody">
+<p id="qText" class="qText"></p>
+<div id="qOpts" style="display:flex;flex-direction:column;gap:12px"></div>
+<p id="qNote" class="qNote"></p>
+</div>
+<div class="qFoot">
+<button type="button" onclick="qBack()">戻る</button>
+<button type="button" class="skipQ" onclick="qSkip()">飛ばす</button>
+<button type="button" id="qNext" class="next" onclick="qNext()">次へ</button>
+</div>
+</section>
+
+<!-- 6 結果 -->
+<section id="result" class="screen dark">
+<div class="wrap" style="padding-top:calc(env(safe-area-inset-top) + 64px)">
+<div class="kicker" style="font-size:13px">そなたの配下と役目が定まった</div>
+<img id="rKamon" class="resKamon" src="" alt="">
+<div id="rArmy" style="margin-top:12px;text-align:center;font-size:15px;color:#e3c77a;font-weight:700"></div>
+<h1 id="rBusho" class="serif" style="margin:4px 0 0;text-align:center;font-weight:800;font-size:32px;letter-spacing:.06em"></h1>
+<div id="rSub" style="margin-top:4px;text-align:center;font-size:14px;color:#cfc6b4"></div>
+<div class="resCard">
+<div class="resRole"><div style="font-size:13px;color:#6b6253">役職</div><div id="rRole" class="serif" style="font-weight:800;font-size:30px;color:#a8382a"></div><div id="rRoleYomi" style="font-size:14px;color:#6b6253"></div></div>
+<p id="rMsg" style="margin:10px 0 0;font-size:15px;line-height:1.7"></p>
+</div>
+<button id="reviewBtn" class="review" type="button" onclick="toggleReview()"><span>歴史五問の答え合わせ</span><span style="color:#e3c77a" id="reviewArrow">見る ›</span></button>
+<div id="reviewBox" class="reviewBox"></div>
+<p class="note" style="margin-top:14px;text-align:left">役職は旅の楽しみ方を表すゲーム内の配役です。走力・能力の優劣や責任を示すものではありません。</p>
+<div class="grow" style="min-height:20px"></div>
+<button class="btnMain" type="button" onclick="depart()">出陣する</button>
+<button class="linkBtn" type="button" style="color:#6b6253;font-size:12px" onclick="testReset()">（確認用）最初からやり直す</button>
+</div>
+</section>
+
+<div id="busy" class="busy">配下と役目を定めています…</div>
+
+<script src="QUEST02ASSIGNv3.js"></script>
+<script>
+'use strict';
+/* ---------- 定数 ---------- */
+var KEY_BGM='quest02StartBgm', KEY_MINE='quest02StartMineV1', KEY_ALL='quest02StartAssignedV1';
+var BGM_TITLE='QUEST02OPBGMv1.mp3', BGM_RITE='QUEST02MAPBGMv1.m4a';
+var KAMON={oda:'QUEST02KAMONODAv2.png',tokugawa:'QUEST02KAMONTOKUGAWAv1.png',hashiba:'QUEST02KAMONHASHIBAv1.png'};
+var KAMON_ALT={oda:'織田木瓜',tokugawa:'徳川三つ葉葵',hashiba:'羽柴五七桐'};
+var ARMY_NAME={rengo:'織田・徳川連合軍',hashiba:'羽柴軍'};
+var BUSHO_INFO={
+  nobukatsu:{yomi:'おだ のぶかつ',theme:'継承と誇り',kamon:'oda'},
+  ieyasu:{yomi:'とくがわ いえやす',theme:'忍耐と戦略',kamon:'tokugawa'},
+  tadatsugu:{yomi:'さかい ただつぐ',theme:'経験と情報収集',kamon:'tokugawa'},
+  yasumasa:{yomi:'さかきばら やすまさ',theme:'知性と工夫',kamon:'tokugawa'},
+  naomasa:{yomi:'いい なおまさ',theme:'団結と突破力',kamon:'tokugawa'},
+  hideyoshi:{yomi:'はしば ひでよし',theme:'知略と決断',kamon:'hashiba'},
+  nobuyoshi:{yomi:'みよし のぶよし',theme:'挑戦と成長',kamon:'hashiba'},
+  tsuneoki:{yomi:'いけだ つねおき',theme:'信頼と絆',kamon:'hashiba'},
+  nagayoshi:{yomi:'もり ながよし',theme:'勇気と行動力',kamon:'hashiba'},
+  hidemasa:{yomi:'ほり ひでまさ',theme:'経験と的確な判断',kamon:'hashiba'}
+};
+/* 十人の武将の影：絵の中の一人ずつの位置（元の絵 1080×1920 の座標） */
+var FIGS={
+  rengo:{img:'QUEST02OPSILRENGOv1.jpg',cx:[130,340,560,780,975],cy:1030,h:600},
+  hashiba:{img:'QUEST02OPSILHASHIBAv1.jpg',cx:[125,320,520,750,965],cy:1000,h:630}
+};
+var BEAT=60/142;   /* 曲のテンポ 142BPM の1拍（秒） */
+
+/* ---------- 状態 ---------- */
+var quiz=null, sceneNo=0, sceneTimer=null;
+var block='history', qNo=0;
+var hist=[null,null,null,null,null], histLocked=[false,false,false,false,false];
+var pers=[null,null,null,null,null];
+
+/* ---------- 画面切り替え ---------- */
+function show(id){
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id===id)});
+  window.scrollTo(0,0);
+  setBgmFor(id);
+}
+
+/* ---------- BGM ---------- */
+var bgm=document.getElementById('bgm'), bgmOn=true, bgmUnlocked=false, bgmSrc='';
+try{bgmOn=localStorage.getItem(KEY_BGM)!=='off'}catch(e){}
+function drawBgmBtn(){
+  var b=document.getElementById('bgmBtn');
+  b.classList.toggle('off',!bgmOn);
+  document.getElementById('bgmLabel').textContent=bgmOn?'BGM ON':'BGM OFF';
+  document.getElementById('bgmWave1').style.display=bgmOn?'':'none';
+  document.getElementById('bgmWave2').style.display=bgmOn?'':'none';
+}
+function wantedSrc(id){return (id==='title'||id==='opening')?BGM_TITLE:BGM_RITE}
+var currentScreen='title';
+function setBgmFor(id){currentScreen=id;syncBgm()}
+function syncBgm(){
+  var want=wantedSrc(currentScreen);
+  if(!bgmOn||!bgmUnlocked){bgm.pause();return}
+  if(bgmSrc!==want){bgmSrc=want;bgm.src=want;try{bgm.load()}catch(e){}}
+  var p=bgm.play();if(p&&p.catch)p.catch(function(){});
+}
+function toggleBgm(){
+  bgmOn=!bgmOn;bgmUnlocked=true;
+  try{localStorage.setItem(KEY_BGM,bgmOn?'on':'off')}catch(e){}
+  drawBgmBtn();syncBgm();
+}
+document.addEventListener('visibilitychange',function(){if(document.hidden)bgm.pause();else syncBgm()});
+drawBgmBtn();
+
+/* ---------- タイトル・オープニング「開戦の刻」 ---------- */
+var opTimers=[];
+['QUEST02OPFLAGSv1.jpg','QUEST02OPFLAGHASHIBAv1.jpg','QUEST02OPSILRENGOv1.jpg','QUEST02OPSILHASHIBAv1.jpg'].forEach(function(u){var i=new Image();i.src=u});
+function startFromTitle(){bgmUnlocked=true;show('opening');runOpening();}
+function at(sec,fn){opTimers.push(setTimeout(fn,Math.round(sec*1000)))}
+function only(id){['L0','L1','L2','L3','L3b','L4','L5'].forEach(function(x){document.getElementById(x).classList.toggle('on',x===id)})}
+function flash(){var f=document.getElementById('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+/* 武将の影：闇の中から五人を浮かび上がらせる */
+function lit(id,on){document.getElementById(id).classList.toggle('lit',on)}
+function runOpening(){
+  opTimers.forEach(clearTimeout);opTimers=[];
+  document.getElementById('fateBtn').classList.remove('show');
+  only(null);
+  at(0.3,function(){only('L0')});
+  at(10*BEAT,function(){only('L1')});                       /* 約4.2秒 */
+  at(16*BEAT,function(){only('L2')});                       /* 約6.8秒 */
+  /* 約9.3秒：連合軍の五人、約11.8秒：羽柴軍の五人。闇の中から二拍目に一斉に浮かび上がる */
+  [['grpR','L3',22],['grpH','L3b',28]].forEach(function(g){
+    at(g[2]*BEAT,function(){lit(g[0],false);only(g[1])});
+    at((g[2]+2)*BEAT,function(){lit(g[0],true);flash()});
+  });
+  at(34*BEAT,function(){only('L4')});                       /* 約14.4秒：暗転して問い */
+  at(45*BEAT,function(){only('L5');flash()});               /* 約19秒：出陣の儀へ */
+  at(25,function(){document.getElementById('fateBtn').classList.add('show')});
+}
+function endOpening(){opTimers.forEach(clearTimeout);opTimers=[];show('intro')}
+
+/* ---------- 問い ---------- */
+function startQuestions(){block='history';qNo=0;show('question');drawQ()}
+function curList(){return block==='history'?quiz.historyQuiz.questions:quiz.questions}
+function drawQ(){
+  var list=curList(), q=list[qNo];
+  document.getElementById('qName').textContent=block==='history'?'歴史五問':'五つの問い';
+  document.getElementById('qCount').textContent=(qNo+1)+' / 5';
+  document.querySelectorAll('#qBar i').forEach(function(i,n){i.classList.toggle('on',n<=qNo)});
+  document.getElementById('qText').textContent=q.prompt;
+  var chosen=block==='history'?hist[qNo]:pers[qNo], locked=block==='history'&&histLocked[qNo];
+  var box=document.getElementById('qOpts');box.innerHTML='';
+  q.options.forEach(function(o){
+    var b=document.createElement('button');b.type='button';b.className='opt'+(chosen===o.id?' sel':'');
+    if(block==='history'){var k=document.createElement('span');k.className='k';k.textContent=o.id;b.appendChild(k)}
+    b.appendChild(document.createTextNode(o.text));
+    if(locked)b.disabled=true;
+    else b.onclick=function(){if(block==='history')hist[qNo]=o.id;else pers[qNo]=o.id;drawQ()};
+    box.appendChild(b);
+  });
+  document.getElementById('qNote').textContent=block==='history'
+    ?(locked?'この問いの答えは確定しています。答え合わせは結果の画面で見られます。':'答え合わせは五問すべてに答えたあとに見られます。')
+    :'正解はありません。心のままに選んでください。';
+  document.getElementById('qNext').disabled=(chosen==null)&&!locked;
+  fitQ();
+}
+/* 選択肢がはみ出すときは、文字と余白を2段階まで小さくする */
+function fitQ(){
+  var sc=document.getElementById('question'), body=document.querySelector('#question .qBody');
+  if(!sc.classList.contains('on'))return;
+  sc.classList.remove('tight','tighter');
+  if(body.scrollHeight>body.clientHeight+1){sc.classList.add('tight');
+    if(body.scrollHeight>body.clientHeight+1)sc.classList.add('tighter');}
+}
+window.addEventListener('resize',fitQ);
+function qNext(){
+  if(block==='history'){histLocked[qNo]=true}
+  advance();
+}
+function qSkip(){
+  if(block==='history'){if(!histLocked[qNo]){hist[qNo]=null;histLocked[qNo]=true}}
+  else pers[qNo]=null;
+  advance();
+}
+function advance(){
+  if(qNo<4){qNo++;drawQ();window.scrollTo(0,0);return}
+  if(block==='history'){block='personal';qNo=0;drawQ();window.scrollTo(0,0);return}
+  decide(false);
+}
+function qBack(){
+  if(qNo>0){qNo--;drawQ();return}
+  if(block==='personal'){block='history';qNo=4;drawQ();return}
+  show('intro');
+}
+function skipAll(){hist=[null,null,null,null,null];histLocked=[true,true,true,true,true];pers=[null,null,null,null,null];decide(true)}
+
+/* ---------- 配下と役職を決める（一度だけ） ---------- */
+function loadJson(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}}
+function decide(skippedAll){
+  var mine=loadJson(KEY_MINE,null);
+  if(mine){drawResult(mine);return}   /* 確定済みなら引き直さない */
+  document.getElementById('busy').classList.add('on');
+  setTimeout(function(){
+    var all=loadJson(KEY_ALL,[]);
+    var anyHist=hist.some(function(x){return x!=null});
+    var r=QUEST02ASSIGN.assign({quiz:quiz,assigned:all,history:(skippedAll||!anyHist)?null:hist,personal:skippedAll?null:pers});
+    var rec={id:'local'+Date.now(),army:r.army,bushoId:r.bushoId,roleId:r.roleId,historyCorrect:r.historyCorrect,history:hist,personal:pers,method:r.method,version:r.version,at:new Date().toISOString()};
+    all.push({id:rec.id,army:rec.army,bushoId:rec.bushoId,roleId:rec.roleId});
+    try{localStorage.setItem(KEY_ALL,JSON.stringify(all));localStorage.setItem(KEY_MINE,JSON.stringify(rec))}catch(e){}
+    document.getElementById('busy').classList.remove('on');
+    drawResult(rec);
+  },1400);
+}
+function drawResult(rec){
+  var b=QUEST02ASSIGN.BUSHO.filter(function(x){return x.id===rec.bushoId})[0];
+  var info=BUSHO_INFO[rec.bushoId], role=quiz.roles.filter(function(x){return x.roleKey===rec.roleId})[0];
+  var k=document.getElementById('rKamon');k.src=KAMON[info.kamon];k.alt=KAMON_ALT[info.kamon];
+  document.getElementById('rArmy').textContent=ARMY_NAME[rec.army];
+  document.getElementById('rBusho').textContent=b.name+' 配下';
+  document.getElementById('rSub').textContent=info.yomi+'　'+info.theme;
+  document.getElementById('rRole').textContent=role.name;
+  document.getElementById('rRoleYomi').textContent=role.reading;
+  document.getElementById('rMsg').textContent=role.resultMessage;
+  /* 答え合わせ（本人だけ） */
+  var qs=quiz.historyQuiz.questions, h=rec.history||[], html='';
+  var answered=h.some(function(x){return x!=null});
+  document.getElementById('reviewBtn').style.display=answered?'flex':'none';
+  qs.forEach(function(q,i){
+    var right=q.options.filter(function(o){return o.id===q.correctAnswer})[0].text;
+    var mineOpt=q.options.filter(function(o){return o.id===h[i]})[0];
+    var mark=h[i]==null?'<span>飛ばした</span>':(h[i]===q.correctAnswer?'<span class="ok">正解</span>':'<span class="ng">ちがう答え（'+esc(mineOpt.text)+'）</span>');
+    html+='<p><b>第'+(i+1)+'問</b>　'+mark+'<br>'+esc(q.prompt)+'<br>答え：'+esc(right)+'<br><span style="color:#cfc6b4">'+esc(q.explanation)+'</span></p>';
+  });
+  document.getElementById('reviewBox').innerHTML=html;
+  document.getElementById('reviewBox').classList.remove('on');
+  document.getElementById('reviewArrow').textContent='見る ›';
+  show('result');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toggleReview(){var b=document.getElementById('reviewBox');b.classList.toggle('on');document.getElementById('reviewArrow').textContent=b.classList.contains('on')?'閉じる':'見る ›'}
+function depart(){alert('ここから旅ラン本体（地図・チェックポイント）へ進みます。\n本体はこれから作ります。')}
+function testReset(){
+  if(!confirm('この端末の結果を消して、タイトルからやり直します。\n（確認用。ほかの見本の配役も消えます）'))return;
+  try{localStorage.removeItem(KEY_MINE);localStorage.removeItem(KEY_ALL)}catch(e){}
+  hist=[null,null,null,null,null];histLocked=[false,false,false,false,false];pers=[null,null,null,null,null];
+  show('title');
+}
+
+/* ---------- 起動 ---------- */
+fetch('QUEST02ROLEQUIZv13.json',{cache:'no-cache'}).then(function(r){return r.json()}).then(function(j){
+  quiz=j;
+  var mine=loadJson(KEY_MINE,null);
+  if(mine){drawResult(mine)}else show('title');
+}).catch(function(){
+  alert('問いのファイル（QUEST02ROLEQUIZv13.json）を読み込めませんでした。tabirun に置いてあるか確認してください。');
+  show('title');
+});
+</script>
+</body>
+</html>
