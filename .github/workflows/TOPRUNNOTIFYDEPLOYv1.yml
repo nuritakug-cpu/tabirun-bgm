@@ -1,0 +1,603 @@
+name: TOP RUN Notify Deploy v1 (Android chat priority)
+# v1 2026-12-11: これまでの通知サーバーの作り（v171 通知設定・v172 を含む）に、Android の共通チャット通知の直しを足したもの。
+#   今までの「TOP RUN Event Notification Deploy」の代わりにこれを使う。最初は publish を OFF のまま実行して確認してから ON にする。
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Deploy to Cloudflare (first run false)"
+        type: boolean
+        default: false
+      enable_event:
+        description: "Enable event notifications (first run false)"
+        type: boolean
+        default: false
+      confirm_event:
+        description: "Only when enabling, enter ENABLE_EVENT_PUSH"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: top-run-notify-manual
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed notification branch
+        uses: actions/checkout@v4
+        with:
+          ref: top-run-notify-event-release-20261025
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify and restore Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const dir = 'cloudflare/top-run-notify/';
+          const html = fs.readFileSync(dir + 'WORKER_UPLOAD.html', 'utf8');
+          const match = html.match(/<script id="tr-worker-source-base64" type="text\/plain">\s*([A-Za-z0-9+/=\s]+?)\s*<\/script>/);
+          if (!match) throw Error('Worker payload missing');
+          const buf = Buffer.from(match[1].replace(/\s/g, ''), 'base64');
+          const sha = crypto.createHash('sha256').update(buf).digest('hex');
+          if (sha !== 'e70dba5d25f3a553146d5e7997255badee7d8976efd0be7eb4ff4349b51cbc09') {
+            throw Error('Worker SHA mismatch');
+          }
+          const cfg = JSON.parse(fs.readFileSync(dir + 'wrangler.jsonc', 'utf8'));
+          if (
+            cfg.name !== 'top-run-notify' ||
+            cfg.main !== './worker.js' ||
+            cfg.keep_vars !== true ||
+            cfg.vars?.STAGE3_EVENT_ENABLED !== 'false' ||
+            cfg.d1_databases?.length !== 1 ||
+            cfg.d1_databases[0].binding !== 'DB' ||
+            cfg.d1_databases[0].database_id !== '4c6b92f5-460e-4309-8fdf-539651d8b461'
+          ) throw Error('Worker or D1 configuration mismatch');
+          const source = buf.toString('utf8');
+          for (const marker of [
+            'stage2Declarative:true',
+            'web_push:8030',
+            '/api/stage3/event-notify'
+          ]) {
+            if (!source.includes(marker)) throw Error('Worker code missing ' + marker);
+          }
+          // Original Worker carrier remains byte-for-byte unchanged and SHA-checked.
+          // Extend the EXISTING shared sendWebPush and existing export router only.
+          // D1 owns per-subscription counters. No Firebase/UID/profile changes.
+          const badgeHelpers = String.raw`
+          let trBadgeSchemaReady=false;
+          async function trBadgeSchema(db){
+            if(trBadgeSchemaReady)return;
+            await db.prepare('CREATE TABLE IF NOT EXISTS push_badge_states (id TEXT PRIMARY KEY, badge_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)').run();
+            trBadgeSchemaReady=true;
+          }
+          async function trBadgeNext(sub,env){
+            if(!env.DB)return 1;
+            await trBadgeSchema(env.DB);
+            const id=await hashId(sub.endpoint);
+            const row=await env.DB.prepare('INSERT INTO push_badge_states(id,badge_count,updated_at) VALUES (?1,1,?2) ON CONFLICT(id) DO UPDATE SET badge_count=MIN(99,push_badge_states.badge_count+1),updated_at=excluded.updated_at RETURNING badge_count')
+              .bind(id,Date.now()).first();
+            if(!Number.isSafeInteger(row?.badge_count)||row.badge_count<1||row.badge_count>99)throw Error('Badge counter acknowledgement invalid');
+            return row.badge_count;
+          }
+          function trBadgeSame(a,b){
+            return a?.endpoint===b?.endpoint&&a?.keys?.p256dh===b?.keys?.p256dh&&a?.keys?.auth===b?.keys?.auth;
+          }
+          async function trBadgeClear(request,env){
+            const headers=cors(request);
+            if(request.method==='OPTIONS')return new Response(null,{status:request.headers.get('Origin')===ALLOWED_ORIGIN?204:403,headers});
+            if(request.method!=='POST')return json({ok:false},405,headers);
+            if(request.headers.get('Origin')!==ALLOWED_ORIGIN)return json({ok:false},403,headers);
+            if(!env.DB)return json({ok:false},503,headers);
+            try{
+              const sub=subscriptionFrom(await parseJson(request));
+              const id=await hashId(sub.endpoint);
+              // The endpoint by itself does not authorize a reset. Both existing Push
+              // subscription keys must match a server-registered endpoint, byte-for-byte.
+              // This operation does not expose or modify another user's Firebase identity.
+              let valid=false;
+              const legacy=await env.DB.prepare('SELECT raw FROM subs WHERE id=?1').bind(id).first();
+              if(legacy?.raw)valid=trBadgeSame(subscriptionFrom(JSON.parse(legacy.raw)),sub);
+              if(!valid){
+                await stage3EnsureDb(env.DB);
+                const formal=await env.DB.prepare('SELECT raw FROM stage3_devices WHERE id=?1').bind(id).first();
+                if(formal?.raw)valid=trBadgeSame(subscriptionFrom(JSON.parse(formal.raw)),sub);
+              }
+              if(!valid)return json({ok:false},404,headers);
+              await trBadgeSchema(env.DB);
+              await env.DB.prepare('UPDATE push_badge_states SET badge_count=0,updated_at=?2 WHERE id=?1').bind(id,Date.now()).run();
+              return json({ok:true,cleared:true},200,headers);
+            }catch{return json({ok:false},400,headers);}
+          }
+          async function trBadgeClearAuthenticated(request,env){
+            const headers=cors(request);
+            if(request.method==='OPTIONS')return new Response(null,{status:request.headers.get('Origin')===ALLOWED_ORIGIN?204:403,headers});
+            if(request.method!=='POST')return json({ok:false},405,headers);
+            if(request.headers.get('Origin')!==ALLOWED_ORIGIN)return json({ok:false},403,headers);
+            if(!env.DB)return json({ok:false},503,headers);
+            let auth,data;
+            try{
+              auth=await stage3VerifyToken(request);
+              data=await parseJson(request);
+              if(!auth?.uid||typeof data?.profileId!=='string'||
+                 !/^[-A-Za-z0-9_]{8,160}$/.test(data.profileId))throw Error('Identity mismatch');
+              // A signed Firebase UID plus a pre-existing D1 enrollment for that
+              // exact UID/profileId is sufficient for clearing a badge count.
+              // No extra Firebase RTDB reads on every app visibility event.
+            }catch{return json({ok:false,error:'Not authorized'},403,headers);}
+            try{
+              await stage3EnsureDb(env.DB);
+              await trBadgeSchema(env.DB);
+              // Reset the same verified person's registered devices. For a shared
+              // unread state, opening any of this person's devices resets the
+              // sender-side counter. No other UID or profile can be targeted.
+              const result=await env.DB.prepare('UPDATE push_badge_states SET badge_count=0,updated_at=?3 WHERE id IN (SELECT id FROM stage3_devices WHERE uid=?1 AND profile_id=?2)')
+                .bind(auth.uid,data.profileId,Date.now()).run();
+              const changed=Number(result?.meta?.changes||0);
+              if(!Number.isInteger(changed)||changed<0)throw Error('Invalid database acknowledgement');
+              if(changed===0)return json({ok:false,registeredDevices:0},404,headers);
+              return json({ok:true,cleared:true,registeredDevices:changed},200,headers);
+            }catch{return json({ok:false,error:'Badge reset unavailable'},503,headers);}
+          }
+          async function trBadgeSyncAuthenticated(request,env){
+            const headers=cors(request);
+            if(request.method==='OPTIONS')return new Response(null,{status:request.headers.get('Origin')===ALLOWED_ORIGIN?204:403,headers});
+            if(request.method!=='POST')return json({ok:false},405,headers);
+            if(request.headers.get('Origin')!==ALLOWED_ORIGIN)return json({ok:false},403,headers);
+            if(!env.DB)return json({ok:false},503,headers);
+            let auth,data;
+            try{
+              auth=await stage3VerifyToken(request);
+              data=await parseJson(request);
+              if(!auth?.uid||typeof data?.profileId!=='string'||
+                 !/^[-A-Za-z0-9_]{8,160}$/.test(data.profileId)||
+                 !Number.isSafeInteger(data.count)||data.count<0||data.count>99)
+                throw Error('Bad badge sync input');
+            }catch{return json({ok:false,error:'Not authorized'},403,headers);}
+            try{
+              await stage3EnsureDb(env.DB);
+              await trBadgeSchema(env.DB);
+              const row=await env.DB.prepare('SELECT COUNT(*) AS n FROM stage3_devices WHERE uid=?1 AND profile_id=?2')
+                .bind(auth.uid,data.profileId).first();
+              const n=Number(row?.n||0);
+              if(!Number.isSafeInteger(n)||n<1)return json({ok:false,error:'No registered device'},404,headers);
+              // Only existing devices owned by this signed UID/profileId.
+              // No Firebase writes, no notification content and no independent auth.
+              const ts=Date.now();
+              await env.DB.prepare('INSERT OR IGNORE INTO push_badge_states(id,badge_count,updated_at) SELECT id,0,?3 FROM stage3_devices WHERE uid=?1 AND profile_id=?2')
+                .bind(auth.uid,data.profileId,ts).run();
+              await env.DB.prepare('UPDATE push_badge_states SET badge_count=?3,updated_at=?4 WHERE id IN (SELECT id FROM stage3_devices WHERE uid=?1 AND profile_id=?2)')
+                .bind(auth.uid,data.profileId,data.count,ts).run();
+              return json({ok:true,count:data.count,registeredDevices:n},200,headers);
+            }catch{return json({ok:false,error:'Badge sync unavailable'},503,headers);}
+          }
+          `;
+          const sendStart = 'async function sendWebPush(subscription,env,fetcher=fetch,payload=stage2Payload()){\n  let prepared;';
+          if(source.split(sendStart).length!==2)throw Error('Shared sendWebPush anchor mismatch. Stop deploy.');
+          const sendWithBadge = sendStart + '\n  let trBadge=1;\n  try{trBadge=await trBadgeNext(subscription,env);}catch(_){/* Delivery remains available if count storage fails. */}';
+          const serializeBefore = 'data:JSON.stringify(payload),options:';
+          const serializeAfter = 'data:JSON.stringify({...payload,badge:trBadge,app_badge:trBadge,notification:{...payload.notification,app_badge:trBadge}}),options:';
+          if(source.split(serializeBefore).length!==2)throw Error('Unique Push serialization anchor missing. Stop deploy.');
+          const entryBefore = "    if(path!=='/api/stage3/event-notify')return baseWorker.fetch(request,env,ctx);";
+          const entryAfter = "    if(path==='/api/stage2/badge-clear')return trBadgeClear(request,env);\n" +
+            "    if(path==='/api/stage3/badge-clear')return trBadgeClearAuthenticated(request,env);\n" +
+            "    if(path==='/api/stage3/badge-sync')return trBadgeSyncAuthenticated(request,env);\n" + entryBefore;
+          if(source.split(entryBefore).length!==2)throw Error('Export router anchor mismatch. Stop deploy.');
+          let patched=source.replace(sendStart,sendWithBadge)
+            .replace(serializeBefore,serializeAfter)
+            .replace(entryBefore,entryAfter);
+          const insertBefore = 'async function sendWebPush(subscription,env,fetcher=fetch,payload=stage2Payload())';
+          if(patched.split(insertBefore).length!==2)throw Error('Counter helper anchor missing. Stop deploy.');
+          patched=patched.replace(insertBefore,badgeHelpers+'\n'+insertBefore);
+          // Verify this change can be mechanically undone to precisely the signed parent.
+          let restored=patched.replace(badgeHelpers+'\n','').replace(sendWithBadge,sendStart)
+            .replace(serializeAfter,serializeBefore).replace(entryAfter,entryBefore);
+          if(restored!==source)throw Error('Non-badge Worker code modified. Stop deploy.');
+          for(const marker of ['trBadgeNext(subscription,env)','/api/stage3/badge-clear',
+            'trBadgeClearAuthenticated(request,env)','trBadgeSyncAuthenticated(request,env)',
+            '/api/stage3/badge-sync','/api/stage2/badge-clear',
+            'app_badge:trBadge','ON CONFLICT(id) DO UPDATE SET badge_count']){
+            if(!patched.includes(marker))throw Error('Expected badge integration missing: '+marker);
+          }
+          // Room-only extension. Existing signed Worker / CHAT / NOTICE / Badge helpers remain untouched.
+          const roomHelpers = String.raw`
+          // v171 room preference: null/missing is 'all'; no additional RTDB requests.
+          function roomNotifyAllowed(member,message,uid){
+            if(!member||member.status!=='joined')return false;
+            const mode=member.notify==='off'||member.notify==='mention'?member.notify:'all';
+            if(mode==='off')return false;
+            if(mode==='mention'){
+              const mentions=message?.mentions&&typeof message.mentions==='object'&&!Array.isArray(message.mentions)?message.mentions:{};
+              return Object.prototype.hasOwnProperty.call(mentions,uid);
+            }
+            return true;
+          }
+          async function stage3NotifyRoom(data,env,person,auth,c){
+            const match=typeof data?.id==='string'&&data.id.length<=130
+              ? /^(r[A-Za-z0-9_]{6,60})\/(m[A-Za-z0-9_]+)$/.exec(data.id) : null;
+            if(!match)return json({ok:false,error:'Invalid room notification id'},400,c);
+            const roomId=match[1],msgId=match[2],now=Date.now();
+            let msg,meta,members;
+            try{
+              [msg,meta,members]=await Promise.all([
+                stage3Read('portalCommon/topRun/roomMessages/'+roomId+'/'+msgId,auth.token),
+                stage3Read('portalCommon/topRun/roomMeta/'+roomId,auth.token),
+                stage3Read('portalCommon/topRun/roomMembers/'+roomId,auth.token)
+              ]);
+            }catch{
+              return json({ok:false,error:'Room canonical read denied or unavailable'},403,c);
+            }
+            const stamp=Number(msg?.ts);
+            if(!msg||msg.senderUid!==auth.uid||auth.uid!==person.uid||
+               !Number.isFinite(stamp)||stamp>now+30000||now-stamp>10*60*1000||
+               typeof msg.name!=='string'||!msg.name.trim()||
+               typeof msg.text!=='string'||!msg.text.trim()||
+               typeof meta?.name!=='string'||!meta.name.trim()||
+               !members||typeof members!=='object'||Array.isArray(members)||
+               members[auth.uid]?.status!=='joined'){
+              return json({ok:false,error:'Room message, sender or membership invalid'},403,c);
+            }
+            const memberUids=Object.entries(members)
+              .filter(([uid,item])=>uid!==auth.uid&&/^[-A-Za-z0-9_]{1,128}$/.test(uid)&&roomNotifyAllowed(item,msg,uid))
+              .map(([uid])=>uid);
+            if(memberUids.length>80)return json({ok:false,error:'Room audience exceeds safe limit'},503,c);
+            const recipients=new Set(memberUids);
+            let devices=[];
+            try{
+              await stage3EnsureDb(env.DB);
+              if(memberUids.length){
+                const placeholders=memberUids.map(()=>'?').join(',');
+                const sql='SELECT id,uid,raw,mention_only FROM stage3_devices WHERE uid IN ('+placeholders+
+                  ') AND chat_enabled=1 AND updated_at>? ORDER BY updated_at DESC LIMIT 81';
+                const rows=await env.DB.prepare(sql).bind(...memberUids,now-180*86400000).all();
+                if(!Array.isArray(rows?.results)||rows.results.length>80)
+                  return json({ok:false,error:'Room device audience unavailable or too large'},503,c);
+                devices=rows.results.filter(x=>x&&recipients.has(x.uid));
+              }
+              await env.DB.prepare('CREATE TABLE IF NOT EXISTS stage3_sent_events (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL)').run();
+              const eventKey='room:'+roomId+'/'+msgId;
+              const mark=await env.DB.prepare('INSERT OR IGNORE INTO stage3_sent_events(id,sent_at) VALUES (?1,?2)')
+                .bind(eventKey,now).run();
+              if((mark?.meta?.changes??0)===0)return json({ok:true,alreadyProcessed:true},200,c);
+              const mentions=msg.mentions&&typeof msg.mentions==='object'&&!Array.isArray(msg.mentions)?msg.mentions:{};
+              // v171 room-level preference is authoritative; legacy per-device mention_only must not block 'all'.
+              const deliverable=devices;
+              const baseBody=msg.name.trim().slice(0,80)+'：'+Array.from(msg.text).slice(0,40).join('');
+              const payloadFor=uid=>({web_push:8030,notification:{
+                title:(mentions[uid]?'📣 あなたへのメンション｜':'')+meta.name.trim().slice(0,100),lang:'ja',dir:'auto',
+                body:baseBody,
+                navigate:PORTAL_URL,tag:'top-run-room-'+roomId+'-'+msgId,silent:false
+              }});
+              let accepted=0,invalid=0,failed=0;
+              for(let i=0;i<deliverable.length;i+=8){
+                await Promise.all(deliverable.slice(i,i+8).map(async row=>{
+                  if(!recipients.has(row.uid)||row.uid===auth.uid)return;
+                  try{
+                    const sub=subscriptionFrom(JSON.parse(row.raw));
+                    const result=await sendWebPush(sub,env,fetch,payloadFor(row.uid));
+                    if(result.status===201||result.status===202)accepted++;
+                    else if(result.status===404||result.status===410){
+                      invalid++;
+                      await env.DB.prepare('DELETE FROM stage3_devices WHERE id=?1').bind(row.id).run();
+                    }else failed++;
+                  }catch{failed++;}
+                }));
+              }
+              if(accepted===0&&deliverable.length>0){
+                await env.DB.prepare('DELETE FROM stage3_sent_events WHERE id=?1').bind(eventKey).run();
+              }
+              return json({
+                ok:accepted>0||deliverable.length===0,acceptedByPushService:accepted,
+                attemptedDevices:deliverable.length,staleRemoved:invalid,failedDevices:failed,
+                deliveredToDevice:'unverified'
+              },accepted>0||deliverable.length===0?200:502,c);
+            }catch{
+              return json({ok:false,error:'Room delivery service unavailable'},503,c);
+            }
+          }
+          
+          
+          async function stage3NotifyRoomInvite(data,env,person,auth,c){
+            const roomId=typeof data?.id==='string'&&/^r[A-Za-z0-9_]{6,60}$/.test(data.id)?data.id:'';
+            if(!roomId)return json({ok:false,error:'Invalid room id'},400,c);
+            if(auth.uid!==person.uid)return json({ok:false,error:'Sender invalid'},403,c);
+            const now=Date.now();
+            let meta,members;
+            try{
+              [meta,members]=await Promise.all([
+                stage3Read('portalCommon/topRun/roomMeta/'+roomId,auth.token),
+                stage3Read('portalCommon/topRun/roomMembers/'+roomId,auth.token)
+              ]);
+            }catch{
+              return json({ok:false,error:'Room canonical read denied or unavailable'},403,c);
+            }
+            if(typeof meta?.name!=='string'||!meta.name.trim()||!members||typeof members!=='object'||Array.isArray(members))
+              return json({ok:false,error:'Room invalid'},403,c);
+            const invited=Object.entries(members).filter(([uid,m])=>uid!==auth.uid&&/^[-A-Za-z0-9_]{1,128}$/.test(uid)&&
+              m?.status==='invited'&&Number.isFinite(Number(m.updatedAt))&&Math.abs(now-Number(m.updatedAt))<=5*60*1000);
+            if(!invited.length)return json({ok:true,invited:0},200,c);
+            if(invited.length>80)return json({ok:false,error:'Room audience exceeds safe limit'},503,c);
+            try{
+              await stage3EnsureDb(env.DB);
+              await env.DB.prepare('CREATE TABLE IF NOT EXISTS stage3_sent_events (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL)').run();
+              const fresh=[],keys=[];
+              for(const [uid,m] of invited){
+                const key='roomInvite:'+roomId+'/'+uid+'/'+Number(m.updatedAt);
+                const mark=await env.DB.prepare('INSERT OR IGNORE INTO stage3_sent_events(id,sent_at) VALUES (?1,?2)').bind(key,now).run();
+                if((mark?.meta?.changes??0)>0){fresh.push(uid);keys.push(key);}
+              }
+              if(!fresh.length)return json({ok:true,alreadyProcessed:true},200,c);
+              const recipients=new Set(fresh);
+              const placeholders=fresh.map(()=>'?').join(',');
+              const rows=await env.DB.prepare('SELECT id,uid,raw FROM stage3_devices WHERE uid IN ('+placeholders+
+                ') AND chat_enabled=1 AND updated_at>? ORDER BY updated_at DESC LIMIT 81').bind(...fresh,now-180*86400000).all();
+              if(!Array.isArray(rows?.results)||rows.results.length>80)
+                return json({ok:false,error:'Room device audience unavailable or too large'},503,c);
+              const devices=rows.results.filter(x=>x&&recipients.has(x.uid));
+              const payload={web_push:8030,notification:{
+                title:'ルームに招待されました',lang:'ja',dir:'auto',
+                body:'「'+meta.name.trim().slice(0,60)+'」に招待されました。PORTALのチャットから入室できます。',
+                navigate:PORTAL_URL,tag:'top-run-room-invite-'+roomId,silent:false
+              }};
+              let accepted=0,invalid=0,failed=0;
+              for(let i=0;i<devices.length;i+=8){
+                await Promise.all(devices.slice(i,i+8).map(async row=>{
+                  if(!recipients.has(row.uid)||row.uid===auth.uid)return;
+                  try{
+                    const sub=subscriptionFrom(JSON.parse(row.raw));
+                    const result=await sendWebPush(sub,env,fetch,payload);
+                    if(result.status===201||result.status===202)accepted++;
+                    else if(result.status===404||result.status===410){
+                      invalid++;
+                      await env.DB.prepare('DELETE FROM stage3_devices WHERE id=?1').bind(row.id).run();
+                    }else failed++;
+                  }catch{failed++;}
+                }));
+              }
+              if(accepted===0&&devices.length>0){
+                for(const key of keys)await env.DB.prepare('DELETE FROM stage3_sent_events WHERE id=?1').bind(key).run();
+              }
+              return json({
+                ok:accepted>0||devices.length===0,acceptedByPushService:accepted,invited:fresh.length,
+                attemptedDevices:devices.length,staleRemoved:invalid,failedDevices:failed,deliveredToDevice:'unverified'
+              },accepted>0||devices.length===0?200:502,c);
+            }catch{
+              return json({ok:false,error:'Room invite delivery service unavailable'},503,c);
+            }
+          }
+          `;
+          const roomAnchor = 'async function stage3Notify(request,env,person,auth,c){';
+          const roomRouteBefore = "  const id=data?.id;\n  if(!['chat','notice'].includes(kind)";
+          const roomRouteAfter = "  const id=data?.id;\n  if(kind==='room')return stage3NotifyRoom(data,env,person,auth,c);\n  if(kind==='roomInvite')return stage3NotifyRoomInvite(data,env,person,auth,c);\n  if(!['chat','notice'].includes(kind)";
+          if(patched.split(roomAnchor).length!==2||patched.split(roomRouteBefore).length!==2)
+            throw Error('Room patch anchor mismatch. Stop deploy.');
+          const beforeRoom=patched;
+          patched=patched.replace(roomAnchor,roomHelpers+'\n'+roomAnchor).replace(roomRouteBefore,roomRouteAfter);
+          if(patched.replace(roomHelpers+'\n','').replace(roomRouteAfter,roomRouteBefore)!==beforeRoom)
+            throw Error('Unexpected non-room Worker change. Stop deploy.');
+          for(const marker of ['stage3NotifyRoom(data,env,person,auth,c)',
+            'roomMembers/'+"'",'stage3_sent_events','chat_enabled=1','ROOM_NOTIFY_20261030']){
+            if(marker==='ROOM_NOTIFY_20261030')continue;
+            if(!patched.includes(marker))throw Error('Room integration marker missing: '+marker);
+          }
+
+          const moReplace=(label,a,b)=>{
+            if(patched.split(a).length!==2)throw Error('Mention-only patch anchor: '+label);
+            patched=patched.replace(a,b);
+          };
+          moReplace('D1 migration',
+            "  await db.prepare('CREATE INDEX IF NOT EXISTS stage3_devices_uid_idx ON stage3_devices(uid)').run();\n  stage3SchemaReady=true;",
+            "  await db.prepare('CREATE INDEX IF NOT EXISTS stage3_devices_uid_idx ON stage3_devices(uid)').run();\n"+
+            "  const cols=await db.prepare('PRAGMA table_info(stage3_devices)').all();\n"+
+            "  if(!Array.isArray(cols?.results))throw Error('Stage3 schema read unavailable');\n"+
+            "  if(!cols.results.some(x=>x.name==='mention_only')){\n"+
+            "    try{await db.prepare('ALTER TABLE stage3_devices ADD COLUMN mention_only INTEGER NOT NULL DEFAULT 0').run();}\n"+
+            "    catch(e){const again=await db.prepare('PRAGMA table_info(stage3_devices)').all();\n"+
+            "      if(!again?.results?.some(x=>x.name==='mention_only'))throw e;}\n"+
+            "  }\n  stage3SchemaReady=true;");
+          moReplace('register backward compatible input',
+            "if(data?.consent!==true||typeof data?.noticeEnabled!=='boolean'||typeof data?.chatEnabled!=='boolean')",
+            "if(data?.consent!==true||typeof data?.noticeEnabled!=='boolean'||typeof data?.chatEnabled!=='boolean'||"+
+            "(data.mentionOnly!==undefined&&typeof data.mentionOnly!=='boolean'))");
+          moReplace('register add column',
+            "(id,uid,profile_id,raw,notice_enabled,chat_enabled,updated_at)\n      VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            "(id,uid,profile_id,raw,notice_enabled,chat_enabled,mention_only,updated_at)\n      VALUES (?1,?2,?3,?4,?5,?6,?7,?8)");
+          moReplace('register upsert',
+            "chat_enabled=excluded.chat_enabled,updated_at=excluded.updated_at",
+            "chat_enabled=excluded.chat_enabled,mention_only=excluded.mention_only,updated_at=excluded.updated_at");
+          moReplace('register binder',
+            ".bind(id,person.uid,person.profileId,JSON.stringify(sub),Number(data.noticeEnabled),Number(data.chatEnabled),Date.now()).run();",
+            ".bind(id,person.uid,person.profileId,JSON.stringify(sub),Number(data.noticeEnabled),Number(data.chatEnabled),Number(data.mentionOnly===true),Date.now()).run();");
+          moReplace('status select',
+            "SELECT notice_enabled,chat_enabled FROM stage3_devices",
+            "SELECT notice_enabled,chat_enabled,mention_only FROM stage3_devices");
+          moReplace('status response',
+            "chatEnabled:row?.chat_enabled===1,formalDeliveryEnabled:true",
+            "chatEnabled:row?.chat_enabled===1,mentionOnly:row?.mention_only===1,formalDeliveryEnabled:true");
+          moReplace('send list extra columns',
+            "const rows=await env.DB.prepare(`SELECT id,raw FROM stage3_devices",
+            "const rows=await env.DB.prepare(`SELECT id,uid,raw,mention_only FROM stage3_devices");
+          moReplace('filter CHAT only and mention title',
+            "  const devices=rows?.results||[];\n  for(let i=0;i<devices.length;i+=8){\n    await Promise.all(devices.slice(i,i+8).map(async row=>{\n      try{\n        const sub=subscriptionFrom(JSON.parse(row.raw));\n        const result=await sendWebPush(sub,env,fetch,stage3FormalPayload(kind));",
+            "  const devices=rows?.results||[];\n"+
+            "  const mentions=kind==='chat'&&saved?.mentions&&typeof saved.mentions==='object'&&!Array.isArray(saved.mentions)?saved.mentions:{};\n"+
+            "  const hasMention=uid=>Object.prototype.hasOwnProperty.call(mentions,uid);\n"+
+            "  const eligible=kind==='chat'?devices.filter(row=>row.mention_only!==1||hasMention(row.uid)):devices;\n"+
+            "  for(let i=0;i<eligible.length;i+=8){\n"+
+            "    await Promise.all(eligible.slice(i,i+8).map(async row=>{\n"+
+            "      try{\n"+
+            "        const sub=subscriptionFrom(JSON.parse(row.raw));\n"+
+            "        const payload=stage3FormalPayload(kind);\n"+
+            "        if(kind==='chat'&&hasMention(row.uid))payload.notification.title='📣 あなたへのメンション｜'+payload.notification.title;\n"+
+            "        const result=await sendWebPush(sub,env,fetch,payload);");
+          moReplace('chat delivery retry',
+            "if(accepted===0&&devices.length>0){\n    // No provider accepted it",
+            "if(accepted===0&&eligible.length>0){\n    // No provider accepted it");
+          moReplace('chat response count',
+            "return json({ok:accepted>0||devices.length===0,acceptedByPushService:accepted,attemptedDevices:devices.length,staleRemoved:invalid,",
+            "return json({ok:accepted>0||eligible.length===0,acceptedByPushService:accepted,attemptedDevices:eligible.length,staleRemoved:invalid,");
+          moReplace('chat HTTP status',
+            "deliveredToDevice:'unverified'},accepted>0||devices.length===0?200:502,c);",
+            "deliveredToDevice:'unverified'},accepted>0||eligible.length===0?200:502,c);");
+          // v171: apply per-UID preference after existing legacy mention-only patch.
+          moReplace('v171 common CHAT notification preference',
+            "  const eligible=kind==='chat'?devices.filter(row=>row.mention_only!==1||hasMention(row.uid)):devices;",
+            "  let perUserChatNotify=null;\n"+
+            "  if(kind==='chat'){\n"+
+            "    try{const value=await stage3Read('portalCommon/topRun/chatNotify',auth.token);\n"+
+            "      if(value===null)perUserChatNotify={};\n"+
+            "      else if(value&&typeof value==='object'&&!Array.isArray(value))perUserChatNotify=value;\n"+
+            "    }catch(_){/* Keep existing behavior on read failure. */}\n"+
+            "  }\n"+
+            "  const eligible=kind==='chat'?devices.filter(row=>{\n"+
+            "    if(perUserChatNotify!==null){\n"+
+            "      const mode=perUserChatNotify[row.uid];\n"+
+            "      if(mode==='off')return false;\n"+
+            "      if(mode==='mention')return hasMention(row.uid);\n"+
+            "      return true; // all or unset\n"+
+            "    }\n"+
+            "    return row.mention_only!==1||hasMention(row.uid); // read-denied legacy fallback\n"+
+            "  }):devices;");
+          // v172: diagnostic response for per-person common CHAT settings.
+          // Status is computed from the single chatNotify read already in stage3Notify;
+          // no additional Firebase request or D1 query is introduced.
+          moReplace('v172 common CHAT prefsApplied response',
+            "return json({ok:accepted>0||eligible.length===0,acceptedByPushService:accepted,attemptedDevices:eligible.length,staleRemoved:invalid,",
+            "return json({ok:accepted>0||eligible.length===0,prefsApplied:kind==='chat'?perUserChatNotify!==null:null,acceptedByPushService:accepted,attemptedDevices:eligible.length,staleRemoved:invalid,");
+          if(!patched.includes("prefsApplied:kind==='chat'?perUserChatNotify!==null:null"))
+            throw Error('v172 prefsApplied response patch not applied');
+          if(!patched.includes('roomNotifyAllowed(item,msg,uid)')||
+             !patched.includes('portalCommon/topRun/chatNotify')||
+             !patched.includes("kind==='roomInvite'"))
+            throw Error('v171 notification preference patch incomplete');
+          // ---- v1 (2026-12-11) Android 共通チャット通知：省電力中に後回しにされない・1件ずつ出す・一時失敗だけ送り直す ----
+          // 対象は Android（fcm.googleapis.com）宛ての共通チャットだけ。iPhone・ルーム・お知らせ・大会通知の送り方は変えない。
+          moReplace('v1 android chat urgency and ttl',
+            "options:{ttl:payload?.notification?.tag==='top-run-stage2-test'?60:3600,urgency:'normal'}}",
+            "options:trPushOptionsV1(subscription,payload)}");
+          patched=patched.replace("async function sendWebPush(subscription,env,fetcher=fetch,payload=stage2Payload()){",
+            "// v1: 共通チャットを Android へ送るときだけ、優先度「高」・有効期限24時間（それ以外は今までどおり）\n"+
+            "function trPushOptionsV1(subscription,payload){\n"+
+            "  const tag=String(payload?.notification?.tag||'');\n"+
+            "  if(tag==='top-run-stage2-test')return {ttl:60,urgency:'normal'};\n"+
+            "  let fcm=false;try{fcm=new URL(subscription.endpoint).hostname==='fcm.googleapis.com';}catch(_){}\n"+
+            "  if(fcm&&/^top-run-chat(?:-|$)/.test(tag))return {ttl:86400,urgency:'high'};\n"+
+            "  return {ttl:3600,urgency:'normal'};\n"+
+            "}\n"+
+            "async function sendWebPush(subscription,env,fetcher=fetch,payload=stage2Payload()){");
+          if(!patched.includes('function trPushOptionsV1(')||patched.split('async function sendWebPush(').length!==2)
+            throw Error('v1 sendWebPush options patch not applied');
+          moReplace('v1 android chat per-message tag and per-device retry',
+            "  for(let i=0;i<eligible.length;i+=8){\n"+
+            "    await Promise.all(eligible.slice(i,i+8).map(async row=>{\n"+
+            "      try{\n"+
+            "        const sub=subscriptionFrom(JSON.parse(row.raw));\n"+
+            "        const payload=stage3FormalPayload(kind);\n"+
+            "        if(kind==='chat'&&hasMention(row.uid))payload.notification.title='📣 あなたへのメンション｜'+payload.notification.title;\n"+
+            "        const result=await sendWebPush(sub,env,fetch,payload);\n"+
+            "        if(result.status===201||result.status===202)accepted++;\n"+
+            "        else if(result.status===404||result.status===410){\n"+
+            "          invalid++;\n"+
+            "          await env.DB.prepare('DELETE FROM stage3_devices WHERE id=?1').bind(row.id).run();\n"+
+            "        }\n"+
+            "      }catch{/* A single damaged endpoint must not block other subscribers. */}\n"+
+            "    }));\n"+
+            "  }\n",
+            "  // v1: 端末ごとに結果を分ける。受け付けられた端末には二度と送らない。一時失敗の端末だけ、間を置いて最大2回送り直す。\n"+
+            "  let retryQueue=[],retried=0;\n"+
+            "  const sendOne=async row=>{\n"+
+            "    let sub;\n"+
+            "    try{sub=subscriptionFrom(JSON.parse(row.raw));}catch{return 'broken';}\n"+
+            "    try{\n"+
+            "      const payload=stage3FormalPayload(kind);\n"+
+            "      if(kind==='chat'&&hasMention(row.uid))payload.notification.title='📣 あなたへのメンション｜'+payload.notification.title;\n"+
+            "      // v1: Android の共通チャットは投稿ごとに別の通知にする（前の通知に音もなく上書きされないように）\n"+
+            "      let fcm=false;try{fcm=new URL(sub.endpoint).hostname==='fcm.googleapis.com';}catch(_){}\n"+
+            "      if(kind==='chat'&&fcm)payload.notification.tag=('top-run-chat-'+id).slice(0,70);\n"+
+            "      const result=await sendWebPush(sub,env,fetch,payload);\n"+
+            "      if(result.status===201||result.status===202){accepted++;return 'accepted';}\n"+
+            "      if(result.status===404||result.status===410){\n"+
+            "        invalid++;\n"+
+            "        await env.DB.prepare('DELETE FROM stage3_devices WHERE id=?1').bind(row.id).run();\n"+
+            "        return 'invalid';\n"+
+            "      }\n"+
+            "      if(result.status===400||result.status===403||result.status===413)return 'rejected';\n"+
+            "      return 'temporary';\n"+
+            "    }catch{return 'temporary';}\n"+
+            "  };\n"+
+            "  for(let i=0;i<eligible.length;i+=8){\n"+
+            "    const part=eligible.slice(i,i+8);\n"+
+            "    const res=await Promise.all(part.map(sendOne));\n"+
+            "    res.forEach((r,k)=>{if(r==='temporary')retryQueue.push(part[k]);});\n"+
+            "  }\n"+
+            "  for(const waitMs of [2000,6000]){\n"+
+            "    if(!retryQueue.length)break;\n"+
+            "    await new Promise(r=>setTimeout(r,waitMs));\n"+
+            "    const again=retryQueue;retryQueue=[];retried+=again.length;\n"+
+            "    for(let i=0;i<again.length;i+=8){\n"+
+            "      const part=again.slice(i,i+8);\n"+
+            "      const res=await Promise.all(part.map(sendOne));\n"+
+            "      res.forEach((r,k)=>{if(r==='temporary')retryQueue.push(part[k]);});\n"+
+            "    }\n"+
+            "  }\n");
+          moReplace('v1 chat response retry fields',
+            "acceptedByPushService:accepted,attemptedDevices:eligible.length,staleRemoved:invalid,",
+            "acceptedByPushService:accepted,attemptedDevices:eligible.length,staleRemoved:invalid,retriedDevices:retried,stillFailedDevices:retryQueue.length,");
+          for(const marker of ["trPushOptionsV1(subscription,payload)","'top-run-chat-'+id","retriedDevices:retried","for(const waitMs of [2000,6000])"]){
+            if(!patched.includes(marker))throw Error('v1 patch missing: '+marker);
+          }
+          for(const marker of ["stage3NotifyRoomInvite(data,env,person,auth,c)","mentionOnly:row?.mention_only===1","ALTER TABLE stage3_devices ADD COLUMN mention_only","const deliverable=devices;","const eligible=kind==='chat'?devices.filter"]){
+            if(!patched.includes(marker))throw Error('Worker patch missing: '+marker);
+          }
+          fs.writeFileSync(dir + 'worker.js', patched, 'utf8');
+          fs.writeFileSync(dir + 'package.json', JSON.stringify({
+            private: true,
+            type: 'module',
+            dependencies: {
+              '@block65/webcrypto-web-push': '2.0.0',
+              'uint8array-extras': '1.5.0'
+            },
+            devDependencies: {
+              wrangler: '4.0.0'
+            }
+          }, null, 2));
+          console.log('Original Worker SHA and D1 verified; cumulative patches + v1 Android chat priority prepared.');
+          NODE
+          node --check cloudflare/top-run-notify/worker.js
+
+      - name: Install dependencies
+        working-directory: cloudflare/top-run-notify
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Dry run
+        working-directory: cloudflare/top-run-notify
+        run: npx wrangler deploy --dry-run
+
+      - name: Require explicit confirmation to enable
+        if: ${{ inputs.enable_event }}
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          CONFIRM: ${{ inputs.confirm_event }}
+        run: test "$PUBLISH" = "true" && test "$CONFIRM" = "ENABLE_EVENT_PUSH"
+
+      - name: Deploy to Cloudflare
+        if: ${{ inputs.publish }}
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare/top-run-notify
+          wranglerVersion: "4"
+          command: deploy --var STAGE3_ENABLED:true --var STAGE3_EVENT_ENABLED:${{ inputs.enable_event }}
