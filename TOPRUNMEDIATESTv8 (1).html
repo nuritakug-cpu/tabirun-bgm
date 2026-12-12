@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TOP RUN 動画送信テスト v8</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f3ef;color:#1f2424;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px;line-height:1.6}
+header{background:#2f3435;color:#fff;padding:14px 16px calc(12px);position:sticky;top:0;z-index:2}
+header small{display:block;color:#f1d24a;font-size:12px;font-weight:900;letter-spacing:.08em}
+header b{font-size:18px}
+main{max-width:560px;margin:0 auto;padding:12px 12px 40px}
+.card{background:#fff;border:1px solid #d9d4c7;border-radius:14px;padding:14px;margin:0 0 12px}
+h2{font-size:16px;margin:0 0 8px}
+.status{font-weight:800}
+.ok{color:#1d6b3a}.ng{color:#a32020}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:12px;background:#e4c74d;color:#1f2424;font-size:17px;font-weight:900}
+.btn.sub{background:#fff;border:1.5px solid #bdb6a4;font-size:15px;min-height:46px}
+.btn:disabled{opacity:.45}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:15px}
+dt{color:#5b625f;font-weight:700}dd{margin:0;font-weight:800;overflow-wrap:anywhere}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 10px}
+.seg button{min-height:46px;border:1.5px solid #bdb6a4;border-radius:10px;background:#fff;font-size:14px;font-weight:900;color:#1f2424}
+.seg button.on{background:#2f3435;border-color:#2f3435;color:#f1d24a}
+label{display:block;font-weight:800;margin:4px 0}
+input[type=text]{width:100%;height:48px;border:1.5px solid #bdb6a4;border-radius:10px;padding:0 12px;font-size:16px}
+.big{font-size:20px;font-weight:900;margin:8px 0 2px}
+.note{font-size:13.5px;color:#5b625f;margin:6px 0 0}
+.warn{background:#fff4d6;border:1px solid #e0c26a;border-radius:10px;padding:8px 10px;font-weight:800;font-size:14px;margin:8px 0}
+.bar{height:12px;background:#e7e3d8;border-radius:8px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:#d7b117;transition:width .2s}
+.item{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-top:1px solid #ebe7dc}
+.item:first-child{border-top:0}
+.th{width:96px;height:96px;border-radius:10px;background:#e7e3d8;object-fit:cover}
+.item b{display:block;font-size:15px;overflow-wrap:anywhere}
+.item small{display:block;color:#5b625f;font-size:13px}
+.row{display:flex;gap:6px;margin-top:6px}
+.row button{flex:1;min-height:42px;border:1.5px solid #bdb6a4;border-radius:10px;background:#fff;font-weight:900;font-size:14px}
+video{width:100%;border-radius:10px;background:#000;margin-top:8px}
+[hidden]{display:none!important}
+</style></head><body>
+<header><small>TOP RUN MEDIA TEST</small><b>動画送信テスト v8</b></header>
+<main>
+  <div class="card"><div class="status" id="login">ログインを確認しています…</div>
+    <p class="note">ポータルに入れている端末・ブラウザで開いてください。この画面は新しい登録を作りません。</p></div>
+
+  <div class="card">
+    <h2>1. 動画を選ぶ</h2>
+    <input type="file" id="pick" accept="video/*,.mov,.mp4" hidden>
+    <button class="btn" id="pickBtn" disabled>動画を選ぶ</button>
+    <div id="info" hidden>
+      <dl style="margin-top:12px">
+        <dt>元の名前</dt><dd id="iName"></dd>
+        <dt>長さ</dt><dd id="iDur"></dd>
+        <dt>元の大きさ</dt><dd id="iRes"></dd>
+        <dt>元の容量</dt><dd id="iSize"></dd>
+        <dt>形式</dt><dd id="iCodec"></dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card" id="setup" hidden>
+    <h2>2. 画質を選ぶ（LINEと比べる用）</h2>
+    <div class="seg" id="seg"><button data-b="1000000">軽め</button><button data-b="1400000" class="on">標準</button><button data-b="2000000">高め</button></div>
+    <div class="big" id="plan"></div>
+    <div class="note" id="planWhy"></div>
+    <div class="warn" id="planWarn" hidden></div>
+    <label for="title">タイトル（なくても送れます）</label>
+    <input type="text" id="title" maxlength="80" placeholder="例：男子3000m 2組 A選手">
+    <p class="note">タイトルを付けると、後から探しやすくなります。元のファイル名はそのまま残ります。</p>
+    <button class="btn" id="go" style="margin-top:10px">送る</button>
+  </div>
+
+  <div class="card" id="run" hidden>
+    <h2>3. 送信中</h2>
+    <div class="big" id="step">準備中</div>
+    <div class="bar"><i id="barI"></i></div>
+    <div class="note" id="stepNote">画面を開いたまま待ってください。スリープや別のアプリへの切り替えで止まることがあります。</div>
+    <button class="btn sub" id="cancel" style="margin-top:10px">取り消す</button>
+  </div>
+
+  <div class="card">
+    <h2>送ったもの（自分の分）</h2>
+    <div id="list"><p class="note">まだありません。</p></div>
+    <p class="note">再生ボタンを押すまで動画は読み込みません（通信を使いません）。</p>
+  </div>
+
+  <div class="card"><h2>LINEとの比べ方</h2>
+    <p class="note">同じレース動画を LINE（通常の送信）とこの画面の「標準」で送り、別のスマホで、遠くの選手・ゼッケン・ゴールの線の見え方と、容量を比べてください。号砲やゴールの時刻がずれていないかも見てください。</p></div>
+</main>
+<script>
+/* TOP RUN MEDIA v1 — スマホの中だけで動画を投稿用のMP4にする（外部サービス・AIは使わない）
+   ・元のファイルは読むだけ（変更しない）。大きなファイルも必要な部分だけ読む。
+   ・音声は元のまま写す（作り直さない）→ 音と映像のずれ・号砲の時刻がずれない。
+   ・映像の時刻（各コマの時刻）は元のまま。コマを足したり減らしたり、速さを変えたりしない。
+   ・H.264で1080p以下・容量内なら映像も作り直さず、入れ物だけMP4にする（画質そのまま）。
+   ・それ以外は720p（短い辺720）にして、容量に合わせたビットレートでH.264に作り直す。 */
+(function(global){
+'use strict';
+const TD=new TextDecoder();
+const u32=(d,o)=>((d[o]<<24)>>>0)+(d[o+1]<<16)+(d[o+2]<<8)+d[o+3];
+const u16=(d,o)=>(d[o]<<8)|d[o+1];
+const u64=(d,o)=>u32(d,o)*4294967296+u32(d,o+4);
+const s32=(d,o)=>(d[o]<<24)|(d[o+1]<<16)|(d[o+2]<<8)|d[o+3];
+const str4=(d,o)=>String.fromCharCode(d[o],d[o+1],d[o+2],d[o+3]);
+async function readAt(blob,off,len){return new Uint8Array(await blob.slice(off,off+len).arrayBuffer());}
+
+// ---------- 読み取り（MP4/MOV） ----------
+function children(d,start,end){
+  const out=[];let o=start;
+  while(o+8<=end){
+    let size=u32(d,o),type=str4(d,o+4),hdr=8;
+    if(size===1){size=u64(d,o+8);hdr=16;}else if(size===0)size=end-o;
+    if(size<hdr||o+size>end)break;
+    out.push({type,start:o,hdr,end:o+size,body:o+hdr});
+    o+=size;
+  }
+  return out;
+}
+const find=(list,t)=>list.find(b=>b.type===t);
+async function topBoxes(blob){
+  const out=[];let o=0;const n=blob.size;
+  while(o+8<=n){
+    const h=await readAt(blob,o,16);
+    let size=u32(h,0),type=str4(h,4),hdr=8;
+    if(size===1){size=u64(h,8);hdr=16;}else if(size===0)size=n-o;
+    if(size<hdr)throw Error('ファイルの形を読み取れません');
+    out.push({type,start:o,end:o+size,hdr});
+    o+=size;
+  }
+  return out;
+}
+function parseTrak(d,trak){
+  const kids=children(d,trak.body,trak.end);
+  const tkhd=find(kids,'tkhd'),mdia=find(kids,'mdia'),edts=find(kids,'edts');
+  if(!tkhd||!mdia)return null;
+  const tv=d[tkhd.body];const mo=tkhd.body+(tv===1?52:40); // matrix の位置
+  const matrix=[];for(let i=0;i<9;i++)matrix.push(s32(d,mo+i*4));
+  const tw=u32(d,mo+36)/65536,th=u32(d,mo+40)/65536;
+  const mk=children(d,mdia.body,mdia.end);
+  const mdhd=find(mk,'mdhd'),hdlr=find(mk,'hdlr'),minf=find(mk,'minf');
+  const mv=d[mdhd.body];const timescale=mv===1?u32(d,mdhd.body+20):u32(d,mdhd.body+12);
+  const handler=str4(d,hdlr.body+8);
+  const stbl=find(children(d,minf.body,minf.end),'stbl');
+  const sk=children(d,stbl.body,stbl.end);
+  const stsd=find(sk,'stsd');
+  const entry=children(d,stsd.body+8,stsd.end)[0];
+  const t={handler,timescale,matrix,tw,th,
+    mdhdRaw:d.slice(mdhd.start,mdhd.end),edtsRaw:edts?d.slice(edts.start,edts.end):null,
+    stsdRaw:d.slice(stsd.start,stsd.end),format:entry?entry.type:'',samples:[]};
+  if(entry&&(handler==='vide')){
+    t.width=u16(d,entry.body+24);t.height=u16(d,entry.body+26);
+    const ek=children(d,entry.body+78,entry.end);
+    const cfg=find(ek,'avcC')||find(ek,'hvcC');
+    if(cfg){t.configType=cfg.type;t.description=d.slice(cfg.body,cfg.end);}
+    t.codec=codecString(t);
+  }
+  if(entry&&handler==='soun'){
+    t.channels=u16(d,entry.body+16);t.sampleRate=u32(d,entry.body+24)/65536;
+  }
+  // サンプル表
+  const stts=find(sk,'stts'),ctts=find(sk,'ctts'),stss=find(sk,'stss'),stsc=find(sk,'stsc'),stsz=find(sk,'stsz'),stco=find(sk,'stco'),co64=find(sk,'co64');
+  if(!stts||!stsc||!stsz||!(stco||co64))return t;
+  const sizes=[];{const b=stsz.body,fixed=u32(d,b+4),n=u32(d,b+8);for(let i=0;i<n;i++)sizes.push(fixed||u32(d,b+12+i*4));}
+  const n=sizes.length;
+  const offsets=new Array(n);{
+    const chunks=[];if(co64){const c=u32(d,co64.body+4);for(let i=0;i<c;i++)chunks.push(u64(d,co64.body+8+i*8));}
+    else{const c=u32(d,stco.body+4);for(let i=0;i<c;i++)chunks.push(u32(d,stco.body+8+i*4));}
+    const ec=u32(d,stsc.body+4),ents=[];for(let i=0;i<ec;i++){const p=stsc.body+8+i*12;ents.push([u32(d,p),u32(d,p+4)]);}
+    let s=0;
+    for(let e=0;e<ents.length;e++){
+      const first=ents[e][0],per=ents[e][1],last=e+1<ents.length?ents[e+1][0]-1:chunks.length;
+      for(let c=first;c<=last&&s<n;c++){let off=chunks[c-1];for(let k=0;k<per&&s<n;k++){offsets[s]=off;off+=sizes[s];s++;}}
+    }
+  }
+  const dts=new Array(n);{let i=0,t0=0;const c=u32(d,stts.body+4);for(let e=0;e<c;e++){const cnt=u32(d,stts.body+8+e*8),dl=u32(d,stts.body+12+e*8);for(let k=0;k<cnt&&i<n;k++){dts[i++]=t0;t0+=dl;}}while(i<n)dts[i++]=t0;t.totalDur=t0;}
+  // 表示の順のずれ（ctts）は、iPhoneのMOVでは版0でもマイナスの値で入っている。必ず符号付きで読む（符号なしで読むと数時間先の時刻になる）。
+  const cto=new Array(n).fill(0);if(ctts){let i=0;const c=u32(d,ctts.body+4);for(let e=0;e<c;e++){const cnt=u32(d,ctts.body+8+e*8),v=s32(d,ctts.body+12+e*8);for(let k=0;k<cnt&&i<n;k++)cto[i++]=v;}}
+  let keys=null;if(stss){keys=new Set();const c=u32(d,stss.body+4);for(let i=0;i<c;i++)keys.add(u32(d,stss.body+8+i*4)-1);}
+  for(let i=0;i<n;i++)t.samples.push({off:offsets[i],size:sizes[i],dts:dts[i],cts:dts[i]+cto[i],key:keys?keys.has(i):true});
+  return t;
+}
+function hex2(n){return n.toString(16).padStart(2,'0').toUpperCase();}
+function codecString(t){
+  const c=t.description;if(!c)return '';
+  if(t.configType==='avcC')return (t.format==='avc3'?'avc3.':'avc1.')+hex2(c[1])+hex2(c[2])+hex2(c[3]);
+  // hvcC
+  const ps=c[1]>>6,tier=(c[1]>>5)&1,pi=c[1]&31;
+  let flags=u32(c,2),rev=0;for(let i=0;i<32;i++){rev=(rev<<1)|(flags&1);flags>>>=1;}rev>>>=0;
+  const cons=[];for(let i=6;i<12;i++)cons.push(c[i]);while(cons.length&&cons[cons.length-1]===0)cons.pop();
+  return (t.format==='hev1'?'hev1.':'hvc1.')+(['','A','B','C'][ps])+pi+'.'+rev.toString(16).toUpperCase()+'.'+(tier?'H':'L')+c[12]+(cons.length?'.'+cons.map(x=>x.toString(16).toUpperCase()).join('.'):'');
+}
+async function probe(file){
+  const tops=await topBoxes(file);
+  const moovB=tops.find(b=>b.type==='moov');if(!moovB)throw Error('動画の情報（moov）が見つかりません');
+  if(moovB.end-moovB.start>64*1024*1024)throw Error('動画の情報が大きすぎます');
+  const d=await readAt(file,moovB.start,moovB.end-moovB.start);
+  const mk=children(d,moovB.hdr,d.length);
+  const mvhd=find(mk,'mvhd');const mv=d[mvhd.body];
+  const movieTimescale=mv===1?u32(d,mvhd.body+20):u32(d,mvhd.body+12);
+  const tracks=mk.filter(b=>b.type==='trak').map(b=>parseTrak(d,b)).filter(Boolean);
+  const video=tracks.find(t=>t.handler==='vide'&&t.samples.length&&t.description);
+  const audio=tracks.find(t=>t.handler==='soun'&&t.samples.length&&t.format==='mp4a');
+  if(!video)throw Error('映像が見つからないか、対応していない形式です');
+  const dur=video.totalDur/video.timescale;
+  const rot=rotationOf(video.matrix);
+  return {file,movieTimescale,video,audio,duration:dur,width:video.width,height:video.height,rotation:rot,
+    codec:video.codec,fps:video.samples.length/Math.max(0.001,dur),
+    audioNote:tracks.some(t=>t.handler==='soun')&&!audio?'音声の形式に対応していないため、音声なしになります':''};
+}
+function rotationOf(m){const a=m[0],b=m[1];if(a===0&&b>0)return 90;if(a<0&&b===0)return 180;if(a===0&&b<0)return 270;return 0;}
+
+// ---------- 書き出し（MP4） ----------
+function box(type,...parts){let len=8;for(const p of parts)len+=p.length;const o=new Uint8Array(len);const v=new DataView(o.buffer);v.setUint32(0,len);for(let i=0;i<4;i++)o[4+i]=type.charCodeAt(i);let p=8;for(const x of parts){o.set(x,p);p+=x.length;}return o;}
+function full(type,ver,flags,...parts){return box(type,new Uint8Array([ver,(flags>>16)&255,(flags>>8)&255,flags&255]),...parts);}
+function be32(...ns){const o=new Uint8Array(ns.length*4);const v=new DataView(o.buffer);ns.forEach((n,i)=>v.setUint32(i*4,n>>>0));return o;}
+function be16(...ns){const o=new Uint8Array(ns.length*2);const v=new DataView(o.buffer);ns.forEach((n,i)=>v.setUint16(i*2,n&65535));return o;}
+function be64(n){const o=new Uint8Array(8);const v=new DataView(o.buffer);v.setUint32(0,Math.floor(n/4294967296));v.setUint32(4,n>>>0);return o;}
+function bytes(...a){return new Uint8Array(a);}
+function concat(list){let n=0;for(const x of list)n+=x.length;const o=new Uint8Array(n);let p=0;for(const x of list){o.set(x,p);p+=x.length;}return o;}
+function matrixBytes(m){const o=new Uint8Array(36);const v=new DataView(o.buffer);m.forEach((x,i)=>v.setInt32(i*4,x));return o;}
+function runLength(vals){const out=[];for(const v of vals){const l=out[out.length-1];if(l&&l[1]===v)l[0]++;else out.push([1,v]);}return out;}
+
+function buildTrak(id,tr,movieTimescale,chunkOffsets,co64){
+  const S=tr.samples,n=S.length;
+  const deltas=[];for(let i=0;i<n;i++)deltas.push(i+1<n?S[i+1].dts-S[i].dts:(tr.lastDelta||(n>1?S[n-1].dts-S[n-2].dts:tr.timescale)));
+  const mediaDur=S[n-1].dts+deltas[n-1];
+  const stts=runLength(deltas);
+  const offs=S.map(s=>s.cts-s.dts);const needCtts=offs.some(x=>x!==0);
+  const stbl=box('stbl',
+    tr.stsd,
+    full('stts',0,0,be32(stts.length),...stts.map(([c,v])=>be32(c,v))),
+    ...(needCtts?[full('ctts',0,0,be32(runLength(offs).length),...runLength(offs).map(([c,v])=>be32(c,v)))]:[]),
+    ...(tr.video&&S.some(s=>!s.key)?[full('stss',0,0,be32(S.filter(s=>s.key).length),...S.map((s,i)=>s.key?be32(i+1):null).filter(Boolean))]:[]),
+    full('stsc',0,0,be32(1),be32(1,1,1)),
+    full('stsz',0,0,be32(0,n),...S.map(s=>be32(s.size))),
+    co64?full('co64',0,0,be32(n),...chunkOffsets.map(be64)):full('stco',0,0,be32(n),...chunkOffsets.map(o=>be32(o)))
+  );
+  const mhdr=tr.video?full('vmhd',0,1,be16(0,0,0,0)):full('smhd',0,0,be16(0,0));
+  const minf=box('minf',mhdr,box('dinf',full('dref',0,0,be32(1),full('url ',0,1))),stbl);
+  const hdlr=full('hdlr',0,0,be32(0),new TextEncoder().encode(tr.video?'vide':'soun'),be32(0,0,0),new TextEncoder().encode(tr.video?'VideoHandler\0':'SoundHandler\0'));
+  const mdhd=tr.mdhdRaw?patchMdhdDuration(tr.mdhdRaw,mediaDur):full('mdhd',0,0,be32(0,0,tr.timescale,mediaDur),be16(0x55c4,0));
+  const movieDur=Math.round(mediaDur*movieTimescale/tr.timescale);
+  const tkhd=full('tkhd',0,3,be32(0,0,id,0,movieDur),be32(0,0),be16(0,tr.video?0:0,tr.video?0:0x0100,0),matrixBytes(tr.matrix),be32(Math.round((tr.tw||0)*65536),Math.round((tr.th||0)*65536)));
+  const parts=[tkhd];const ed=tr.shift?shiftEdts(tr.edtsRaw,tr.shift,movieDur):tr.edtsRaw;if(ed)parts.push(ed);parts.push(box('mdia',mdhd,hdlr,minf));
+  return {trak:box('trak',...parts),movieDur};
+}
+function patchMdhdDuration(raw,dur){
+  const o=raw.slice();const v=new DataView(o.buffer);const ver=o[8];
+  if(ver===1){v.setUint32(8+4+16+4,Math.floor(dur/4294967296));v.setUint32(8+4+16+8,dur>>>0);}else v.setUint32(8+4+12,dur>>>0);
+  return o;
+}
+// iPhoneのMOVの音声の説明（QuickTime形式）を、どの機種でも読めるMP4の形に作り直す（中身の音声データは元のまま）
+function cleanAudioStsd(a){
+  const r=a.stsdRaw;let esds=null;
+  for(let i=8;i+8<r.length;i++){if(r[i]===0x65&&r[i+1]===0x73&&r[i+2]===0x64&&r[i+3]===0x73){const sz=u32(r,i-4);if(sz>=12&&i-4+sz<=r.length){esds=r.slice(i-4,i-4+sz);break;}}}
+  if(!esds)return r;
+  const rate=Math.round(a.sampleRate||48000);
+  return box('stsd',bytes(0,0,0,0),be32(1),box('mp4a',bytes(0,0,0,0,0,0),be16(1),be32(0,0),be16(a.channels||2,16,0,0),be32(rate<65536?rate*65536:0),esds));
+}
+function avcSampleEntry(w,h,desc){
+  return box('stsd',bytes(0,0,0,0),be32(1),box('avc1',bytes(0,0,0,0,0,0),be16(1),be16(0,0),be32(0,0,0),be16(w,h),be32(0x00480000,0x00480000,0),be16(1),new Uint8Array(32),be16(0x0018,0xffff),box('avcC',desc)));
+}
+// 映像と音声を時刻順に並べ、0.5秒ごとにまとめる必要はなく1サンプル=1チャンクで交互に置く（途中から再生しやすい）。moovを先頭に置く。
+function mux({movieTimescale,video,audio}){
+  const order=[];
+  const vt=video.samples.map((s,i)=>({tr:0,i,t:s.dts/video.timescale}));
+  const at=audio?audio.samples.map((s,i)=>({tr:1,i,t:s.dts/audio.timescale})):[];
+  let a=0,b=0;while(a<vt.length||b<at.length){if(b>=at.length||(a<vt.length&&vt[a].t<=at[b].t))order.push(vt[a++]);else order.push(at[b++]);}
+  let mdatSize=8;for(const o of order)mdatSize+=(o.tr?audio:video).samples[o.i].size;
+  const ftyp=box('ftyp',new TextEncoder().encode('isom'),be32(512),new TextEncoder().encode('isomiso2avc1mp41'));
+  const build=(moovLen,co64)=>{
+    let pos=ftyp.length+moovLen+(mdatSize+8>0xffffffff?16:8);
+    const vOff=new Array(video.samples.length),aOff=audio?new Array(audio.samples.length):null;
+    for(const o of order){const s=(o.tr?audio:video).samples[o.i];(o.tr?aOff:vOff)[o.i]=pos;pos+=s.size;}
+    const v=buildTrak(1,video,movieTimescale,vOff,co64);
+    const traks=[v.trak];let dur=v.movieDur;
+    if(audio){const r=buildTrak(2,audio,movieTimescale,aOff,co64);traks.push(r.trak);dur=Math.max(dur,r.movieDur);}
+    const mvhd=full('mvhd',0,0,be32(0,0,movieTimescale,dur),be32(0x00010000),be16(0x0100,0),be32(0,0),matrixBytes([65536,0,0,0,65536,0,0,0,0x40000000]),be32(0,0,0,0,0,0),be32(audio?3:2));
+    return box('moov',mvhd,...traks);
+  };
+  let co64=false;let moov=build(0,false);moov=build(moov.length,false);
+  if(ftyp.length+moov.length+mdatSize>0xffffffff){co64=true;moov=build(0,true);moov=build(moov.length,true);}
+  const big=mdatSize+8>0xffffffff;
+  const mdatHdr=big?concat([be32(1),new TextEncoder().encode('mdat'),be64(mdatSize+8)]):concat([be32(mdatSize),new TextEncoder().encode('mdat')]);
+  const parts=[ftyp,moov,mdatHdr];
+  for(const o of order){const s=(o.tr?audio:video).samples[o.i];parts.push(s.data||s.blob);}
+  return new Blob(parts,{type:'video/mp4'});
+}
+
+// 変換した映像（並びは送る順）を、MP4の並びに直す。
+// iPhone などはコマを表示の順と違う順で作ることがある（Bフレーム）。その場合も表示の時刻は元のまま保つ。
+// 内部の順番の時刻(dts)は0から始め、表示の時刻との差（shift）は編集リスト（edts）で打ち消す。
+function orderSamples(list){
+  const sorted=list.map(x=>x.pts).sort((a,b)=>a-b);
+  const dts=sorted.map(x=>x-sorted[0]);
+  let shift=0;list.forEach((x,i)=>{const o=x.pts-sorted[0]-dts[i];if(-o>shift)shift=-o;});
+  // 表示の時刻 = cts - shift - (元の先頭) となるように、cts に shift を足しておく
+  // 元の表示時刻がマイナスから始まる動画（iPhone）でも cts>=dts>=0 になるように、まとめて off だけずらし、編集リストで打ち消す
+  const off=shift-Math.min(0,sorted[0]);
+  const samples=list.map((x,i)=>({dts:dts[i],cts:x.pts+off,size:x.data.length,key:x.key,data:x.data}));
+  return {samples,shift:off};
+}
+function shiftEdts(raw,shift,movieDur){
+  // 元の編集リストの media_time に shift を足す。なければ作る。
+  if(!shift&&raw)return raw;
+  if(!raw)return shift?box('edts',full('elst',0,0,be32(1),be32(movieDur,shift),be16(1,0))):null;
+  const o=raw.slice();const v=new DataView(o.buffer);
+  // edts(8) > elst(8+4) > count(4) > entries
+  if(String.fromCharCode(o[12],o[13],o[14],o[15])!=='elst')return raw;
+  const ver=o[16],n=v.getUint32(20);let p=24;
+  for(let i=0;i<n;i++){
+    if(ver===1){const hi=v.getInt32(p+8),lo=v.getUint32(p+12);const mt=hi*4294967296+lo;if(mt>=0){const nm=mt+shift;v.setInt32(p+8,Math.floor(nm/4294967296));v.setUint32(p+12,nm>>>0);}p+=20;}
+    else{const mt=v.getInt32(p+4);if(mt>=0)v.setInt32(p+4,mt+shift);p+=12;}
+  }
+  return o;
+}
+// ---------- 作り直し ----------
+function plan(info,opt){
+  const limit=opt.maxBytes;
+  const short=Math.min(info.width,info.height);
+  const h264=/^avc[13]\./.test(info.codec);
+  const audioBytes=info.audio?info.audio.samples.reduce((n,s)=>n+s.size,0):0;
+  const remuxBytes=audioBytes+info.video.samples.reduce((n,s)=>n+s.size,0);
+  if(h264&&short<=1080&&remuxBytes*1.02<=limit)return {mode:'copy',estBytes:Math.round(remuxBytes*1.01),reason:'元の画質のまま（作り直しなし）'};
+  const scale=Math.min(1,opt.targetShort/short);
+  const tw=Math.max(2,Math.round(info.width*scale/2)*2),th=Math.max(2,Math.round(info.height*scale/2)*2);
+  const budget=limit*0.96-audioBytes-200*1024;
+  let vbps=Math.min(opt.videoBitrate,Math.floor(budget*8/Math.max(1,info.duration)));
+  const reason=!h264?'映像の形式（'+info.codec.split('.')[0]+'）をどの機種でも見られるH.264に変換':short>1080?'1080pより大きいため720pに変換':'容量に収めるため720pに変換';
+  return {mode:'encode',tw,th,vbps,estBytes:Math.round(vbps*info.duration/8+audioBytes+100*1024),reason,lowQuality:vbps<opt.minVideoBitrate};
+}
+// 使える設定の候補（良い順）。機種によって「指定した容量」を守らない設定があるので、あとで実際に試して選ぶ。
+async function encoderCandidates(tw,th,vbps,fps){
+  const list=[];
+  for(const codec of ['avc1.640028','avc1.4D4028','avc1.42E028','avc1.42E01F']){
+    // realtime（速さ優先）はコマを間引くことがあるので使わない（ラップ計測のため、コマは1枚も減らさない）
+    for(const [mode,lat] of [['variable','quality'],['constant','quality'],[null,'quality'],[null,null]]){
+      const cfg={codec,width:tw,height:th,bitrate:vbps,framerate:Math.min(60,Math.max(1,Math.round(fps))),avc:{format:'avc'}};
+      if(mode)cfg.bitrateMode=mode;if(lat)cfg.latencyMode=lat;
+      try{if((await VideoEncoder.isConfigSupported(cfg)).supported)list.push(cfg);}catch(_){}
+    }
+  }
+  if(!list.length)throw Error('この端末ではH.264に変換できません');
+  return list;
+}
+async function readSamples(file,samples,from,to){
+  // 近い位置のサンプルはまとめて読む（最大8MB）
+  let i=from;const out=[];
+  while(i<to){
+    let j=i,start=samples[i].off,end=start+samples[i].size;
+    while(j+1<to&&samples[j+1].off===end&&end-start<8*1024*1024){j++;end+=samples[j].size;}
+    const buf=await readAt(file,start,end-start);
+    for(let k=i;k<=j;k++){const s=samples[k];out.push(buf.subarray(s.off-start,s.off-start+s.size));}
+    i=j+1;
+  }
+  return out;
+}
+// 先頭から count コマを変換する（試しにも本番にも使う）。一度に持つコマは数枚だけ。
+async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,watch){
+  const v=info.video,ts=v.timescale,S=v.samples,N=Math.min(count,S.length);
+  const usToCts=new Map();const out=[];let desc=null,err=null,bytes=0,done=0;
+  const enc=new VideoEncoder({output:(chunk,meta)=>{const dc=meta&&meta.decoderConfig&&meta.decoderConfig.description;if(dc&&!desc)desc=new Uint8Array(dc instanceof ArrayBuffer?dc:dc.buffer.slice(dc.byteOffset,dc.byteOffset+dc.byteLength));const d=new Uint8Array(chunk.byteLength);chunk.copyTo(d);bytes+=d.length;out.push({us:chunk.timestamp,key:chunk.type==='key',data:d});},error:e=>{err=e;}});
+  enc.configure(cfg);
+  const canvas=new OffscreenCanvas(p.tw,p.th);const ctx=canvas.getContext('2d',{alpha:false});
+  let lastKeyUs=-Infinity;const frameUs=Math.round(1e6*info.duration/Math.max(1,S.length));
+  const dec=new VideoDecoder({output:frame=>{
+      try{
+        ctx.drawImage(frame,0,0,p.tw,p.th);
+        const us=frame.timestamp;
+        const vf=new VideoFrame(canvas,{timestamp:us,duration:frame.duration||frameUs});
+        const key=us-lastKeyUs>=2000000;if(key)lastKeyUs=us;
+        if(key)enc.encode(vf,{keyFrame:true});else enc.encode(vf);vf.close();
+      }catch(e){err=e;}finally{frame.close();done++;}
+    },error:e=>{err=e;}});
+  dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description,optimizeForLatency:false});
+  const wait=()=>new Promise(r=>setTimeout(r,4));
+  const stop=m=>{try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw Error(m);};
+  let lastLog=0;const BATCH=30;
+  try{
+    for(let i=0;i<N;i+=BATCH){
+      if(signal&&signal.aborted)stop('取り消しました');
+      if(err)throw err;
+      const datas=await readSamples(info.file,S,i,Math.min(N,i+BATCH));
+      for(let k=0;k<datas.length;k++){
+        while(dec.decodeQueueSize>2||enc.encodeQueueSize>2||((i+k)-done>8&&(dec.decodeQueueSize>0||(i+k)-done>32))){
+          await wait();if(err)throw err;if(signal&&signal.aborted)stop('取り消しました');}
+        const s=S[i+k];const us=Math.round(s.cts*1e6/ts);usToCts.set(us,s.cts);
+        dec.decode(new EncodedVideoChunk({type:s.key?'key':'delta',timestamp:us,data:datas[k]}));
+        datas[k]=null;
+      }
+      if(limitBytes&&bytes>limitBytes){const e=Error('OVER');e.over={bps:bytes*8/Math.max(0.5,out.length/(watch?watch.fps:30)),keys:out.filter(o=>o.key).length,frames:out.length};try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw e;}
+      if(onProgress)onProgress(Math.min(0.99,done/N));
+      if(onProgress&&(done-lastLog>=300||i===0)){lastLog=done;const keys=out.filter(o=>o.key).length;log&&log('コマ '+done+'/'+N+' 出来'+Math.round(bytes/1e6)+'MB キー'+keys);}
+      // 実際の映像で容量が目標を大きく超えたら、早めに止めてやり直す（最後まで待たない）
+      if(watch&&out.length>=watch.minFrames){
+        const sec=out.length/watch.fps,bps=bytes*8/sec;
+        if(bps>watch.target*watch.ratio){const keys=out.filter(o=>o.key).length;const e=Error('OVER');e.over={bps,keys,frames:out.length};try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw e;}
+      }
+    }
+    await dec.flush();await enc.flush();
+  }finally{try{dec.close();}catch(_){}try{enc.close();}catch(_){}}
+  if(err)throw err;
+  if(!desc)throw Error('変換の設定を受け取れませんでした');
+  return {out,desc,usToCts,bytes};
+}
+async function convert(info,opt,onProgress,signal){
+  const p=plan(info,opt);const log=opt.log||(()=>{});log('変換の方法 '+p.mode+(p.tw?' '+p.tw+'x'+p.th+' '+Math.round(p.vbps/1000)+'kbps':'')+' 元'+Math.round(info.fps)+'コマ/秒');
+  const v=info.video,a=info.audio;
+  const audio=a?{...a,video:false,stsd:cleanAudioStsd(a),samples:a.samples.map(s=>({dts:s.dts,cts:s.cts,size:s.size,key:true,blob:info.file.slice(s.off,s.off+s.size)}))}:null;
+  if(p.mode==='copy'){
+    // 元にマイナスのずれ（iPhone）があれば、まとめてずらして編集リストで打ち消す（表示の時刻は元のまま）
+    let neg=0;for(const s of v.samples)neg=Math.max(neg,s.dts-s.cts);
+    const video={...v,video:true,stsd:v.stsdRaw,shift:neg,samples:v.samples.map(s=>({dts:s.dts,cts:s.cts+neg,size:s.size,key:s.key,blob:info.file.slice(s.off,s.off+s.size)}))};
+    onProgress&&onProgress(1);
+    return {blob:mux({movieTimescale:info.movieTimescale,video,audio}),plan:p};
+  }
+  const ts=v.timescale;
+  const S=v.samples,N=S.length;
+  const fpsReal=N/Math.max(0.1,info.duration);
+  // ① 最初の約2秒だけ試しに変換して、実際の容量を測る。指定より大きくなる設定は使わない。
+  const cands=await encoderCandidates(p.tw,p.th,p.vbps,info.fps);
+  const trialN=Math.min(N,Math.max(30,Math.round(fpsReal*2.5)));
+  let chosen=null,best=null;
+  for(const c of cands){
+    const r=await encodeRange(info,p,c,trialN,null,signal,log);
+    const bps=r.bytes*8/Math.max(0.2,trialN/fpsReal);
+    log('試し '+c.codec+' '+(c.bitrateMode||'-')+'/'+(c.latencyMode||'-')+' → '+Math.round(bps/1000)+'kbps（目標'+Math.round(p.vbps/1000)+'）コマ'+r.out.length+'/'+trialN);
+    if(r.out.length!==trialN){log('→ コマを間引くので使わない');continue;}
+    if(!best||bps<best.bps)best={cfg:c,bps};
+    if(bps<=p.vbps*1.35){chosen={cfg:c,bps};break;}
+  }
+  if(!chosen&&!best)throw Error('この端末では、コマを減らさずに変換できる設定が見つかりませんでした');
+  if(!chosen){
+    // どれも大きすぎる：一番小さかった設定で、指定の値を下げて合わせる
+    // 指定の値を、測った結果に合わせて最大3回まで下げ直す
+    let c=best.cfg,bps=best.bps;
+    for(let t=0;t<3&&bps>p.vbps*1.35;t++){
+      c=Object.assign({},c,{bitrate:Math.max(50000,Math.round(c.bitrate*p.vbps/bps*0.92))});
+      const r=await encodeRange(info,p,c,trialN,null,signal,log);
+      bps=r.bytes*8/Math.max(0.2,trialN/fpsReal);
+      log('調整 '+Math.round(c.bitrate/1000)+'kbps指定 → '+Math.round(bps/1000)+'kbps コマ'+r.out.length+'/'+trialN);
+      if(r.out.length!==trialN)throw Error('この端末では、容量を下げるとコマが減ってしまうため変換できませんでした');
+    }
+    if(bps>p.vbps*1.6)throw Error('この端末では動画の容量を調整できませんでした（試しで'+Math.round(bps/1000)+'kbps）');
+    chosen={cfg:c,bps};
+  }
+  // ② 本番。実際の映像で容量を見張り、目標を大きく超えたら最初からやり直す（設定を下げる→別の形式）。
+  const limitBytes=opt.maxBytes*1.05;
+  const others=cands.filter(c=>c.codec!==chosen.cfg.codec);
+  let cfg=chosen.cfg,res=null;
+  for(let attempt=0;attempt<5&&!res;attempt++){
+    try{
+      res=await encodeRange(info,p,cfg,N,onProgress,signal,log,limitBytes,{target:p.vbps,ratio:1.5,minFrames:Math.round(fpsReal*8),fps:fpsReal});
+    }catch(e){
+      if(!e.over)throw e;
+      log('やり直し'+(attempt+1)+': '+cfg.codec+' '+Math.round(cfg.bitrate/1000)+'kbps指定 → 実際'+Math.round(e.over.bps/1000)+'kbps（'+e.over.frames+'コマ中キー'+e.over.keys+'）');
+      if(attempt===1&&others.length){cfg=Object.assign({},others.shift(),{bitrate:p.vbps});}
+      else cfg=Object.assign({},cfg,{bitrate:Math.max(50000,Math.round(cfg.bitrate*p.vbps/e.over.bps*0.85))});
+      onProgress&&onProgress(0);
+    }
+  }
+  if(!res)throw Error('この端末では、動画を目標の容量に収められませんでした');
+  const {out,desc,usToCts}=res;
+  if(out.length!==N){log('本番でコマが減った '+out.length+'/'+N);throw Error('変換でコマが減ってしまいました（'+out.length+'/'+N+'）');}
+  const pts=out.map(o=>{const c=usToCts.get(o.us);return c!==undefined?c:Math.round(o.us*ts/1e6);});
+  const fin=orderSamples(out.map((o,i)=>({pts:pts[i],key:o.key,data:o.data})));
+  const lastDelta=S.length>1?(S[N-1].dts+0)-(S[N-2].dts):ts;
+  const video={timescale:ts,matrix:v.matrix,tw:p.tw*(v.tw&&v.width?v.tw/v.width:1),th:p.th*(v.th&&v.height?v.th/v.height:1),mdhdRaw:v.mdhdRaw,edtsRaw:v.edtsRaw,video:true,
+    stsd:avcSampleEntry(p.tw,p.th,desc),lastDelta:Math.max(1,lastDelta),shift:fin.shift,samples:fin.samples};
+  onProgress&&onProgress(1);
+  return {blob:mux({movieTimescale:info.movieTimescale,video,audio}),plan:p,codec:cfg.codec};
+}
+// 一覧用の見本画像：最初のキーフレームを1枚だけ描く（動画全体は読まない）
+async function thumbnail(info,maxSide=480){
+  const v=info.video;const s=v.samples.findIndex(x=>x.key);const [data]=await readSamples(info.file,v.samples,s,s+1);
+  let out=null,err=null;
+  const dec=new VideoDecoder({output:f=>{try{const sc=Math.min(1,maxSide/Math.max(f.displayWidth,f.displayHeight));const c=new OffscreenCanvas(Math.round(f.displayWidth*sc),Math.round(f.displayHeight*sc));c.getContext('2d').drawImage(f,0,0,c.width,c.height);out=c;}catch(e){err=e;}finally{f.close();}},error:e=>{err=e;}});
+  dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description});
+  dec.decode(new EncodedVideoChunk({type:'key',timestamp:0,data}));await dec.flush();dec.close();
+  if(err||!out)throw err||Error('見本を作れませんでした');
+  // 縦向きの動画は見本も縦にする
+  const r=info.rotation;if(r===90||r===270){const c2=new OffscreenCanvas(out.height,out.width);const x=c2.getContext('2d');x.translate(c2.width/2,c2.height/2);x.rotate((r===90?1:-1)*Math.PI/2);x.drawImage(out,-out.width/2,-out.height/2);out=c2;}
+  return out.convertToBlob({type:'image/jpeg',quality:0.8});
+}
+global.TRMedia={probe,plan,convert,thumbnail,_test:{orderSamples,mux,readSamples,avcSampleEntry,shiftEdts},DEFAULTS:{maxBytes:150e6,targetShort:720,videoBitrate:1400000,minVideoBitrate:700000}};
+})(typeof window!=='undefined'?window:globalThis);
+
+</script>
+<script type="module">
+const BASE='https://top-run-media.nuritaku-g.workers.dev';
+const $=id=>document.getElementById(id);
+// 進み具合の記録（この端末だけ・最後の40行）。途中で読み直されても次に開いたとき見られる。
+const LOGK='trMediaLogV4';
+function mlog(t){try{const a=JSON.parse(localStorage.getItem(LOGK)||'[]');const d=new Date();a.push(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')+' '+t);localStorage.setItem(LOGK,JSON.stringify(a.slice(-40)));}catch(_){}}
+try{const r=JSON.parse(sessionStorage.getItem('trMediaRunV4')||localStorage.getItem('trMediaRunV4')||'null');if(r){sessionStorage.removeItem('trMediaRunV4');localStorage.removeItem('trMediaRunV4');const lines=JSON.parse(localStorage.getItem(LOGK)||'[]').slice(-14);
+  document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="card warn"><b>前回の送信は途中でページが読み直されて止まりました。</b><br>この枠をスクリーンショットで送ってください。<pre style="white-space:pre-wrap;font-size:12px;margin:8px 0 0">'+lines.map(x=>String(x).replace(/[<>&]/g,'')).join('\n')+'</pre></div>');}}catch(_){}
+const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+'GB':(b/1e6).toFixed(b<1e7?1:0)+'MB';
+const fmtDur=s=>{s=Math.round(s);return Math.floor(s/60)+'分'+String(s%60).padStart(2,'0')+'秒';};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let user=null,info=null,bitrate=1400000,abort=null;
+
+// ---- ポータルと同じログインを読むだけ（新しく作らない） ----
+const cfg={apiKey:'AIzaSyDthNBZk7aMzCM0kpZ5QIV39gXztVqM4L0',authDomain:'event-base-rebuild.firebaseapp.com',databaseURL:'https://event-base-rebuild-default-rtdb.asia-southeast1.firebasedatabase.app/',projectId:'event-base-rebuild',storageBucket:'event-base-rebuild.firebasestorage.app',messagingSenderId:'1071631357620',appId:'1:1071631357620:web:2cb535d173a9d434f569e1'};
+try{
+  const appMod=await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js');
+  const authMod=await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js');
+  const auths=['eventbase-rebuild','eventbase-rebuild-v22'].map(n=>authMod.getAuth(appMod.getApps().find(a=>a.name===n)||appMod.initializeApp(cfg,n)));
+  await Promise.all(auths.map(a=>a.authStateReady()));
+  const users=auths.map(a=>a.currentUser).filter(Boolean);
+  user=users[0]||null;
+  if(!user){$('login').innerHTML='<span class="ng">この端末ではポータルのログインが見つかりません。</span>';}
+  else{
+    const r=await api('/api/media/mine',{});
+    if(r.ok){$('login').innerHTML='<span class="ok">ログインを確認しました。</span>';$('pickBtn').disabled=false;renderList(r.list);}
+    else $('login').innerHTML='<span class="ng">'+esc(r.error||'承認済みの参加者として確認できませんでした。')+'</span>';
+  }
+}catch(e){$('login').innerHTML='<span class="ng">準備に失敗しました：'+esc(e.message||e)+'</span>';}
+
+async function api(path,body){
+  const t=await user.getIdToken();
+  const r=await fetch(BASE+path,{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json().catch(()=>({ok:false,error:'受付から返事がありません'}));
+}
+if(!('VideoEncoder' in window)||!('VideoDecoder' in window)){$('pickBtn').disabled=true;$('login').insertAdjacentHTML('beforeend','<p class="ng">このブラウザは動画の変換に対応していません（iPhoneはiOS 16.4以降のSafari）。</p>');}
+
+// ---- 選ぶ ----
+$('pickBtn').onclick=()=>$('pick').click();
+$('pick').onchange=async()=>{
+  const f=$('pick').files[0];if(!f)return;
+  $('info').hidden=true;$('setup').hidden=true;
+  try{
+    info=await TRMedia.probe(f);
+    $('iName').textContent=f.name;$('iDur').textContent=fmtDur(info.duration);
+    $('iRes').textContent=info.width+'×'+info.height+'（'+(info.rotation===90||info.rotation===270?'縦':'横')+'）・'+Math.round(info.fps)+'コマ/秒';
+    $('iSize').textContent=fmtMB(f.size);$('iCodec').textContent=info.codec.startsWith('avc')?'H.264':info.codec.startsWith('h')?'HEVC (H.265)':info.codec;
+    $('info').hidden=false;$('setup').hidden=false;showPlan();
+  }catch(e){alert('この動画は読み取れませんでした：'+(e.message||e));}
+};
+$('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;bitrate=+b.dataset.b;[...$('seg').children].forEach(x=>x.classList.toggle('on',x===b));showPlan();};
+function opt(){return Object.assign({},TRMedia.DEFAULTS,{videoBitrate:bitrate});}
+function showPlan(){
+  const p=TRMedia.plan(info,opt());
+  $('plan').textContent=fmtMB(info.file.size)+' → 約'+fmtMB(p.estBytes);
+  $('planWhy').textContent=p.reason+(p.mode==='encode'?'（'+p.tw+'×'+p.th+'）':'');
+  const w=[];if(p.estBytes>opt().maxBytes)w.push('上限（150MB）に収まりません。');if(p.lowQuality)w.push('長い動画のため画質がかなり下がります。');if(info.audioNote)w.push(info.audioNote);
+  $('planWarn').hidden=!w.length;$('planWarn').textContent=w.join(' ');
+  $('go').disabled=p.estBytes>opt().maxBytes;
+}
+
+// ---- 送る ----
+function step(t,r,note){$('step').textContent=t;$('barI').style.width=Math.round((r||0)*100)+'%';if(note)$('stepNote').textContent=note;}
+$('cancel').onclick=()=>abort&&abort.abort();
+$('go').onclick=async()=>{
+  const title=$('title').value.trim();
+  $('setup').hidden=true;$('run').hidden=false;abort=new AbortController();document.getElementById('runLog')?.remove();
+  let wake=null;try{wake=await navigator.wakeLock?.request('screen');}catch(_){}
+  try{localStorage.setItem(LOGK,'[]');const run=JSON.stringify({at:Date.now()});sessionStorage.setItem('trMediaRunV4',run);localStorage.setItem('trMediaRunV4',run);}catch(_){}
+  mlog('開始 '+info.width+'x'+info.height+' '+info.codec+' '+Math.round(info.duration)+'秒 '+Math.round(info.file.size/1e6)+'MB '+(/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'PC')+' '+(navigator.userAgent.match(/OS (\d+_\d+)/)||[''])[0]);
+  try{
+    step('準備中（この端末に合う設定を試しています）',0);
+    const t0=Date.now();
+    const res=await TRMedia.convert(info,Object.assign(opt(),{log:mlog}),r=>step('圧縮中 '+Math.round(r*100)+'%',r),abort.signal);
+    const sec=Math.round((Date.now()-t0)/1000);
+    const out=res.blob;
+    mlog('圧縮完了 '+Math.round(out.size/1e6)+'MB');
+    step('送信の準備',0,'圧縮 '+sec+'秒・'+fmtMB(info.file.size)+' → '+fmtMB(out.size));
+    let thumbId='';
+    try{const tb=await TRMedia.thumbnail(info);const s=await api('/api/media/upload-start',{kind:'thumb',size:tb.size});if(s.ok){await putAll(s.uploadUrl,tb,()=>{});const f=await api('/api/media/upload-finish',{id:s.id});if(f.ok)thumbId=s.id;}}catch(_){}
+    const s=await api('/api/media/upload-start',{kind:'video',size:out.size,name:info.file.name,title,durationMs:Math.round(info.duration*1000),w:res.plan.tw||info.width,h:res.plan.th||info.height});
+    if(!s.ok)throw Error(s.error||'送信を始められませんでした');
+    await putAll(s.uploadUrl,out,r=>step('送信中 '+Math.round(r*100)+'%',r));
+    const f=await api('/api/media/upload-finish',{id:s.id});if(!f.ok)throw Error(f.error||'送信の確認に失敗しました');
+    if(thumbId)await api('/api/media/thumb',{id:s.id,thumb:thumbId});
+    try{const L=JSON.parse(localStorage.getItem(LOGK)||'[]').filter(x=>/試し|調整|やり直し/.test(x)).slice(-8);if(L.length)$('stepNote').insertAdjacentHTML('afterend','<pre id="runLog" style="white-space:pre-wrap;font-size:12px;background:#f7f5ee;border-radius:8px;padding:8px;margin:8px 0 0">'+L.map(x=>String(x).replace(/[<>&]/g,'')).join('\n')+'</pre>');}catch(_){}
+    step('完了',1,'圧縮 '+sec+'秒・'+fmtMB(info.file.size)+' → '+fmtMB(out.size)+'（'+res.plan.reason+'）');
+    const r=await api('/api/media/mine',{});if(r.ok)renderList(r.list);
+  }catch(e){mlog('止まった: '+(e.message||e));step('止まりました',0,e.message||String(e));
+    // 止まったときは記録をその場に出す（スクリーンショットで送れるように）
+    try{const L=JSON.parse(localStorage.getItem(LOGK)||'[]').slice(-12);$('stepNote').insertAdjacentHTML('afterend','<pre id="runLog" style="white-space:pre-wrap;font-size:12px;background:#f7f5ee;border-radius:8px;padding:8px;margin:8px 0 0">'+L.map(x=>String(x).replace(/[<>&]/g,'')).join('\n')+'</pre>');}catch(_){}}
+  finally{try{wake&&wake.release();}catch(_){}try{sessionStorage.removeItem('trMediaRunV4');localStorage.removeItem('trMediaRunV4');}catch(_){}abort=null;$('setup').hidden=false;}
+};
+// 8MBずつ送る。途中で切れたら、届いた所から続ける（最大6回）
+async function putAll(url,blob,onp){
+  const CH=8*1024*1024,N=blob.size;let off=0,fails=0;
+  while(off<N){
+    if(abort&&abort.signal.aborted)throw Error('取り消しました');
+    const end=Math.min(N,off+CH);
+    try{
+      const r=await fetch(url,{method:'PUT',headers:{'Content-Range':'bytes '+off+'-'+(end-1)+'/'+N},body:blob.slice(off,end),signal:abort&&abort.signal});
+      if(r.status===200||r.status===201){onp(1);return;}
+      if(r.status===308){const rg=r.headers.get('Range');off=rg?Number(rg.split('-')[1])+1:0;fails=0;onp(off/N);continue;}
+      throw Error('送信先の返事 '+r.status);
+    }catch(e){
+      if(abort&&abort.signal.aborted)throw Error('取り消しました');
+      if(++fails>6)throw Error('通信が切れたため止まりました。もう一度送ってください。');
+      await new Promise(r=>setTimeout(r,1500*fails));
+      try{const q=await fetch(url,{method:'PUT',headers:{'Content-Range':'bytes */'+N}});if(q.status===200||q.status===201){onp(1);return;}const rg=q.headers.get('Range');off=rg?Number(rg.split('-')[1])+1:0;}catch(_){}
+    }
+  }
+}
+
+// ---- 一覧（再生を押すまで本体は読まない） ----
+function renderList(list){
+  if(!list||!list.length){$('list').innerHTML='<p class="note">まだありません。</p>';return;}
+  const v=list.filter(x=>x.kind==='video');
+  $('list').innerHTML=v.map(x=>'<div class="item" data-id="'+esc(x.id)+'"><img class="th" alt="" data-th="'+esc(x.thumb)+'">'+
+    '<div><b>'+esc(x.title||x.name||'（タイトルなし）')+'</b><small>'+(x.title&&x.name?'元の名前：'+esc(x.name)+'<br>':'')+fmtMB(x.size)+'・'+fmtDur(x.durationMs/1000)+'・'+new Date(x.createdAt).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</small>'+
+    (x.status==='expired'?'<small>保存期間終了のため削除されました</small>':'<small>'+new Date(x.expiresAt).toLocaleDateString('ja-JP')+'まで保存</small><div class="row"><button data-play>▶ 再生</button><button data-dl>保存</button></div>')+
+    '</div></div>').join('');
+  $('list').querySelectorAll('img[data-th]').forEach(async img=>{const th=img.dataset.th;if(!th)return;const t=await api('/api/media/ticket',{id:th});if(t.ok)img.src=t.url;});
+}
+$('list').onclick=async e=>{
+  const it=e.target.closest('.item');if(!it)return;const id=it.dataset.id;
+  if(e.target.closest('[data-play]')){
+    const t=await api('/api/media/ticket',{id});if(!t.ok){alert(t.error||'再生できません');return;}
+    let v=it.querySelector('video');if(!v){v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='none';it.lastElementChild.appendChild(v);}
+    v.src=t.url;v.play().catch(()=>{});
+  }
+  if(e.target.closest('[data-dl]')){
+    const t=await api('/api/media/ticket',{id});if(!t.ok){alert(t.error||'保存できません');return;}
+    const title=it.querySelector('b').textContent;location.href=t.url+'&dl='+encodeURIComponent(title);
+  }
+};
+</script>
+</body></html>
