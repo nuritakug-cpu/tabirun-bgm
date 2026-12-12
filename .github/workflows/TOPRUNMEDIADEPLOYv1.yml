@@ -1,0 +1,340 @@
+name: TOP RUN Media Deploy v1
+# v1 2026-12-12: 動画・ファイルの受付係（Cloudflare Worker: top-run-media）を出す。
+#   鍵は GitHub の Secrets「FIREBASE_SERVICE_ACCOUNT」から Worker の秘密として入れる（画面やログには出さない）。
+#   1回目は publish を OFF のまま実行（組み立ての確認だけ）。緑になったら publish を ON にして実行。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Deploy to Cloudflare (first run false)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: top-run-media
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare worker files
+        run: |
+          mkdir -p media && cd media
+          cat > worker.js <<'EOF_WORKER'
+          /* TOP RUN MEDIA 受付係 v1（Cloudflare Worker: top-run-media）
+             ・動画/ファイルの本体は Firebase Cloud Storage（event-base-rebuild.firebasestorage.app, US-WEST1）に置く。
+             ・Storage のルールは「誰も読み書きできない」のまま。本体の出し入れは必ずこの受付係を通る。
+             ・送る前・見る前に「承認済みの参加者か」を確かめる（ポータルと同じ判定：profiles と memberAccess）。
+             ・月の配信量・送信量・保存量を数え、上限を超えたら新しい送信や再生を止める（チャットなど他の機能には触れない）。
+             ・鍵（サービスアカウント）は環境の秘密 FIREBASE_SERVICE_ACCOUNT からだけ読む。記録やログに出さない。
+             ・動画の中身を解析しない。外部の解析サービスに送らない。 */
+          const ALLOWED_ORIGIN='https://nuritakug-cpu.github.io';
+          const PROJECT='event-base-rebuild';
+          const DB='https://event-base-rebuild-default-rtdb.asia-southeast1.firebasedatabase.app';
+          const BUCKET='event-base-rebuild.firebasestorage.app';
+          const ROOT='portalCommon/topRun/';
+          const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+          const TE=new TextEncoder();
+          // 初期の上限（管理者が mediaConfig で変えられる。ここに書いた値は「何も設定がないとき」の安全側の値）
+          const DEFAULTS={
+            videoMaxMB:150,fileMaxMB:50,photoMaxMB:8,
+            videoDays:30,fileDays:90,photoDays:90,
+            monthEgressGB:80,      // 無料分（月100GB）に収まるように
+            monthUploadGB:30,
+            storedGB:4.5,          // 無料分（5GB）に収まるように
+            userMonthUploadGB:3,   // 1人あたり 月の送信量
+            warnRatio:0.8,
+            paused:false           // true なら新しい送信・再生を止める（管理者用）
+          };
+          const FILE_TYPES={ // 拡張子 → 送るときの種類（これ以外は受け付けない）
+            pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',
+            ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain'
+          };
+
+          // ---------- 共通 ----------
+          function cors(req){
+            const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
+            if(req.headers.get('Origin')===ALLOWED_ORIGIN){h['Access-Control-Allow-Origin']=ALLOWED_ORIGIN;h['Access-Control-Allow-Headers']='Authorization, Content-Type';h['Access-Control-Allow-Methods']='GET, POST, OPTIONS';}
+            return h;
+          }
+          const json=(body,status,h)=>new Response(JSON.stringify(body),{status,headers:h});
+          const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+          const fromB64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+          const month=(t=Date.now())=>{const d=new Date(t+9*3600e3);return d.getUTCFullYear()*100+d.getUTCMonth()+1;}; // 日本時間の月
+          const newId=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return 'm'+b64u(a);};
+
+          // ---------- 鍵（サービスアカウント）で Google に入る ----------
+          let SA=null,accessTok=null,accessExp=0;
+          function sa(env){
+            if(SA)return SA;
+            const raw=env.FIREBASE_SERVICE_ACCOUNT;if(!raw)throw Error('Service account not configured');
+            const j=JSON.parse(raw);
+            if(j.project_id!==PROJECT||!j.client_email||!j.private_key)throw Error('Service account mismatch');
+            SA=j;return SA;
+          }
+          async function signKey(env){
+            const pem=sa(env).private_key.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'');
+            return crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+          }
+          async function google(env){
+            if(accessTok&&Date.now()<accessExp-60000)return accessTok;
+            const s=sa(env),now=Math.floor(Date.now()/1000);
+            const head=b64u(TE.encode(JSON.stringify({alg:'RS256',typ:'JWT'})));
+            const claim=b64u(TE.encode(JSON.stringify({iss:s.client_email,scope:'https://www.googleapis.com/auth/devstorage.read_write https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600})));
+            const sig=b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',await signKey(env),TE.encode(head+'.'+claim)));
+            const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion='+head+'.'+claim+'.'+sig});
+            if(!r.ok)throw Error('Google token unavailable');
+            const j=await r.json();accessTok=j.access_token;accessExp=Date.now()+(j.expires_in||3600)*1000;return accessTok;
+          }
+          async function dbGet(env,path){
+            const r=await fetch(DB+'/'+path+'.json?access_token='+encodeURIComponent(await google(env)),{cache:'no-store'});
+            if(!r.ok)throw Error('DB read failed');return r.json();
+          }
+          async function dbPatch(env,path,obj){
+            const r=await fetch(DB+'/'+path+'.json?access_token='+encodeURIComponent(await google(env)),{method:'PATCH',body:JSON.stringify(obj)});
+            if(!r.ok)throw Error('DB write failed');
+          }
+          async function dbAdd(env,path,fields){ // 数を足す（同時に来ても数え漏れしない）
+            const o={};for(const [k,v] of Object.entries(fields))o[k]={'.sv':{increment:v}};
+            return dbPatch(env,path,o);
+          }
+
+          // ---------- 本人確認（ポータルと同じ判定） ----------
+          let jwks=null,jwksExp=0;
+          async function verifyUser(req){
+            const tok=/^Bearer ([A-Za-z0-9._-]{100,8000})$/.exec(req.headers.get('Authorization')||'')?.[1];if(!tok)throw Error('No token');
+            const [h,b,s]=tok.split('.');const head=JSON.parse(new TextDecoder().decode(fromB64u(h))),body=JSON.parse(new TextDecoder().decode(fromB64u(b)));
+            const now=Math.floor(Date.now()/1000);
+            if(head.alg!=='RS256'||body.aud!==PROJECT||body.iss!=='https://securetoken.google.com/'+PROJECT||!/^[-A-Za-z0-9_]{1,128}$/.test(body.sub||'')||!(body.exp>now)||!(body.iat<=now+60))throw Error('Bad token');
+            if(!jwks||Date.now()>jwksExp){const r=await fetch(JWKS);jwks=(await r.json()).keys;jwksExp=Date.now()+3600e3;}
+            const jwk=jwks.find(k=>k.kid===head.kid);if(!jwk)throw Error('Unknown key');
+            const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+            if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,fromB64u(s),TE.encode(h+'.'+b)))throw Error('Bad signature');
+            return body.sub;
+          }
+          const approvedCache=new Map(); // uid -> {ok,role,at}  5分だけ覚える（取り消しは最長5分で効く）
+          async function person(env,uid){
+            const c=approvedCache.get(uid);if(c&&Date.now()-c.at<300000)return c;
+            const [profile,role,access]=await Promise.all([dbGet(env,'profiles/'+uid+'/profileId'),dbGet(env,'portalRoles/'+uid),dbGet(env,ROOT+'memberAccess/'+uid)]);
+            let res={ok:false,role:'none',at:Date.now()};
+            if(typeof profile==='string'&&profile){
+              if(role&&(role.role==='developer'||role.role==='admin'))res={ok:true,role:role.role,at:Date.now()};
+              else if(access&&access.active===true&&access.profileId===profile)res={ok:true,role:'participant',at:Date.now()};
+            }
+            approvedCache.set(uid,res);return res;
+          }
+
+          // ---------- 上限 ----------
+          let cfgCache=null,cfgAt=0,useCache=null,useAt=0;
+          async function config(env){if(!cfgCache||Date.now()-cfgAt>60000){const v=await dbGet(env,ROOT+'mediaConfig').catch(()=>null);cfgCache=Object.assign({},DEFAULTS,v&&typeof v==='object'?v:{});cfgAt=Date.now();}return cfgCache;}
+          async function usage(env,fresh){
+            if(fresh||!useCache||Date.now()-useAt>30000){
+              const [m,st]=await Promise.all([dbGet(env,ROOT+'mediaUsage/'+month()),dbGet(env,ROOT+'mediaUsage/stored')]);
+              useCache={egress:m?.egress||0,upload:m?.upload||0,plays:m?.plays||0,stored:st?.bytes||0};useAt=Date.now();
+            }
+            return useCache;
+          }
+          const GB=1e9;
+
+          // ---------- 再生用の札（3時間・その人・そのファイルだけ） ----------
+          async function ticketKey(env){const h=await crypto.subtle.digest('SHA-256',TE.encode('tr-media-ticket|'+sa(env).private_key));return crypto.subtle.importKey('raw',h,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
+          async function makeTicket(env,id,uid){const exp=Math.floor(Date.now()/1000)+3*3600;const p=id+'.'+uid+'.'+exp;const s=b64u(await crypto.subtle.sign('HMAC',await ticketKey(env),TE.encode(p)));return b64u(TE.encode(p))+'.'+s;}
+          async function readTicket(env,t,id){
+            const [p64,s]=String(t||'').split('.');if(!p64||!s)return null;
+            const p=new TextDecoder().decode(fromB64u(p64));const [tid,uid,exp]=p.split('.');
+            if(tid!==id||!(Number(exp)>Date.now()/1000))return null;
+            if(!await crypto.subtle.verify('HMAC',await ticketKey(env),fromB64u(s),TE.encode(p)))return null;
+            return uid;
+          }
+
+          // ---------- 受付 ----------
+          async function uploadStart(req,env,h){
+            const uid=await verifyUser(req);const me=await person(env,uid);if(!me.ok)return json({ok:false,error:'承認済みの参加者だけが送れます'},403,h);
+            const b=await req.json();const cfg=await config(env);
+            if(cfg.paused)return json({ok:false,error:'今は新しい送信を止めています（運営の設定）'},503,h);
+            const kind=b.kind,size=Number(b.size);
+            const ext=String(b.ext||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,6);
+            let mime,maxMB,days;
+            if(kind==='video'){mime='video/mp4';maxMB=cfg.videoMaxMB;days=cfg.videoDays;}
+            else if(kind==='thumb'||kind==='photo'){mime='image/jpeg';maxMB=kind==='thumb'?1:cfg.photoMaxMB;days=kind==='thumb'?cfg.videoDays:cfg.photoDays;}
+            else if(kind==='file'){mime=FILE_TYPES[ext];maxMB=cfg.fileMaxMB;days=cfg.fileDays;if(!mime)return json({ok:false,error:'このファイルの種類は送れません'},400,h);}
+            else return json({ok:false,error:'種類が正しくありません'},400,h);
+            if(!(size>0&&size<=maxMB*1e6))return json({ok:false,error:'容量が上限（'+maxMB+'MB）を超えています'},413,h);
+            const u=await usage(env,true);
+            if(u.upload+size>cfg.monthUploadGB*GB)return json({ok:false,error:'今月の送信量の上限に達しました'},429,h);
+            if(u.stored+size>cfg.storedGB*GB)return json({ok:false,error:'保存できる量の上限に達しました'},429,h);
+            const mine=await dbGet(env,ROOT+'mediaUsage/'+month()+'/byUser/'+uid).catch(()=>0)||0;
+            if(mine+size>cfg.userMonthUploadGB*GB)return json({ok:false,error:'今月のあなたの送信量の上限に達しました'},429,h);
+            const id=newId(),path='chatMedia/'+id+'/'+(kind==='file'?'file.'+ext:kind==='video'?'video.mp4':kind+'.jpg');
+            const r=await fetch('https://storage.googleapis.com/upload/storage/v1/b/'+BUCKET+'/o?uploadType=resumable&ifGenerationMatch=0&name='+encodeURIComponent(path),{
+              method:'POST',headers:{Authorization:'Bearer '+await google(env),'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':mime,'X-Upload-Content-Length':String(size),Origin:ALLOWED_ORIGIN},
+              body:JSON.stringify({name:path,contentType:mime,cacheControl:'private, max-age=0',metadata:{uid,kind}})});
+            const url=r.headers.get('Location');if(!r.ok||!url)return json({ok:false,error:'保存場所の準備に失敗しました'},502,h);
+            const now=Date.now();
+            await dbPatch(env,ROOT+'mediaFiles/'+id,{uid,kind,mime,ext:kind==='file'?ext:(kind==='video'?'mp4':'jpg'),size,path,status:'uploading',createdAt:now,expiresAt:now+days*86400e3,
+              name:String(b.name||'').slice(0,120),title:String(b.title||'').slice(0,80),durationMs:Math.max(0,Math.round(Number(b.durationMs)||0)),w:b.w|0,h:b.h|0});
+            return json({ok:true,id,uploadUrl:url,expiresAt:now+days*86400e3},200,h);
+          }
+          async function uploadFinish(req,env,h){
+            const uid=await verifyUser(req);const b=await req.json();const id=String(b.id||'');
+            if(!/^m[A-Za-z0-9_-]{10,30}$/.test(id))return json({ok:false},400,h);
+            const rec=await dbGet(env,ROOT+'mediaFiles/'+id);
+            if(!rec||rec.uid!==uid)return json({ok:false,error:'見つかりません'},404,h);
+            if(rec.status==='ready')return json({ok:true,id,already:true},200,h);
+            const r=await fetch('https://storage.googleapis.com/storage/v1/b/'+BUCKET+'/o/'+encodeURIComponent(rec.path),{headers:{Authorization:'Bearer '+await google(env)}});
+            if(!r.ok)return json({ok:false,error:'まだ届いていません'},409,h);
+            const meta=await r.json();
+            if(Number(meta.size)!==rec.size||meta.contentType!==rec.mime){await deleteObject(env,rec.path);await dbPatch(env,ROOT+'mediaFiles/'+id,{status:'rejected'});return json({ok:false,error:'届いた内容が合いません'},400,h);}
+            // 中身の最初の数バイトで形式を確かめる（名前だけで判断しない）
+            if(!await magicOk(env,rec)){await deleteObject(env,rec.path);await dbPatch(env,ROOT+'mediaFiles/'+id,{status:'rejected'});return json({ok:false,error:'ファイルの中身が種類と合いません'},400,h);}
+            await dbPatch(env,ROOT+'mediaFiles/'+id,{status:'ready',readyAt:Date.now()});
+            await dbAdd(env,ROOT+'mediaUsage/'+month(),{upload:rec.size,uploads:1});
+            await dbAdd(env,ROOT+'mediaUsage/'+month()+'/byUser',{[uid]:rec.size});
+            await dbAdd(env,ROOT+'mediaUsage/stored',{bytes:rec.size});
+            return json({ok:true,id},200,h);
+          }
+          async function magicOk(env,rec){
+            const r=await fetch('https://storage.googleapis.com/storage/v1/b/'+BUCKET+'/o/'+encodeURIComponent(rec.path)+'?alt=media',{headers:{Authorization:'Bearer '+await google(env),Range:'bytes=0-15'}});
+            const a=new Uint8Array(await r.arrayBuffer());const s=String.fromCharCode(...a);
+            if(rec.mime==='video/mp4')return s.slice(4,8)==='ftyp';
+            if(rec.mime==='image/jpeg')return a[0]===0xff&&a[1]===0xd8;
+            if(rec.ext==='pdf')return s.startsWith('%PDF');
+            if(['docx','xlsx','pptx'].includes(rec.ext))return a[0]===0x50&&a[1]===0x4b;
+            if(['doc','xls','ppt'].includes(rec.ext))return a[0]===0xd0&&a[1]===0xcf;
+            if(['csv','txt'].includes(rec.ext))return !/<(script|html|svg|iframe)/i.test(s)&&!a.slice(0,16).some(x=>x===0);
+            return false;
+          }
+          async function ticket(req,env,h){
+            const uid=await verifyUser(req);const me=await person(env,uid);if(!me.ok)return json({ok:false,error:'承認済みの参加者だけが見られます'},403,h);
+            const b=await req.json();const id=String(b.id||'');if(!/^m[A-Za-z0-9_-]{10,30}$/.test(id))return json({ok:false},400,h);
+            const rec=await dbGet(env,ROOT+'mediaFiles/'+id);
+            if(!rec||rec.status!=='ready')return json({ok:false,error:rec&&rec.status==='expired'?'保存期間が終わったため削除されました':'見つかりません'},404,h);
+            const cfg=await config(env),u=await usage(env);
+            if(cfg.paused||u.egress>=cfg.monthEgressGB*GB)return json({ok:false,error:'今月の再生できる量の上限に達したため、動画・ファイルの再生を止めています'},429,h);
+            const base=new URL(req.url).origin;
+            return json({ok:true,url:base+'/m/'+id+'?t='+await makeTicket(env,id,uid),size:rec.size,mime:rec.mime},200,h);
+          }
+          function safeName(s,ext){
+            let n=String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().slice(0,60)||'toprun';
+            if(!n.toLowerCase().endsWith('.'+ext))n+='.'+ext;return n;
+          }
+          async function serve(req,env,id){
+            const url=new URL(req.url);
+            const base={'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=600','Content-Security-Policy':"default-src 'none'; sandbox",'Access-Control-Allow-Origin':ALLOWED_ORIGIN,'Access-Control-Expose-Headers':'Content-Range, Content-Length, Accept-Ranges'};
+            const uid=await readTicket(env,url.searchParams.get('t'),id);
+            if(!uid)return new Response('expired',{status:403,headers:base});
+            const me=await person(env,uid);if(!me.ok)return new Response('forbidden',{status:403,headers:base});
+            const rec=await dbGet(env,ROOT+'mediaFiles/'+id);if(!rec||rec.status!=='ready')return new Response('gone',{status:410,headers:base});
+            const cfg=await config(env),u=await usage(env);
+            if(cfg.paused||u.egress>=cfg.monthEgressGB*GB)return new Response('limit',{status:429,headers:base});
+            const range=req.headers.get('Range');
+            const r=await fetch('https://storage.googleapis.com/storage/v1/b/'+BUCKET+'/o/'+encodeURIComponent(rec.path)+'?alt=media',{headers:Object.assign({Authorization:'Bearer '+await google(env)},range?{Range:range}:{})});
+            if(!(r.status===200||r.status===206))return new Response('unavailable',{status:502,headers:base});
+            const len=Number(r.headers.get('Content-Length')||0);
+            // 実際に渡す量を数える（途中でやめた分も多めに数える＝安全側）
+            const p=dbAdd(env,ROOT+'mediaUsage/'+month(),{egress:len,...(range&&!/^bytes=0-/.test(range)?{}:{plays:1})}).catch(()=>{});
+            if(useCache)useCache.egress+=len;
+            const headers=Object.assign({},base,{'Content-Type':rec.mime,'Accept-Ranges':'bytes'});
+            if(r.headers.get('Content-Range'))headers['Content-Range']=r.headers.get('Content-Range');
+            if(len)headers['Content-Length']=String(len);
+            const dl=url.searchParams.get('dl');
+            const inline=!dl&&(rec.mime==='video/mp4'||rec.mime==='image/jpeg'||rec.mime==='application/pdf');
+            const fname=safeName(dl||rec.title||rec.name,rec.ext);
+            headers['Content-Disposition']=(inline?'inline':'attachment')+"; filename=\"toprun."+rec.ext+"\"; filename*=UTF-8''"+encodeURIComponent(fname);
+            return {response:new Response(r.body,{status:r.status,headers}),wait:p};
+          }
+          async function mine(req,env,h){ // 試作ページ用：自分が送ったもの
+            const uid=await verifyUser(req);const me=await person(env,uid);if(!me.ok)return json({ok:false},403,h);
+            const all=await dbGet(env,ROOT+'mediaFiles')||{};
+            const list=Object.entries(all).filter(([,v])=>v&&v.uid===uid&&v.status!=='uploading').map(([id,v])=>({id,kind:v.kind,status:v.status,size:v.size,title:v.title||'',name:v.name||'',createdAt:v.createdAt,expiresAt:v.expiresAt,durationMs:v.durationMs||0,w:v.w||0,h:v.h||0,thumb:v.thumb||''}))
+              .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30);
+            return json({ok:true,list},200,h);
+          }
+          async function setThumb(req,env,h){
+            const uid=await verifyUser(req);const b=await req.json();const id=String(b.id||''),th=String(b.thumb||'');
+            const rec=await dbGet(env,ROOT+'mediaFiles/'+id),t=await dbGet(env,ROOT+'mediaFiles/'+th);
+            if(!rec||rec.uid!==uid||!t||t.uid!==uid||t.kind!=='thumb'||t.status!=='ready')return json({ok:false},400,h);
+            await dbPatch(env,ROOT+'mediaFiles/'+id,{thumb:th});return json({ok:true},200,h);
+          }
+          async function adminUsage(req,env,h){
+            const uid=await verifyUser(req);const me=await person(env,uid);if(!(me.role==='developer'||me.role==='admin'))return json({ok:false},403,h);
+            const cfg=await config(env),u=await usage(env,true);
+            return json({ok:true,month:month(),usage:u,config:cfg},200,h);
+          }
+          async function deleteObject(env,path){await fetch('https://storage.googleapis.com/storage/v1/b/'+BUCKET+'/o/'+encodeURIComponent(path),{method:'DELETE',headers:{Authorization:'Bearer '+await google(env)}});}
+          // 毎日：期限が来た本体を消す（タイトル・コメントなどの記録は残す）。送りかけて放置された分も片付ける。
+          async function cleanup(env){
+            const all=await dbGet(env,ROOT+'mediaFiles')||{};const now=Date.now();
+            for(const [id,v] of Object.entries(all)){
+              if(!v)continue;
+              const expired=v.status==='ready'&&v.expiresAt<now;
+              const stale=(v.status==='uploading'||v.status==='rejected')&&now-v.createdAt>86400e3;
+              if(!expired&&!stale)continue;
+              try{await deleteObject(env,v.path);}catch(_){continue;}
+              await dbPatch(env,ROOT+'mediaFiles/'+id,{status:expired?'expired':'abandoned',deletedAt:now});
+              if(expired)await dbAdd(env,ROOT+'mediaUsage/stored',{bytes:-v.size});
+            }
+          }
+          export default {
+            async fetch(req,env,ctx){
+              const url=new URL(req.url),h=cors(req);
+              if(req.method==='OPTIONS')return new Response(null,{status:req.headers.get('Origin')===ALLOWED_ORIGIN?204:403,headers:h});
+              try{
+                const m=/^\/m\/(m[A-Za-z0-9_-]{10,30})$/.exec(url.pathname);
+                if(m&&req.method==='GET'){const r=await serve(req,env,m[1]);if(r instanceof Response)return r;ctx.waitUntil(r.wait);return r.response;}
+                if(req.method!=='POST'&&url.pathname!=='/api/media/health')return json({ok:false},405,h);
+                if(url.pathname==='/api/media/health')return json({ok:true,v:1},200,h);
+                if(req.headers.get('Origin')!==ALLOWED_ORIGIN)return json({ok:false},403,h);
+                if(url.pathname==='/api/media/upload-start')return await uploadStart(req,env,h);
+                if(url.pathname==='/api/media/upload-finish')return await uploadFinish(req,env,h);
+                if(url.pathname==='/api/media/ticket')return await ticket(req,env,h);
+                if(url.pathname==='/api/media/mine')return await mine(req,env,h);
+                if(url.pathname==='/api/media/thumb')return await setThumb(req,env,h);
+                if(url.pathname==='/api/media/usage')return await adminUsage(req,env,h);
+                return json({ok:false},404,h);
+              }catch(e){
+                const msg=String(e&&e.message||e);
+                const auth=/token|key|signature/i.test(msg);
+                return json({ok:false,error:auth?'ログインを確認できません':'受付で問題が起きました'},auth?401:500,h);
+              }
+            },
+            async scheduled(event,env,ctx){ctx.waitUntil(cleanup(env));}
+          };
+
+          EOF_WORKER
+          cat > wrangler.jsonc <<'EOF_WRANGLER'
+          {
+            "name": "top-run-media",
+            "main": "./worker.js",
+            "compatibility_date": "2026-11-01",
+            "workers_dev": true,
+            "triggers": { "crons": ["0 18 * * *"] },
+            "observability": { "enabled": false }
+          }
+          EOF_WRANGLER
+          printf '{"private":true,"type":"module","devDependencies":{"wrangler":"4.0.0"}}' > package.json
+          node --check worker.js 2>/dev/null || (cp worker.js w.mjs && node --check w.mjs)
+      - name: Check secrets exist
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$SA" || (echo "FIREBASE_SERVICE_ACCOUNT がありません" && exit 1)
+          node -e "const j=JSON.parse(process.env.SA);if(j.project_id!=='event-base-rebuild'||!j.private_key||!j.client_email){console.error('鍵の中身が event-base-rebuild のものではありません');process.exit(1)}console.log('key ok')"
+      - name: Install
+        working-directory: media
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Dry run
+        working-directory: media
+        run: npx wrangler deploy --dry-run
+      - name: Deploy to Cloudflare
+        if: ${{ inputs.publish }}
+        working-directory: media
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npx wrangler deploy
+          printf '%s' "$SA" | npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
