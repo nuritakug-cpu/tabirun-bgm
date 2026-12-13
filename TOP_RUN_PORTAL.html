@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v538 | 2026-12-13 | Parent v537。Rules v533・受付係 v3 のまま。Android で「Decoder error」（元の動画の読み解きが途中で止まる）→ 変換・確認とも、端末の部品（ハードウェア）で止まったらソフトでの読み解きに切り替えて自動でやり直す。止まったコマの位置を記録に残す（以前は「closed codec」という二次的な表示しか出なかった）。速さ：(1)「軽め」でも元がもともと軽い動画（H.264・1080p以下・約6.5Mbps以下）は作り直さずにそのまま送る。(2) 作り直していない動画の確認は、並び・長さ・音声の照合＋最初と最後の約2秒の再生（全部のコマの再生はしない）。(3) 試し変換を約2.5秒分→約1.5秒分に。 -->
 <!-- TOP RUN PORTAL v537 | 2026-12-13 | Parent v536。Rules v533・受付係 v3 のまま。再生画面に「画面いっぱい」ボタン：動画と画面の形が違って左右（上下）に黒い帯が出るとき、帯がなくなるまで大きくする（はみ出す所は切れる）。もう一度押すと「全体を表示」に戻る。この画面を開いている間は選んだ表示を覚える。 -->
 <!-- TOP RUN PORTAL v536 | 2026-12-13 | Parent v535。Rules v533・受付係 v3 のまま。再生画面：(1) 再生を押した瞬間に開いて、Android などは本当の全画面（上のお知らせの帯も消える）にし、横長の動画は横向きにする。「全画面」を押すと通常表示に戻る。(2) いつも映像を画面いっぱいに使い、操作は映像の上に重ねる（タップで隠せる）。(3) 「全画面」ボタン：Android は全画面の出入り、iPhone は動画だけの全画面（iPhone の再生画面）。(4) 回転・全画面の出入りで画面の大きさが変わったら必ず映像の大きさを合わせ直す（大きなスマホで横が切れる不具合の対策）。 -->
 <!-- TOP RUN PORTAL v535 | 2026-12-13 | Parent v534。Rules v533 のまま。受付係 v3 が必要（v2 のままでも送れるが、届いた中身の照合・アーカイブは v3 から）。(1) 動画の送り方を選べる：「きれい（おすすめ）」＝今まで通り（H.264・1080p以下・150MB以内は作り直さない、それ以外は720p・最大4Mbps）、「軽め（早く送れる）」＝720p・最大2Mbps。(2) 送る前の確認：作った動画を読み直して、コマの数・長さ・音声を元と比べ、全部のコマを実際に再生できるか確かめる。問題があれば送らない（壊れた動画を送らない）。元の動画を最後まで読み取れないときも止める。届いた中身が送ったものと同じか CRC32C で受付が照合（ファイルも）。(3) 進み具合を「① 変換（読み込み）② 確認 ③ 送信」の段階で表示し、段階ごとの％と残りの目安を出す。見本づくりは15秒で打ち切り。止まったときは理由・「軽めで送り直す」「記録をコピー」。(4) 公開期間が終わった動画・ファイルは「公開期間が終わりました（保存されています）」と表示（受付係 v3 で本体を消さずに保存）。(5) 再生画面：読み込みが止まったら「もう一度読み込む」。 -->
@@ -7698,7 +7699,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v537</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v538</b></div>
   </div>
 </div>
 
@@ -7992,7 +7993,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v537</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v538</b></div>
   </div>
 </div>
 
@@ -41588,7 +41589,8 @@ function plan(info,opt){
   const remuxBytes=audioBytes+info.video.samples.reduce((n,s)=>n+s.size,0);
   // 軽め（opt.light）：720p以下で、もともと軽い動画だけそのまま。それ以外は720p・軽めの設定に変換して早く送れるようにする
   const srcBps=remuxBytes*8/Math.max(0.1,info.duration);
-  const copyOk=opt.light?(h264&&short<=720&&srcBps<=opt.videoBitrate*1.3):(h264&&short<=1080);
+  // v3: 軽めでも、元がもともと軽い（H.264・1080p以下・約6.5Mbps以下）なら作り直さずにそのまま送る（その方が早い）
+  const copyOk=opt.light?(h264&&short<=1080&&srcBps<=6500000):(h264&&short<=1080);
   if(copyOk&&remuxBytes*1.02<=limit)return {mode:'copy',estBytes:Math.round(remuxBytes*1.01),reason:'元の画質のまま（作り直しなし）'};
   const scale=Math.min(1,opt.targetShort/short);
   const tw=Math.max(2,Math.round(info.width*scale/2)*2),th=Math.max(2,Math.round(info.height*scale/2)*2);
@@ -41625,6 +41627,12 @@ async function readSamples(file,samples,from,to){
   return out;
 }
 // 先頭から count コマを変換する（試しにも本番にも使う）。一度に持つコマは数枚だけ。
+// v3: 元の動画を読み解く部品（デコーダー）が止まったときの知らせ。どのコマの辺りかを残す。
+function decErr(e,fed,done,info){
+  const s=info.video.samples[Math.max(0,fed-1)]||{};
+  const x=Error('元の動画の読み解きが止まりました（'+fed+'コマ目の辺り・'+(info.__decHw==='prefer-software'?'ソフト':'端末の部品')+'）：'+String(e&&e.message||e).slice(0,80));
+  x.decoder=true;x.detail='fed='+fed+' done='+done+' key='+!!s.key+' size='+(s.size||0);return x;
+}
 async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,watch){
   const v=info.video,ts=v.timescale,S=v.samples,N=Math.min(count,S.length);
   const usToCts=new Map();const out=[];let desc=null,err=null,bytes=0,done=0;
@@ -41641,11 +41649,11 @@ async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,wat
         const key=us-lastKeyUs>=2000000;if(key)lastKeyUs=us;
         if(key)enc.encode(vf,{keyFrame:true});else enc.encode(vf);vf.close();
       }catch(e){err=e;}finally{frame.close();done++;}
-    },error:e=>{err=e;}});
-  dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description,optimizeForLatency:false});
+    },error:e=>{err=decErr(e,fed,done,info);}});
+  dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description,optimizeForLatency:false,hardwareAcceleration:info.__decHw||'no-preference'});
   const wait=()=>new Promise(r=>setTimeout(r,4));
   const stop=m=>{try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw Error(m);};
-  let lastLog=0;const BATCH=30;
+  let lastLog=0,fed=0;const BATCH=30;
   try{
     for(let i=0;i<N;i+=BATCH){
       if(signal&&signal.aborted)stop('取り消しました');
@@ -41655,8 +41663,8 @@ async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,wat
         while(dec.decodeQueueSize>2||enc.encodeQueueSize>2||((i+k)-done>8&&(dec.decodeQueueSize>0||(i+k)-done>32))){
           await wait();if(err)throw err;if(signal&&signal.aborted)stop('取り消しました');}
         const s=S[i+k];const us=Math.round(s.cts*1e6/ts);usToCts.set(us,s.cts);
-        dec.decode(new EncodedVideoChunk({type:s.key?'key':'delta',timestamp:us,data:datas[k]}));
-        datas[k]=null;
+        try{dec.decode(new EncodedVideoChunk({type:s.key?'key':'delta',timestamp:us,data:datas[k]}));}catch(x){await new Promise(r=>setTimeout(r,60));throw err||decErr(x,fed,done,info);} // 部品が先に閉じて、止まった知らせが後から来ることがある
+        fed=i+k+1;datas[k]=null;
       }
       if(limitBytes&&bytes>limitBytes){const e=Error('OVER');e.over={bps:bytes*8/Math.max(0.5,out.length/(watch?watch.fps:30)),keys:out.filter(o=>o.key).length,frames:out.length};try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw e;}
       if(onProgress)onProgress(Math.min(0.99,done/N));
@@ -41667,7 +41675,7 @@ async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,wat
         if(bps>watch.target*watch.ratio){const keys=out.filter(o=>o.key).length;const e=Error('OVER');e.over={bps,keys,frames:out.length};try{dec.close();}catch(_){}try{enc.close();}catch(_){}throw e;}
       }
     }
-    await dec.flush();await enc.flush();
+    try{await dec.flush();}catch(x){await new Promise(r=>setTimeout(r,60));throw err||decErr(x,fed,done,info);}await enc.flush();
   }finally{try{dec.close();}catch(_){}try{enc.close();}catch(_){}}
   if(err)throw err;
   if(!desc)throw Error('変換の設定を受け取れませんでした');
@@ -41689,10 +41697,14 @@ async function convert(info,opt,onProgress,signal){
   const fpsReal=N/Math.max(0.1,info.duration);
   // ① 最初の約2秒だけ試しに変換して、実際の容量を測る。指定より大きくなる設定は使わない。
   const cands=await encoderCandidates(p.tw,p.th,p.vbps,info.fps);
-  const trialN=Math.min(N,Math.max(30,Math.round(fpsReal*2.5)));
+  // v3: 端末の部品（ハードウェア）での読み解きが止まったら、ソフトでの読み解きに切り替えて1回だけやり直す
+  const er=async(...a)=>{try{return await encodeRange(...a);}catch(e){
+      if(e&&e.decoder&&info.__decHw!=='prefer-software'){log('止まった '+e.message+' '+e.detail+' → ソフトで読み解いてやり直す');info.__decHw='prefer-software';onProgress&&onProgress(0);return await encodeRange(...a);}
+      if(e&&e.decoder)log('止まった '+e.message+' '+e.detail);throw e;}};
+  const trialN=Math.min(N,Math.max(30,Math.round(fpsReal*1.5))); // v3: 試しは約1.5秒分（早く始めるため。ずれは本番の見張りで直す）
   let chosen=null,best=null;
   for(const c of cands){
-    const r=await encodeRange(info,p,c,trialN,null,signal,log);
+    const r=await er(info,p,c,trialN,null,signal,log);
     const bps=r.bytes*8/Math.max(0.2,trialN/fpsReal);
     log('試し '+c.codec+' '+(c.bitrateMode||'-')+'/'+(c.latencyMode||'-')+' → '+Math.round(bps/1000)+'kbps（目標'+Math.round(p.vbps/1000)+'）コマ'+r.out.length+'/'+trialN);
     if(r.out.length!==trialN){log('→ コマを間引くので使わない');continue;}
@@ -41710,7 +41722,7 @@ async function convert(info,opt,onProgress,signal){
     let c=best.cfg,bps=best.bps;
     for(let t=0;t<3&&bps>p.vbps*1.35;t++){
       c=Object.assign({},c,{bitrate:Math.max(50000,Math.round(c.bitrate*p.vbps/bps*0.92))});
-      const r=await encodeRange(info,p,c,trialN,null,signal,log);
+      const r=await er(info,p,c,trialN,null,signal,log);
       bps=r.bytes*8/Math.max(0.2,trialN/fpsReal);
       log('調整 '+Math.round(c.bitrate/1000)+'kbps指定 → '+Math.round(bps/1000)+'kbps コマ'+r.out.length+'/'+trialN);
       if(r.out.length!==trialN)throw Error('この端末では、容量を下げるとコマが減ってしまうため変換できませんでした');
@@ -41724,7 +41736,7 @@ async function convert(info,opt,onProgress,signal){
   let cfg=chosen.cfg,res=null;
   for(let attempt=0;attempt<5&&!res;attempt++){
     try{
-      res=await encodeRange(info,p,cfg,N,onProgress,signal,log,limitBytes,{target:p.vbps,ratio:1.5,minFrames:Math.round(fpsReal*8),fps:fpsReal});
+      res=await er(info,p,cfg,N,onProgress,signal,log,limitBytes,{target:p.vbps,ratio:1.5,minFrames:Math.round(fpsReal*8),fps:fpsReal});
     }catch(e){
       if(!e.over)throw e;
       log('やり直し'+(attempt+1)+': '+cfg.codec+' '+Math.round(cfg.bitrate/1000)+'kbps指定 → 実際'+Math.round(e.over.bps/1000)+'kbps（'+e.over.frames+'コマ中キー'+e.over.keys+'）');
@@ -41768,7 +41780,7 @@ async function crc32cOf(blob,onProgress,signal){
   return crcB64(c);
 }
 // 送る前の確認：作った動画を読み直して、コマの数・長さ・音声を元と比べ、全部のコマを実際に再生（デコード）できるか確かめる。
-async function verify(blob,src,onProgress,signal){
+async function verify(blob,src,onProgress,signal,opt){
   const bad=r=>({ok:false,reason:r});
   let o;try{o=await probe(blob);}catch(e){return bad('動画の形が読めません（'+String(e&&e.message||e)+'）');}
   const v=o.video,sv=src.video,N=v.samples.length;
@@ -41780,27 +41792,45 @@ async function verify(blob,src,onProgress,signal){
   // 表示の時刻：途中に大きな抜け（元より0.5秒以上長い間）がないか
   const gap=t=>{const c=t.samples.map(x=>x.cts).sort((a,b)=>a-b);let m=0;for(let i=1;i<c.length;i++)m=Math.max(m,c[i]-c[i-1]);return m/t.timescale;};
   if(gap(v)>gap(sv)+0.5)return bad('途中で映像の時刻が飛んでいます（'+gap(v).toFixed(2)+'秒）');
-  // 全部のコマを再生できるか（一度に持つコマは少しだけ）
-  let out=0,err=null;
-  const dec=new VideoDecoder({output:f=>{out++;f.close();},error:e=>{err=e;}});
-  try{dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description,optimizeForLatency:false});}catch(e){return bad('この端末で再生の確認ができません（'+String(e&&e.message||e)+'）');}
-  const ts=v.timescale;let i=0;
-  while(i<N){
-    if(signal&&signal.aborted){try{dec.close();}catch(_){}throw Error('取り消しました');}
-    if(err)break;
-    const to=Math.min(N,i+60);const datas=await readSamples(blob,v.samples,i,to);
-    for(let k=i;k<to;k++){const x=v.samples[k];
-      if(k===0&&!x.key){err=Error('最初のコマがキーではありません');break;}
-      if(err||dec.state==='closed'){err=err||Error('再生が止まりました');break;}
-      try{dec.decode(new EncodedVideoChunk({type:x.key?'key':'delta',timestamp:Math.round(x.cts*1e6/ts),data:datas[k-i]}));}catch(e){err=err||e;break;}
-      while(dec.decodeQueueSize>8&&!err&&dec.state!=='closed')await new Promise(r=>setTimeout(r,4));
+  // 全部のコマを再生できるか（一度に持つコマは少しだけ）。端末の部品で止まったらソフトでもう一度。
+  // quick（作り直していない動画）：中身は元のまま並べ替えただけなので、最初と最後の約2秒だけ再生して確かめる（早く送るため）
+  const ts=v.timescale,fps=N/Math.max(0.1,o.duration);
+  let ranges=[[0,N]];
+  if(opt&&opt.quick&&N>fps*6){const a=Math.min(N,Math.round(fps*2));let k=Math.max(a,N-Math.round(fps*2));while(k>a&&!v.samples[k].key)k--;ranges=k>a?[[0,a],[k,N]]:[[0,N]];}
+  const total=ranges.reduce((t,r)=>t+r[1]-r[0],0);
+  const run=async hw=>{
+    let out=0,err=null;
+    const dec=new VideoDecoder({output:f=>{out++;f.close();},error:e=>{err=e;}});
+    try{dec.configure({codec:v.codec,codedWidth:v.width,codedHeight:v.height,description:v.description,optimizeForLatency:false,hardwareAcceleration:hw});}catch(e){return {err:e,out:0};}
+    let base=0;
+    for(const [a,b] of ranges){
+      let i=a;
+      while(i<b){
+        if(signal&&signal.aborted){try{dec.close();}catch(_){}throw Error('取り消しました');}
+        if(err)break;
+        const to=Math.min(b,i+60);const datas=await readSamples(blob,v.samples,i,to);
+        for(let k=i;k<to;k++){const x=v.samples[k];
+          if(k===a&&!x.key){err=Error('始まりのコマがキーではありません');break;}
+          if(err||dec.state==='closed'){err=err||Error('再生が止まりました');break;}
+          try{dec.decode(new EncodedVideoChunk({type:x.key?'key':'delta',timestamp:Math.round(x.cts*1e6/ts),data:datas[k-i]}));}catch(e){err=err||e;break;}
+          while(dec.decodeQueueSize>8&&!err&&dec.state!=='closed')await new Promise(r=>setTimeout(r,4));
+        }
+        i=to;onProgress&&onProgress(Math.min(0.99,out/total));
+      }
+      if(err)break;
+      try{if(dec.state!=='closed')await dec.flush();}catch(e){err=err||e;}
+      if(err)break;
+      if(out!==base+(b-a)){err=Error('再生できたコマが足りません（'+(out-base)+'／'+(b-a)+'）');break;}
+      base=out;
     }
-    i=to;onProgress&&onProgress(Math.min(0.99,out/N));
-  }
-  try{if(!err&&dec.state!=='closed')await dec.flush();}catch(e){err=err||e;}
-  try{dec.close();}catch(_){}
-  if(err)return bad('再生できないコマがあります（'+String(err&&err.message||err).slice(0,80)+'）');
-  if(out!==N)return bad('再生できたコマが足りません（'+out+'／'+N+'）');
+    try{dec.close();}catch(_){}
+    return {err,out};
+  };
+  // 変換のときに端末の部品で止まった動画は、はじめからソフトで確認する（同じ所で止まって時間をむだにしないため）
+  let r=await run(src.__decHw==='prefer-software'?'prefer-software':'no-preference');
+  if(r.err&&src.__decHw!=='prefer-software'){opt&&opt.log&&opt.log('確認：端末の部品で止まった（'+String(r.err&&r.err.message||r.err).slice(0,80)+'）→ ソフトで確認');r=await run('prefer-software');}
+  if(r.err)return bad('再生できないコマがあります（'+String(r.err&&r.err.message||r.err).slice(0,80)+'）');
+  if(r.out!==total)return bad('再生できたコマが足りません（'+r.out+'／'+total+'）');
   onProgress&&onProgress(1);
   return {ok:true,frames:N,duration:o.duration};
 }
@@ -42391,7 +42421,7 @@ async function run(job){
   const {ctx,rid,file,kind,info}=job;
   busy=true;const abort=new AbortController();prog={job,abort};
   const t0=Date.now(),log=[];const L=m=>{log.push(Math.round((Date.now()-t0)/100)/10+'s '+m);};
-  L('v535 '+navigator.userAgent.slice(0,140));
+  L('v538 '+navigator.userAgent.slice(0,140));
   L((kind==='v'?'動画 ':'ファイル ')+file.name+' '+file.size+'B'+(info?' '+info.codec+' '+info.width+'x'+info.height+' '+info.duration.toFixed(2)+'s '+info.video.samples.length+'コマ':''));
   const pl=kind==='v'?job.plans[job.mode].p:null;
   const steps=kind==='v'?[pl.mode==='copy'?'読み込み':'変換','確認','送信']:['確認','送信'];
@@ -42419,7 +42449,7 @@ async function run(job){
         L('① 完了 '+job.fin.blob.size+'B');
         if(job.fin.blob.size>VIDEO_MAX)throw Object.assign(Error('上限（150MB）を超えました。短く切るか「軽め」で送ってください。'),{light:job.mode!=='l'});
         // ② 確認：全部のコマを実際に再生（デコード）できるか、長さ・コマの数・音声が元と同じか
-        const v=await T.verify(job.fin.blob,info,r=>progStep(1,'② 最後まで再生できるか確認中',r),abort.signal);
+        const v=await T.verify(job.fin.blob,info,r=>progStep(1,pl.mode==='copy'?'② 並び・長さ・再生を確認中':'② 最後まで再生できるか確認中',r),abort.signal,{quick:pl.mode==='copy',log:L});
         L('② 確認 '+JSON.stringify(v));
         if(!v.ok){const fin=job.fin;job.fin=null;void fin;throw Object.assign(Error('作った動画に問題が見つかったため、送信していません（'+v.reason+'）'),{light:job.mode!=='l',noRetry:true});}
       }
