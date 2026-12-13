@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v539 | 2026-12-13 | Parent v538。Rules v533・受付係 v3 のまま。Android で止まった動画の本当の原因：元の動画ファイルが途中までしか保存されていなかった（23秒の動画の表に対して中身が13.5MBしかなく、14秒あたりから先が入っていない）。それに気づかず先まで読もうとして「Decoder error」になっていた。以前の「送れたが途中で止まる」も同じ原因（入っていない所まで写していた）。→ 読み込みの最初に、動画の表がファイルの外を指していないか必ず確かめる。途中までしか入っていない動画は「元のファイルが途中までしか保存されていません（23秒のうち14秒まで）」と知らせ、入っている所（最後のキーのコマまで）だけをきれいに送る（送るボタンは「14秒まで送る」）。 -->
 <!-- TOP RUN PORTAL v538 | 2026-12-13 | Parent v537。Rules v533・受付係 v3 のまま。Android で「Decoder error」（元の動画の読み解きが途中で止まる）→ 変換・確認とも、端末の部品（ハードウェア）で止まったらソフトでの読み解きに切り替えて自動でやり直す。止まったコマの位置を記録に残す（以前は「closed codec」という二次的な表示しか出なかった）。速さ：(1)「軽め」でも元がもともと軽い動画（H.264・1080p以下・約6.5Mbps以下）は作り直さずにそのまま送る。(2) 作り直していない動画の確認は、並び・長さ・音声の照合＋最初と最後の約2秒の再生（全部のコマの再生はしない）。(3) 試し変換を約2.5秒分→約1.5秒分に。 -->
 <!-- TOP RUN PORTAL v537 | 2026-12-13 | Parent v536。Rules v533・受付係 v3 のまま。再生画面に「画面いっぱい」ボタン：動画と画面の形が違って左右（上下）に黒い帯が出るとき、帯がなくなるまで大きくする（はみ出す所は切れる）。もう一度押すと「全体を表示」に戻る。この画面を開いている間は選んだ表示を覚える。 -->
 <!-- TOP RUN PORTAL v536 | 2026-12-13 | Parent v535。Rules v533・受付係 v3 のまま。再生画面：(1) 再生を押した瞬間に開いて、Android などは本当の全画面（上のお知らせの帯も消える）にし、横長の動画は横向きにする。「全画面」を押すと通常表示に戻る。(2) いつも映像を画面いっぱいに使い、操作は映像の上に重ねる（タップで隠せる）。(3) 「全画面」ボタン：Android は全画面の出入り、iPhone は動画だけの全画面（iPhone の再生画面）。(4) 回転・全画面の出入りで画面の大きさが変わったら必ず映像の大きさを合わせ直す（大きなスマホで横が切れる不具合の対策）。 -->
@@ -7699,7 +7700,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v538</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v539</b></div>
   </div>
 </div>
 
@@ -7993,7 +7994,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v538</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v539</b></div>
   </div>
 </div>
 
@@ -41352,6 +41353,8 @@ textarea.trMdIn{min-height:44px}
 .trMdBtns{margin-top:8px}
 .trMdBtns button,.trMdBtns a{min-height:46px}
 }
+@media (max-height:620px){.trMdWarnBox{margin-top:7px;padding:6px 9px;font-size:13px;line-height:1.4}.trMdCare{font-size:12px;padding:5px 8px}.trMdNote{margin-top:4px}}
+@media (max-height:620px){.trMdSheet:has(.trMdWarnBox:not([hidden])) .trMdNote{display:none}}
 </style>
 <script id="v533-trmedia">
 /* TOP RUN MEDIA v1 — スマホの中だけで動画を投稿用のMP4にする（外部サービス・AIは使わない）
@@ -41467,9 +41470,28 @@ async function probe(file){
   const video=tracks.find(t=>t.handler==='vide'&&t.samples.length&&t.description);
   const audio=tracks.find(t=>t.handler==='soun'&&t.samples.length&&t.format==='mp4a');
   if(!video)throw Error('映像が見つからないか、対応していない形式です');
+  // v4: 元のファイルが途中までしか入っていない（保存・受け取りが途中で切れた）ことがある。
+  //     中身の表が「ファイルの外」を指していたら、そこから先は読めない。読める所（最後のキーのコマの手前）で切って扱い、知らせる。
+  let cut=null;
+  {const S=video.samples,N=S.length,size=file.size;let bad=-1;
+   for(let i=0;i<N;i++){if(!(S[i].size>0)||S[i].off+S[i].size>size){bad=i;break;}}
+   if(bad>=0){
+     let k=bad;while(k>0&&!S[k].key)k--;           // 切れ目の前のキーのコマ
+     if(k<=0)throw Error('この動画は元のファイルが壊れているため送れません（中身がほとんど入っていません）');
+     const fullDur=video.totalDur/video.timescale;
+     const endDts=S[k].dts;
+     video.samples=S.slice(0,k);video.totalDur=endDts;
+     if(audio){const at=endDts/video.timescale*audio.timescale;audio.samples=audio.samples.filter(x=>x.dts<at&&x.off+x.size<=size&&x.size>0);audio.totalDur=Math.round(at);}
+     cut={full:fullDur,keep:endDts/video.timescale};
+     // 編集リストの長さも、残す長さに合わせる（元の長さのままだと最後に止まった映像が続く）
+     const mdur=Math.round(cut.keep*movieTimescale);
+     video.edtsRaw=cutEdts(video.edtsRaw,mdur);if(audio)audio.edtsRaw=cutEdts(audio.edtsRaw,mdur);
+   }
+   if(audio&&!cut){const A=audio.samples;const ok=A.findIndex(x=>!(x.size>0)||x.off+x.size>size);if(ok>=0)audio.samples=A.slice(0,ok);}
+  }
   const dur=video.totalDur/video.timescale;
   const rot=rotationOf(video.matrix);
-  return {file,movieTimescale,video,audio,duration:dur,width:video.width,height:video.height,rotation:rot,
+  return {file,movieTimescale,video,audio,duration:dur,width:video.width,height:video.height,rotation:rot,cut,
     codec:video.codec,fps:video.samples.length/Math.max(0.001,dur),
     audioNote:tracks.some(t=>t.handler==='soun')&&!audio?'音声の形式に対応していないため、音声なしになります':''};
 }
@@ -41565,6 +41587,15 @@ function orderSamples(list){
   const off=shift-Math.min(0,sorted[0]);
   const samples=list.map((x,i)=>({dts:dts[i],cts:x.pts+off,size:x.data.length,key:x.key,data:x.data}));
   return {samples,shift:off};
+}
+// v4: 編集リストを「最初の表示の位置はそのまま・長さだけ dur（映像全体の時間の単位）」の1つにする
+function cutEdts(raw,dur){
+  if(!raw)return null;
+  let mt=0;
+  try{const v=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
+    if(String.fromCharCode(raw[12],raw[13],raw[14],raw[15])==='elst'){const ver=raw[16],n=v.getUint32(20);let p=24;
+      for(let i=0;i<n;i++){const m=ver===1?v.getInt32(p+8)*4294967296+v.getUint32(p+12):v.getInt32(p+4);if(m>=0){mt=m;break;}p+=ver===1?20:12;}}}catch(_){}
+  return box('edts',full('elst',0,0,be32(1),be32(dur,mt),be16(1,0)));
 }
 function shiftEdts(raw,shift,movieDur){
   // 元の編集リストの media_time に shift を足す。なければ作る。
@@ -42301,7 +42332,9 @@ async function prepare(ctx,rid,file,kind){
       else if(!plans.n.ok&&!plans.l.ok)warn.push('長すぎて上限（150MB）に収まりません。短く切ってから送ってください。');
       else if(!plans.n.ok)warn.push('「きれい」では上限（150MB）に収まらないため、「軽め」で送ります。');
       if(info.audioNote)warn.push(info.audioNote);
-      s.set({meta:fmtDurJ(info.duration*1000)+'・'+W+'×'+H+'・'+fmtMB(file.size),plans,warn:warn.join('\n'),ok:canEnc&&(plans.n.ok||plans.l.ok)});
+      // v539: 元のファイルが途中までしか入っていない（保存・受け取りが途中で切れた）動画は、入っている所までを送る
+      if(info.cut)warn.unshift('元のファイルが途中までしか保存されていません（'+fmtDurJ(info.cut.full*1000)+'中'+fmtDurJ(info.cut.keep*1000)+'まで）。入っている所までを送ります。');
+      s.set({meta:fmtDurJ(info.duration*1000)+'・'+W+'×'+H+'・'+fmtMB(file.size),plans,warn:warn.join('\n'),ok:canEnc&&(plans.n.ok||plans.l.ok),okLabel:info.cut?fmtDurJ(info.cut.keep*1000)+'まで送る':''});
       if(canEnc)withTimeout(window.TRMedia.thumbnail(info),15000).then(b=>{thumbBlob=b;if(s.el.isConnected&&b)s.thumb(URL.createObjectURL(b));}).catch(()=>{});
     }catch(e){if(!s.el.isConnected)return;s.set({meta:fmtMB(file.size),warn:'この動画は読み取れませんでした（MP4・MOVの動画を選んでください）。',ok:false});}
   }else s.set({meta:FT[extOf(file.name)][0]+'ファイル・'+fmtMB(file.size),warn:'',ok:true});
@@ -42348,7 +42381,7 @@ function sheet(kind,file,draft){
   });
   return {el,wait:()=>p,
     set(o){q('.trMdPMeta').textContent=o.meta||'';
-      const w=q('.trMdWarnBox');w.textContent=o.warn||'';w.hidden=!o.warn;q('[data-a="ok"]').disabled=!o.ok;
+      const w=q('.trMdWarnBox');w.textContent=o.warn||'';w.hidden=!o.warn;q('[data-a="ok"]').disabled=!o.ok;if(o.okLabel)q('[data-a="ok"]').textContent=o.okLabel;
       if(o.plans&&q('.trMdModes')){plans=o.plans;q('.trMdModes').hidden=false;
         el.querySelectorAll('[data-m]').forEach(b=>{const pl=plans[b.dataset.m];b.disabled=!pl.ok;b.querySelector('i').textContent=pl.ok?'約'+fmtMB(pl.p.estBytes):'上限を超えます';});
         mode=plans.n.ok?'n':'l';showMode();}},
@@ -42421,8 +42454,8 @@ async function run(job){
   const {ctx,rid,file,kind,info}=job;
   busy=true;const abort=new AbortController();prog={job,abort};
   const t0=Date.now(),log=[];const L=m=>{log.push(Math.round((Date.now()-t0)/100)/10+'s '+m);};
-  L('v538 '+navigator.userAgent.slice(0,140));
-  L((kind==='v'?'動画 ':'ファイル ')+file.name+' '+file.size+'B'+(info?' '+info.codec+' '+info.width+'x'+info.height+' '+info.duration.toFixed(2)+'s '+info.video.samples.length+'コマ':''));
+  L('v539 '+navigator.userAgent.slice(0,140));
+  L((kind==='v'?'動画 ':'ファイル ')+file.name+' '+file.size+'B'+(info?' '+info.codec+' '+info.width+'x'+info.height+' '+info.duration.toFixed(2)+'s '+info.video.samples.length+'コマ'+(info.cut?' 元のファイルが途中まで（'+info.cut.full.toFixed(2)+'s中'+info.cut.keep.toFixed(2)+'sまで）':''):''));
   const pl=kind==='v'?job.plans[job.mode].p:null;
   const steps=kind==='v'?[pl.mode==='copy'?'読み込み':'変換','確認','送信']:['確認','送信'];
   progShow(job.title||file.name,steps);
