@@ -1,3 +1,5 @@
+<!-- TOP RUN PORTAL v546 | 2026-12-14 | Parent v545。Rules v545 のまま（変更なし）。受付係（top-run-media）v5 が必要。チャットの動画・ファイル・写真を、送った本人と管理者が削除できる：動画・ファイルはカードの「削除」、写真は拡大画面の「削除」、自分の写真付きメッセージは押したときの「削除」。削除すると受付係がメッセージを「削除しました」だけにして（古い版でも中身が見えない）、本体は30日間ごみ箱に置く（再生・保存・見本も止まる）。30日以内なら管理者が「元に戻す」で戻せる。30日を過ぎると受付係の毎日の片付けで本体と写真の見本も消す。タイトルを直せるのは今まで通り送った本人と管理者だけ（Rules・画面とも確認済み）。 -->
+<!-- TOP RUN PORTAL v545 | 2026-12-14 | Parent v544。Rules v545 が必要（v533 に、写真の一覧の「残す日数 d」と、メッセージの写真の「受付係のID m・公開の終わり e」を足しただけ。他は同じ）。受付係 v4（v3 でも動く）。写真の画質を上げた：新しく送る写真は「くっきり」（長い辺2560px・約1MB、細長い画像は900万画素まで）を受付係（動画と同じ保存場所）に置き、90日公開・1年保存。チャットの一覧に出す見本（640px）は今まで通り Firebase に置き、90日たつまで消さない。拡大表示・保存はくっきり版を使う（スマホの中には残さない）。くっきり版を送れなかったときは、今までの方法（Firebase・250KB）で送る（写真が送れないことはない）。今までの写真はそのまま（作り直さない・消さない）。 -->
 <!-- TOP RUN PORTAL v544 | 2026-12-14 | Parent v543。Rules v533 のまま。受付係 v4 と合わせて使う（v3 のままでも動く）。同じ動画を2回目に開いたとき、再生画面の上に「この動画は前にも見ています（2回目）。何度も見るなら、スマホに保存すると通信を使わずに見られます」と出し、「このまま見る」「スマホに保存」を選べる。選ぶまで本体は読まない。何回見たかはこのスマホの中だけで数える（最大300件、通信なし）。止めることはしない。受付係 v4：再生用の札（3時間有効）の間は、スマホに残った分で見直せる。 -->
 <!-- TOP RUN PORTAL v543 | 2026-12-14 | Parent v542。Rules v533・受付係 v3 のまま。iPhone の動画の「保存」は、スマホに読み込んでから「写真に保存する」（共有の画面で「ビデオを保存」）。すぐ見直すときは同じアドレスを使い回して通信を減らす。iPhone でファイルの「開く」「保存」を押すと「about:blank」の白い画面のまま止まる件：先に空の窓を開いてから行き先を入れる方式をやめた（iPhone のホーム画面から開いたPORTALでは、空の窓に後から行き先を入れられない）。→ 画面に出た動画・ファイルのカードの分だけ、見るための札（3時間有効・本体は読まない）を受け取って「開く」「保存」を普通のリンクにしておく。押すとそのまま開く。札がまだ無い時は受け取ってから「開く」ボタンを出す。札は2.5時間で取り直す。 -->
 <!-- TOP RUN PORTAL v542 | 2026-12-14 | Parent v541。Rules v533・受付係 v3 のまま。Android で「① 読み込み」のまま止まる原因：元の動画を、コマ・音の1つずつの切れ端（数千個）をつないだ形で作り、それを読み出そうとしていた。Android ではこの形の読み出しが返ってこないことがある（記録：5MB・48秒の動画で「① 読み込み」から進まない）。→ 元の動画は先頭から順に8MBずつ読んで端末のメモリに写してから並べる（切れ端をつないだ形を作らない）。変換するときの音声も同じ。そのまま送る動画のコマ・音の中身が元とまったく同じことを確認。「① 元の動画を読み込み中」の％が読み込みに合わせて進む。 -->
@@ -7705,7 +7707,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v544</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v546</b></div>
   </div>
 </div>
 
@@ -7999,7 +8001,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v544</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v546</b></div>
   </div>
 </div>
 
@@ -23802,6 +23804,18 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       // v400: Rules v374 に chatImageQuota がないため書かない（書くと参加者の写真が全部断られていた）。1日の枚数は端末で数える。
       await dbMod.update(ref(''),u);
     };
+    // v545: くっきりした写真の本体は受付係（Cloud Storage）に置く。Firebase には見本と一覧（日時と残す日数 d）だけ書く。
+    gate.chatImagePutV545=async(id,thumb,days)=>{
+      if(!gate.canSendChat()||auth.currentUser?.uid!==gate.uid)throw Error('本人認証・利用承認が必要です');
+      if(!/^i[A-Za-z0-9_]{8,60}$/.test(String(id||'')))throw Error('画像IDが不正です');
+      const pre='data:image/jpeg;base64,';
+      if(typeof thumb!=='string'||!thumb.startsWith(pre)||thumb.length>90000)throw Error('見本の画像が大きすぎます');
+      const at=Date.now(),d=Math.max(1,Math.min(400,Math.round(Number(days)||90)));
+      const u={};
+      u['chatImageThumbs/'+id]={uid:gate.uid,at,data:thumb};
+      u['chatImageIndex/'+id]={uid:gate.uid,at,d};
+      await dbMod.update(ref(''),u);
+    };
     // v370: 今日送った写真の枚数（Firebaseの記録）。日付が違えば0。
     gate.chatImageQuotaGet=async()=>{
       if(!gate.uid||auth.currentUser?.uid!==gate.uid)return 0;
@@ -23819,8 +23833,10 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
     gate.chatImageCleanup=async(days)=>{
       if(gate.role!=='developer'||!gate.roleVerified||auth.currentUser?.uid!==gate.uid)return 0;
       const cut=Date.now()-Math.max(1,Number(days)||30)*86400000;
-      const snap=await dbMod.get(dbMod.query(ref('chatImageIndex'),dbMod.orderByChild('at'),dbMod.endAt(cut),dbMod.limitToFirst(50)));
-      const ids=Object.keys(snap.val()||{}).filter(x=>/^i[A-Za-z0-9_]{8,60}$/.test(x));
+      const snap=await dbMod.get(dbMod.query(ref('chatImageIndex'),dbMod.orderByChild('at'),dbMod.endAt(cut),dbMod.limitToFirst(200)));
+      // v545: 残す日数（d）が付いた写真（くっきり写真＝90日公開）は、その日数が過ぎるまで見本を消さない
+      const all=snap.val()||{},now=Date.now();
+      const ids=Object.keys(all).filter(x=>/^i[A-Za-z0-9_]{8,60}$/.test(x)).filter(x=>{const d=Number(all[x]&&all[x].d)||0;return !(d>0&&Number(all[x].at)+d*86400000>now);}).slice(0,50);
       for(const id of ids){
         await Promise.allSettled([dbMod.remove(ref('chatImages/'+id)),dbMod.remove(ref('chatImageThumbs/'+id))]);
         await dbMod.remove(ref('chatImageIndex/'+id)).catch(()=>{});
@@ -30466,6 +30482,8 @@ window.__trFilePickStart=function(input){
   const LIMIT=10,PER_MSG=5,FULL_MAX=1600,FULL_BYTES=250*1024,THUMB_MAX=640,KEEP_DAYS=30; // v240: 見本を320→640pxに（くっきり表示）
   const ID_RE=/^i[A-Za-z0-9_]{8,60}$/;
   const PLACE=/^📷 写真( ?\d+枚)?$/;
+  // v545: くっきり写真（本体は受付係）。id -> {m:受付係のID, e:公開の終わり}
+  const HQ_LONG=2560,HQ_DAYS=90;const photoM=new Map(),archived=new Set();
   const say=(t,m)=>{try{window.showActionFeedback?window.showActionFeedback(t,m):alert(t+'\n'+m);}catch(_){}};
   let dbp=null;
   function idb(){if(dbp)return dbp;dbp=new Promise(res=>{try{const r=indexedDB.open('trChatImg',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);}catch(_){res(null);}});return dbp;}
@@ -30477,6 +30495,12 @@ window.__trFilePickStart=function(input){
     if(mem.has(k))return Promise.resolve(mem.get(k));
     if(inflight.has(k))return inflight.get(k);
     const p=(async()=>{
+
+      // v545: くっきり写真の本体は、受付係から見るためのアドレスを受け取る（スマホの中には残さない）
+      const pm=kind==='full'?photoM.get(String(id)):null;
+      if(pm&&window.__trMediaUrlV545){let u=null;try{u=await window.__trMediaUrlV545(pm.m);}catch(e){u=null;}
+        if(u&&u.archived){archived.add(String(id));u='';}
+        inflight.delete(k);return u&&u.url?u.url:(u===''?'':null);}
       let v=await cget(k);
       if(!v){try{v=/^q/.test(String(id))?await g()?.noticeImageGet?.(id,kind):await g()?.chatImageGet?.(id,kind);}catch(e){v=null;}if(v)cput(k,v);} // v482: q…＝お知らせの画像
       if(v!==null&&v!==undefined)mem.set(k,v);
@@ -30490,7 +30514,9 @@ window.__trFilePickStart=function(input){
     const raw=m&&m.images;
     if(raw&&typeof raw==='object')arr=(Array.isArray(raw)?raw:Object.keys(raw).sort().map(k=>raw[k]));
     if(!arr.length&&m&&m.image)arr=[m.image];
-    return arr.filter(x=>x&&ID_RE.test(String(x.id||''))).slice(0,PER_MSG);
+    arr=arr.filter(x=>x&&ID_RE.test(String(x.id||''))).slice(0,PER_MSG);
+    arr.forEach(x=>{if(x.m&&/^m[A-Za-z0-9_-]{10,30}$/.test(String(x.m)))photoM.set(String(x.id),{m:String(x.m),e:Number(x.e)||0});});
+    return arr;
   }
   const imgOnly=new Set();
   window.__trChatThumbV531=id=>ID_RE.test(String(id||''))?load(id,'thumb').then(v=>v?blobUrl('thumb:'+id,v):(v===''?'':null)):Promise.resolve(null); // v531: 検索結果の見本（見えたものだけ）
@@ -30536,7 +30562,7 @@ window.__trFilePickStart=function(input){
     if(mem.has(k)&&mem.get(k)){put(el,k,mem.get(k));return;}
     load(id,'thumb').then(v=>{
       if(v){put(el,k,v);}
-      else if(v===''){el.classList.add('trImgGone');el.textContent='写真は保存期間（'+KEEP_DAYS+'日）を過ぎたため削除されました';}
+      else if(v===''){el.classList.add('trImgGone');const pm=photoM.get(String(id));el.textContent=pm?'写真の公開期間（'+HQ_DAYS+'日）が終わりました（保存されています）':'写真は保存期間（'+KEEP_DAYS+'日）を過ぎたため削除されました';}
       else{const n=(tries.get(id)||0)+1;tries.set(id,n);if(n<2)el.dataset.trFilled='';}
     });
   }
@@ -30562,7 +30588,7 @@ window.__trFilePickStart=function(input){
     function show(){
       const id=ids[i];const t=mem.get('thumb:'+id);img.src=t||'';full='';reset();
       note.textContent=(ids.length>1?(i+1)+' / '+ids.length+'　':'')+'読み込み中…';
-      load(id,'full').then(f=>{if(!v.isConnected||ids[i]!==id)return;if(f){img.src=f;full=f;}note.textContent=(ids.length>1?(i+1)+' / '+ids.length:'')+(f?'':(f===''?'　写真は削除されました':'　読み込めませんでした'));});
+      load(id,'full').then(f=>{if(!v.isConnected||ids[i]!==id)return;if(f){img.src=f;full=f;}note.textContent=(ids.length>1?(i+1)+' / '+ids.length:'')+(f?'':(f===''?(archived.has(String(id))?'　公開期間が終わりました（保存されています）':'　写真は削除されました'):'　読み込めませんでした'));});
     }
     const go=d=>{i=(i+d+ids.length)%ids.length;wideOff();show();};
     // v459: 細長い画像は「横幅で読む」（画面の幅いっぱいに出して、上下に指でスクロール）。拡大の倍率に頼らないので、iPhoneでも崩れず、文字を読める。
@@ -30650,7 +30676,7 @@ window.__trFilePickStart=function(input){
   function hookTake(){
     const X=window.__trChatExtras;if(!X||X.__v233)return !!X;
     const o=X.take.bind(X);
-    X.take=function(k,text){const out=o(k,text)||{};if(pending&&pending.k===k){out.image=pending.images[0];out.images=pending.images;pending=null;}return out;};
+    X.take=function(k,text){const out=o(k,text)||{};if(pending&&pending.k===k){const f0=pending.images[0];out.image={id:f0.id,w:f0.w,h:f0.h};/* v545: 古い版のための1枚目には m・e を入れない（Rules） */out.images=pending.images;pending=null;}return out;};
     X.__v233=true;return true;
   }
   // v249: 大きな写真を丸ごと展開しない（iPhoneのメモリ不足で読み込み直されるのを防ぐ）。<img>で読み、必要な大きさだけ描く。
@@ -30670,6 +30696,12 @@ window.__trFilePickStart=function(input){
     const s=Math.min(1,Math.sqrt(area/Math.max(1,sw*sh)),TALL_LONG/Math.max(sw,sh,1));const w=Math.max(1,Math.round(sw*s)),h=Math.max(1,Math.round(sh*s));
     const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(src,0,0,w,h);return c;
   }
+  // v545: 長い辺を max にそろえる（元より大きくはしない）
+  function drawLong(src,max){
+    const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height;
+    const s=Math.min(1,max/Math.max(sw,sh,1));const w=Math.max(1,Math.round(sw*s)),h=Math.max(1,Math.round(sh*s));
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(src,0,0,w,h);return c;
+  }
   function draw(src,max){
     const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height;
     // v400: 細長い画像は長辺ではなく総画素数で縮める（幅が細くなりすぎて読めないのを防ぐ）。長辺は4096pxまで。
@@ -30680,7 +30712,10 @@ window.__trFilePickStart=function(input){
     // v249: 元の写真から描くのは1回だけ。小さくするときは描いた画像から縮める（元の大きな写真を何度も描かない）。
     const src=await decode(file);
     const sw0=src.naturalWidth||src.width||1,sh0=src.naturalHeight||src.height||1,tall=Math.max(sw0,sh0)/Math.max(1,Math.min(sw0,sh0))>=TALL_RATIO;
-    let c;try{c=tall?drawTall(src,TALL_AREA):draw(src,FULL_MAX);}finally{release(src);}
+    let c,hqc=null;try{c=tall?drawTall(src,TALL_AREA):draw(src,FULL_MAX);
+      // v545: くっきり版（長い辺2560px。細長い画像は900万画素まで）。元の写真から1回だけ描く
+      try{if(window.__trMediaUploadV545)hqc=tall?drawTall(src,TALL_AREA):drawLong(src,HQ_LONG);}catch(_){hqc=null;}
+    }finally{release(src);}
     const fits=tall?(d=>d.length*0.75<=TALL_BYTES&&d.length<=815000):(d=>d.length*0.75<=FULL_BYTES&&d.length<=355000);
     let full='';
     for(let i=0;i<7;i++){
@@ -30691,7 +30726,10 @@ window.__trFilePickStart=function(input){
     if(!fits(full)||full.indexOf('data:image/jpeg;base64,')!==0)throw Error('画像を小さくできませんでした');
     let thumb='';for(const [mx,q] of [[THUMB_MAX,0.72],[THUMB_MAX,0.6],[520,0.6],[400,0.55]]){thumb=draw(c,mx).toDataURL('image/jpeg',q);if(thumb.length<=85000)break;}
     const w=c.width,h=c.height;
-    return {full,thumb,w,h};
+    let hq=null;
+    if(hqc){for(const q of [0.86,0.8,0.72]){try{hq=await new Promise(r=>hqc.toBlob(r,'image/jpeg',q));}catch(_){hq=null;}if(hq&&hq.size<=2.2*1024*1024)break;}
+      if(hq&&hq.size>7.5*1024*1024)hq=null;hqc.width=hqc.height=1;}
+    return {full,thumb,w,h,hq};
   }
   const today=()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
   const countKey=()=>'trChatImgCount_'+(g()?.uid||'')+'_'+today();
@@ -30734,9 +30772,21 @@ window.__trFilePickStart=function(input){
       const images=[];
       for(const r of list){
         const id='i'+Date.now()+'_'+Math.random().toString(36).slice(2,12).replace(/[^A-Za-z0-9]/g,'x');
-        await gate.chatImagePut(id,r.full,r.thumb,isDev()?0:used()+images.length+1); // v370: 今日の何枚目か（Rulesが上限10枚を確認）
-        mem.set('full:'+id,r.full);mem.set('thumb:'+id,r.thumb);cput('full:'+id,r.full);cput('thumb:'+id,r.thumb);
-        images.push({id,w:r.w,h:r.h});
+        // v545: くっきり版を受付係に送る。うまくいかなければ今までの方法（Firebase・250KB）で送る（送れないことはないように）
+        let hqm=null;
+        if(r.hq&&window.__trMediaUploadV545&&gate.chatImagePutV545){
+          try{hqm=await window.__trMediaUploadV545({kind:'photo',size:r.hq.size,place:ctx==='room'?'room:'+roomId:'common'},r.hq);}catch(e){console.warn('[TOP RUN v545] 写真をくっきりで送れなかったので今までの方法で送る',String(e?.message||e).slice(0,80));hqm=null;}
+        }
+        if(hqm){
+          await gate.chatImagePutV545(id,r.thumb,HQ_DAYS);
+          mem.set('thumb:'+id,r.thumb);cput('thumb:'+id,r.thumb);
+          photoM.set(id,{m:hqm.id,e:hqm.expiresAt});
+          images.push({id,w:r.w,h:r.h,m:hqm.id,e:hqm.expiresAt||Date.now()+HQ_DAYS*86400e3});
+        }else{
+          await gate.chatImagePut(id,r.full,r.thumb,isDev()?0:used()+images.length+1); // v370: 今日の何枚目か（Rulesが上限10枚を確認）
+          mem.set('full:'+id,r.full);mem.set('thumb:'+id,r.thumb);cput('full:'+id,r.full);cput('thumb:'+id,r.thumb);
+          images.push({id,w:r.w,h:r.h});
+        }
       }
       pending={k:ctx==='room'?'room:'+roomId:'common',images};
       const text=caption||('📷 写真'+(images.length>1?' '+images.length+'枚':''));
@@ -40748,7 +40798,7 @@ body:not(.trRoomOpen) #sxDispSlot #trRoomFilter{display:none!important}
   // v533: 動画・ファイルはタイトル・元のファイル名・コメントでも探せる（自動で入れた「🎬 動画：…」の文は探す対象から外す）
   const MD_AUTO=/^(🎬 動画|📎 ファイル)：[^\n]*\n?/;
   const mdOf=m=>{const x=m&&m.media;return x&&typeof x==='object'&&(x.k==='v'||x.k==='f')?x:null;};
-  const bodyText=m=>{const t=String(m?.text||'');const x=mdOf(m);if(x){const c=t.replace(MD_AUTO,'').trim();return [x.t||'',x.n||'',c].filter(Boolean).join('　');}return PLACE.test(t.trim())?'':t;};
+  const bodyText=m=>{if(m&&m.gone)return '';const t=String(m?.text||'');const x=mdOf(m);if(x){const c=t.replace(MD_AUTO,'').trim();return [x.t||'',x.n||'',c].filter(Boolean).join('　');}return PLACE.test(t.trim())?'':t;};
   function mapNorm(text){
     let n='';const st=[],en=[];let oi=0;
     for(const ch of Array.from(text)){
@@ -41254,6 +41304,19 @@ body.portalChatIsolated > :is(#trMdSheet,#trMdTitle,#trMdLink,#trMdProg,#trv){vi
 .trMdRow .trMdInfo{padding:0;flex:1}
 .trMdIc{flex:none;width:48px;height:48px;border-radius:10px;color:#fff;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;letter-spacing:.02em}
 .trMdBar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 10px}
+.trMdBar.trMdB4{display:flex;flex-wrap:nowrap;gap:5px;padding:8px 8px 10px}
+.trMdB4 .trMdA{flex:1 1 auto;min-width:0;padding:0 5px;font-size:13px;letter-spacing:-.02em}
+.trMdV .trMdA.trMdDel{color:#ffb4a8!important}
+.trMdF .trMdA.trMdDel{background:#f6dcd6;color:#9b2a1c!important}
+.trMdGone .trMdA.trMdGDel{flex:none;margin-left:auto;background:#f6dcd6;color:#9b2a1c;min-height:34px}
+.trGoneV546{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 10px;border:1px dashed #a9aba4;border-radius:10px;background:#e9e7e0;color:#4a4f4c;font-size:14px;font-weight:700}
+.trGoneV546 .trGoneTx{white-space:nowrap}
+.trGoneBack{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;background:#1f2422;color:#fff;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap}
+.trGoneBack small{font-size:12px;font-weight:700;opacity:.85;margin-left:2px}
+.trMdDelBtn{background:#c0392b!important;border-color:#c0392b!important;color:#fff!important}
+.trMdDelInfo{margin:0 0 6px;font-size:15px;font-weight:800;overflow-wrap:anywhere}
+.trMdDelNote{margin:0 0 4px;font-size:14px;line-height:1.6;color:#3d4340}
+#trImgView .trImgDelV546{position:absolute;left:12px;top:auto!important;right:auto!important;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:auto!important;min-width:76px;height:36px!important;padding:0 16px!important;border-radius:999px!important;border:0!important;background:#c0392b!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:13px!important;font-weight:900;white-space:nowrap;z-index:3}
 .trMdA{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .trMdV .trMdA{background:rgba(255,255,255,.12);color:#fff}
 .trMdF .trMdA{background:#efe6c2;color:#3a2f06}
@@ -42184,11 +42247,15 @@ function cardHtml(m,x){
   const canEdit=mine||isStaff();
   const data=' data-md="'+esc(x.id)+'" data-mdk="'+x.k+'" data-mdmid="'+esc(m.id||'')+'" data-mdt="'+esc(title)+'" data-mdn="'+esc(name)+'" data-mdf="'+(Number(x.f)||0)+'" data-mdx="'+esc(x.x||'')+'"';
   // v535: 公開期間が終わっても本体はすぐには消さない（非公開で保存＝アーカイブ）
-  if(gone)return '<span class="trMd trMdGone"'+data+'><span class="trMdGIc">'+(x.k==='v'?'🎬':'📎')+'</span><span class="trMdInfo"><b>'+esc(main)+'</b><small>公開期間が終わりました（'+md(exp)+'まで）</small><small>'+(x.k==='v'?'動画':'ファイル')+'は保存されています。必要なときは管理者に相談してください。</small></span></span>';
+  if(gone)return '<span class="trMd trMdGone"'+data+'><span class="trMdGIc">'+(x.k==='v'?'🎬':'📎')+'</span><span class="trMdInfo"><b>'+esc(main)+'</b><small>公開期間が終わりました（'+md(exp)+'まで）</small><small>'+(x.k==='v'?'動画':'ファイル')+'は保存されています。必要なときは管理者に相談してください。</small></span>'+(canEdit?'<span class="trMdA trMdDel trMdGDel" role="button" tabindex="0" data-mda="del">削除</span>':'')+'</span>';
   const nw=t=>'<span class="trMdNw">'+t+'</span>';
   const sub=[title&&name?esc(name):'',nw(fmtMB(x.s)),exp?nw(md(exp)+'まで'):''].filter(Boolean).join('・');
   const warn=exp&&left<=7?'<small class="trMdWarn">あと'+Math.max(1,left)+'日で公開が終わります（必要なら保存してください）</small>':'';
-  const edit=canEdit?'<span class="trMdA" role="button" tabindex="0" data-mda="title">✎ タイトル</span>':'';
+  let edit=canEdit?'<span class="trMdA" role="button" tabindex="0" data-mda="title">✎ タイトル</span>':'';
+  // v546: 削除（送った本人・管理者）。ボタンが4つになるときは同じ幅で1列に並べる（途中で折り返さない）
+  const del=canEdit?'<span class="trMdA trMdDel" role="button" tabindex="0" data-mda="del">削除</span>':'';
+  if(del)edit=edit.replace('✎ タイトル','タイトル'); // 4つ並ぶときは短く（小さいスマホでも1列に収める）
+  const barCls='trMdBar'+(del?' trMdB4':'');
   if(x.k==='v'){
     let w=Number(x.w)||16,h=Number(x.h)||9;const r=Math.max(0.75,Math.min(16/9,w/h));
     return '<span class="trMd trMdV"'+data+'>'+
@@ -42196,13 +42263,13 @@ function cardHtml(m,x){
       '<span class="trMdPlay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>'+
       (x.d?'<span class="trMdDur">'+fmtClock(x.d)+'</span>':'')+'</span>'+
       '<span class="trMdInfo"><b>'+esc(main)+'</b><small>'+sub+'</small>'+warn+'</span>'+
-      '<span class="trMdBar"><span class="trMdA" role="button" tabindex="0" data-mda="play">▶ 再生</span><a class="trMdA" target="_blank" rel="noopener" data-mda="save">保存</a>'+edit+'</span></span>';
+      '<span class="'+barCls+'"><span class="trMdA" role="button" tabindex="0" data-mda="play">▶ 再生</span><a class="trMdA" target="_blank" rel="noopener" data-mda="save">保存</a>'+edit+del+'</span></span>';
   }
   const ft=FT[String(x.x||'')]||['FILE','#59615e'];
   return '<span class="trMd trMdF"'+data+'>'+
     '<span class="trMdRow"><span class="trMdIc" style="background:'+ft[1]+'">'+ft[0]+'</span>'+
     '<span class="trMdInfo"><b>'+esc(main)+'</b><small>'+sub+'</small>'+warn+'</span></span>'+
-    '<span class="trMdBar"><a class="trMdA" target="_blank" rel="noopener" data-mda="open">開く</a><a class="trMdA" target="_blank" rel="noopener" data-mda="save">保存</a>'+edit+'</span></span>';
+    '<span class="'+barCls+'"><a class="trMdA" target="_blank" rel="noopener" data-mda="open">開く</a><a class="trMdA" target="_blank" rel="noopener" data-mda="save">保存</a>'+edit+del+'</span></span>';
 }
 function hookDecor(){
   const D=window.__trChatDecor;if(!D||D.__v535)return !!D;
@@ -42270,6 +42337,7 @@ function linkSheet(url,label){
 async function act(card,a){
   const id=card.dataset.md,title=card.dataset.mdt||'',name=card.dataset.mdn||'',kind=card.dataset.mdk;
   if(a==='title'){editTitle(card);return;}
+  if(a==='del'){askDelete(card.closest('.msg[data-mid]'));return;} // v546
   {const old=document.getElementById('trMdRe');if(old)old.remove();}
   if(a==='play'&&!card.__mdGo){
     // v544: 同じ動画を2回目に開いたら、保存をすすめる（数はこのスマホの中だけで数える）。選ぶまでは本体を読まない
@@ -42303,7 +42371,9 @@ async function act(card,a){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('.trMd [data-mda]');if(!b)return;
-  const card=b.closest('.trMd');if(!card||card.classList.contains('trMdGone'))return;
+  const card=b.closest('.trMd');if(!card)return;
+  if(b.dataset.mda==='del'){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();askDelete(card.closest('.msg[data-mid]'));return;} // v546
+  if(card.classList.contains('trMdGone'))return;
   // v543: iPhone の動画の「保存」：リンクで開くと「ファイル」にしか入らない（写真に入らない）。スマホに読み込んでから「写真に保存」の画面を出す
   if(b.dataset.mda==='save'&&card.dataset.mdk==='v'&&IOS&&navigator.canShare){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();void iosSave(card);return;}
   // v543: すでに札の付いたリンクなら、そのまま開く（ブラウザに任せる）
@@ -42713,7 +42783,123 @@ async function run(job){
   }
 }
 
-function tick(){hookDecor();hookTake();addItems();scanThumbs();scanLinks();}
+// ---------- v545: 写真（くっきり版）用の入口。写真の送信・表示の部品から使う ----------
+window.__trMediaUploadV545=async(meta,blob)=>{
+  const crc=window.TRMedia?await window.TRMedia.crc32cOf(blob):'';
+  return upload(meta,blob,()=>{},null,crc);
+};
+window.__trMediaUrlV545=async(m)=>{
+  const l=links.get(m);if(l&&Date.now()-l.at<LINK_MS)return {url:l.url};
+  const t=await api('/api/media/ticket',{id:m});
+  if(t.ok){links.set(m,{url:t.url,at:Date.now()});return {url:t.url};}
+  if(t.archived||/公開期間/.test(t.error||''))return {archived:true};
+  if(/削除/.test(t.error||''))return '';
+  return null;
+};
+
+// ---------- v546：削除（送った本人・管理者）。受付係がメッセージを「削除しました」にして、本体は30日ごみ箱。管理者は30日以内なら元に戻せる ----------
+const TRASH_DAYS=30;
+function placeOfMsg(msg){
+  if(!msg)return '';
+  if(msg.closest('#trRoomThread')){const r=roomOpen();return r?'room:'+r:'';}
+  return msg.closest('#portalChatThread')?'common':'';
+}
+function whatOf(msg){
+  const card=msg.querySelector('.trMd');
+  if(card){const k=card.dataset.mdk==='v'?'動画':'ファイル';return {k,name:card.dataset.mdt||card.dataset.mdn||''};}
+  const n=msg.querySelectorAll('.trImg[data-img]').length;
+  return {k:n>1?'写真（'+n+'枚）':'写真',name:''};
+}
+function askDelete(msg,after){
+  if(!msg)return;
+  const mid=msg.dataset.mid,place=placeOfMsg(msg);
+  if(!mid||!place){say('削除できません','この画面では削除できません。');return;}
+  const mine=msg.classList.contains('mine');
+  if(!mine&&!isStaff()){say('削除できません','送った本人か管理者だけが削除できます。');return;}
+  const w=whatOf(msg),who=mine?'':(msg.querySelector('.msgHead span')?.textContent||'').trim();
+  let s=$('trMdDel');if(s)s.remove();
+  s=document.createElement('div');s.id='trMdDel';s.className='trMdOverlay';
+  s.innerHTML='<div class="trMdSheet trMdSmall" role="dialog" aria-modal="true"><b class="trMdH">この'+w.k+'を削除しますか？</b>'+
+    (w.name?'<p class="trMdDelInfo">「'+esc(w.name)+'」</p>':'')+
+    (who?'<p class="trMdDelNote">送った人：'+esc(who)+'</p>':'')+
+    '<p class="trMdDelNote">チャットから消え、見られなくなります。</p>'+
+    '<p class="trMdNote">'+TRASH_DAYS+'日以内なら管理者が元に戻せます。</p><p class="trMdErr" hidden></p>'+
+    '<div class="trMdBtns"><button type="button" data-a="no">やめる</button><button type="button" class="trMdOk trMdDelBtn" data-a="ok">削除する</button></div></div>';
+  document.body.appendChild(s);
+  const err=s.querySelector('.trMdErr');
+  s.addEventListener('click',async e=>{
+    if(e.target===s){s.remove();return;}
+    const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+    if(a==='no'){s.remove();return;}
+    const b=e.target.closest('button');b.disabled=true;b.textContent='削除中…';err.hidden=true;
+    try{
+      const r=await api('/api/media/delete',{place,mid});
+      if(!r.ok)throw Error(r.error||'受付係が古いため削除できません。運営に連絡してください。');
+      s.remove();if(after)try{after();}catch(_){}
+      say('削除しました','');
+    }catch(x){err.textContent='削除できませんでした：'+String(x?.message||x).slice(0,90);err.hidden=false;b.disabled=false;b.textContent='削除する';}
+  });
+}
+function askRestore(msg){
+  const mid=msg?.dataset.mid,place=placeOfMsg(msg);if(!mid||!place||!isStaff())return;
+  let s=$('trMdDel');if(s)s.remove();
+  s=document.createElement('div');s.id='trMdDel';s.className='trMdOverlay';
+  s.innerHTML='<div class="trMdSheet trMdSmall" role="dialog" aria-modal="true"><b class="trMdH">元に戻しますか？</b><p class="trMdDelNote">チャットに元どおり戻します。</p><p class="trMdErr" hidden></p>'+
+    '<div class="trMdBtns"><button type="button" data-a="no">やめる</button><button type="button" class="trMdOk" data-a="ok">元に戻す</button></div></div>';
+  document.body.appendChild(s);
+  const err=s.querySelector('.trMdErr');
+  s.addEventListener('click',async e=>{
+    if(e.target===s){s.remove();return;}
+    const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+    if(a==='no'){s.remove();return;}
+    const b=e.target.closest('button');b.disabled=true;err.hidden=true;
+    try{const r=await api('/api/media/restore',{place,mid});if(!r.ok)throw Error(r.error||'受付係が古いため戻せません');s.remove();say('元に戻しました','');}
+    catch(x){err.textContent='戻せませんでした：'+String(x?.message||x).slice(0,90);err.hidden=false;b.disabled=false;}
+  });
+}
+function goneHtml(m){
+  const gd=m.gone||{},until=Number(gd.until)||0,now=Date.now();
+  const by=gd.by==='staff'?'管理者が削除しました':'送った人が削除しました';
+  const back=isStaff()&&until>now?'<span class="trGoneBack" role="button" tabindex="0" data-gone-back="1">元に戻す<small>（あと'+Math.max(1,Math.ceil((until-now)/86400e3))+'日）</small></span>':'';
+  return '<span class="trGoneV546"><span class="trGoneTx">🗑 '+by+'</span>'+back+'</span>';
+}
+function hookGone(){
+  const D=window.__trChatDecor;if(!D||D.__v546)return;
+  const o=D.text.bind(D);
+  D.text=function(m){const h=o(m);try{if(m&&m.gone&&typeof m.gone==='object')return goneHtml(m);}catch(_){}return h;};
+  const os=D.sig?D.sig.bind(D):()=>'';
+  D.sig=function(m){let x=os(m);try{if(m&&m.gone)x+='|gone:'+(Number(m.gone.until)||0);}catch(_){}return x;};
+  D.__v546=true;
+}
+// 削除したメッセージは押してもメニューを出さない（返信・修正をさせない）。管理者の「元に戻す」だけ動く
+['touchstart','mousedown','pointerdown','contextmenu','click'].forEach(t=>window.addEventListener(t,e=>{
+  const msg=e.target.closest&&e.target.closest('#portalChatThread .msg[data-mid],#trRoomThread .msg[data-mid]');
+  if(!msg||!msg.querySelector('.trGoneV546'))return;
+  e.stopPropagation();
+  if(t==='contextmenu')e.preventDefault();
+  if(t==='click'&&e.target.closest('[data-gone-back]')){e.preventDefault();askRestore(msg);}
+},{capture:true,passive:t!=='contextmenu'&&t!=='click'}));
+// 自分の写真・動画・ファイル付きメッセージを、押したときのメニューの「削除」で消すときも、受付係を通す（本体を残したままにしない）
+window.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('#trQuick [data-act="delete"]');if(!b)return;
+  const msg=document.querySelector('#portalChatThread .msg.trPicked[data-mid],#trRoomThread .msg.trPicked[data-mid]');
+  if(!msg||!msg.querySelector('.trMd,.trImg[data-img]'))return;
+  e.preventDefault();e.stopPropagation();
+  try{$('trQuick')?.remove();msg.classList.remove('trPicked');}catch(_){}
+  askDelete(msg);
+},true);
+// 写真の拡大画面に「削除」（送った本人・管理者）。どのメッセージの写真かは、押した写真から覚えておく
+let imgFrom=null;
+['pointerdown','click'].forEach(t=>window.addEventListener(t,e=>{if(!e.target.closest)return;if(e.target.closest('#trImgView,#trMdDel'))return;const im=e.target.closest('.trImg[data-img]');imgFrom=im?im.closest('#portalChatThread .msg[data-mid],#trRoomThread .msg[data-mid]'):null;},true)); // 検索などから開いた写真には出さない
+new MutationObserver(()=>{
+  const v=$('trImgView');if(!v||v.querySelector('.trImgDelV546'))return;
+  const msg=imgFrom;if(!msg||!msg.isConnected)return;
+  if(!(msg.classList.contains('mine')||isStaff()))return;
+  const b=document.createElement('button');b.type='button';b.className='trImgDelV546';b.textContent='削除';b.setAttribute('aria-label','この写真を削除');
+  b.addEventListener('click',e=>{e.stopPropagation();askDelete(msg,()=>{try{v.remove();}catch(_){}});});
+  v.appendChild(b);
+}).observe(document.body,{childList:true});
+function tick(){hookDecor();hookGone();hookTake();addItems();scanThumbs();scanLinks();}
 tick();
 let n=0;const iv=setInterval(()=>{tick();if(++n>120)clearInterval(iv);},1000);
 new MutationObserver(()=>addItems()).observe(document.body,{childList:true});
