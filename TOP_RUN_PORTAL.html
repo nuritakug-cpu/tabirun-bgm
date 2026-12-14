@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v555 | 2026-12-14 | Parent v554。Rules v545・受付係 v5 のまま。選手の名簿を1つにそろえた：画面ごとに別の名簿（選手一覧＝承認済み・役職が選手／開発者用の個人記録＝EVENT BASEの本人情報（19名）／過去大会記録・練習の記録・記録の紐付け＝v385から更新されていない古い公開選手リスト）を見ていたため、選手として登録しているのに出てこない画面があった。すべて「PORTALの承認済みの名簿で、役職が選手の人」（trMemberGroupsV555）に統一。名前か本人IDが同じ番号は1人にまとめ、記録を入れる番号は役職の付いている番号。選手一覧の「役職が未設定の人」には、まとめた人の古い番号を出さない。開発者用の個人記録は選手一覧と同じ開き方。 -->
 <!-- TOP RUN PORTAL v554 | 2026-12-14 | Parent v553。Rules v545・受付係 v5 のまま。個人記録の「その他の種目」の駅伝のカード：大会数・最新の日付・区・距離・区間順位を半分の幅に詰め込んでいて「駅伝」が縦に折れ、タイムが切れ、変な所で改行していた。1行目「駅伝・タイム」、2行目「第3区 2.0km」だけにした（区間順位・日付は一覧で見る）。 -->
 <!-- TOP RUN PORTAL v553 | 2026-12-14 | Parent v552。Rules v545・受付係 v5 のまま。大会結果取り込みの照合を単純にした：名簿はPORTALの承認済みの名簿1つだけ（v550〜v552で混ぜていた古い公開選手リストをやめた。同じ人が別の本人IDで2回入り「同じ名前の人が2人」になっていた原因）。名前が同じならその人（要確認・「この人で登録する」をなくした。保護者・コーチも名前が合えば登録）。同じ名前・同じ本人IDの番号が複数あっても1人にまとめ、記録は選手一覧に出ている番号へ。登録済みの確認はその人のどの番号の記録でも行う。選ぶ欄は1人1回。 -->
 <!-- TOP RUN PORTAL v552 | 2026-12-14 | Parent v551。Rules v545・受付係 v5 のまま。大会結果取り込み：多くの人が「同じ名前の人が2人います」になっていた件。名簿（参加承認の一覧）は、ログインし直した人のログインの番号（UID）が新旧2つあり、どちらも同じ本人ID（profileId）で承認されているため、同じ人が2回入っていた（v551で役職のない番号も入れたため表に出た）。同じ本人IDは1人にまとめ、記録を入れる番号は役職の付いている番号（選手一覧と同じ）。登録済みの確認はまとめた全部の番号の記録で行う。名簿の名前に（保護者）（母）などが付いていたら外さずに照合（子どもの名前と同じに見えないように）。同じ名前で選手が1人だけならその選手に決める。 -->
@@ -7786,7 +7787,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v554</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v555</b></div>
   </div>
 </div>
 
@@ -8080,7 +8081,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v554</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v555</b></div>
   </div>
 </div>
 
@@ -13329,12 +13330,11 @@ const gateway=window.__TR_PORTAL_SYNC__;
       trAdminRosterBusyV374=true;trAdminRosterTriedV374=true;
       Promise.resolve(g.loadClubRoster(true)).catch(err=>{trAdminMembersErrV364='役職の一覧を読み込めませんでした：'+String(err?.message||err).slice(0,80);}).finally(()=>{trAdminRosterBusyV374=false;renderPortalAthleteDirectory();});
     }
-    let rows=(trAdminMembersV364||[]).filter(m=>m&&m.uid&&m.profileId);
-    rows=window.trClubSortV333?window.trClubSortV333(rows.map(m=>({...m,key:m.profileId}))):rows.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ja'));
+    // v555: 選手の名簿は1つ（trMemberGroupsV555）。同じ人の古い番号は「役職が未設定の人」に出さない
     const roster=g?.clubRoster&&typeof g.clubRoster==='object'?g.clubRoster:null;
-    const roleCodes=uid=>String(roster?.[uid]?.roleCodes||'').split(',').map(x=>x.trim()).filter(Boolean);
-    const athletes=roster?rows.filter(m=>roleCodes(m.uid).includes('athlete')):[];
-    const unassigned=roster?rows.filter(m=>!roleCodes(m.uid).length):[];
+    const peopleV555=roster?trMemberGroupsV555(trAdminMembersV364||[],roster):[];
+    const athletes=peopleV555.filter(p=>p.athlete);
+    const unassigned=peopleV555.filter(p=>!p.hasRole);
     const rowHtml=(m,sub)=>`<button type="button" class="portalDirectoryRow" data-tr-member-record="${esc(m.uid)}" data-tr-member-pid="${esc(m.profileId)}"><span><b>${esc(m.name)}</b><small>${esc(sub)}</small></span><strong>›</strong></button>`;
     const status=trAdminMembersErrV364?trAdminMembersErrV364:
       (!trAdminMembersV364||!roster)?'選手の一覧を読み込んでいます…':'選手 '+athletes.length+'人。名前を押すと、その人の個人記録を見られます。';
@@ -13600,39 +13600,10 @@ const gateway=window.__TR_PORTAL_SYNC__;
   document.addEventListener('click',e=>{const b=e.target.closest('[data-cr-open-metric],[data-cr-official-metric],[data-cr-practice-metric]');if(!b)return;portalOfficialListFilter=!!b.dataset.crOfficialMetric;portalPracticeListFilter=!!b.dataset.crPracticeMetric;portalPersonalFilter=b.dataset.crOfficialMetric||b.dataset.crPracticeMetric||b.dataset.crOpenMetric;showScreen('competition-records')});
   // Verified source: the unified existing approved-member + EVENT BASE roster,
   // never the browser-local preview list. Strict UID/profileId pairing only.
+  // v555: 開発者用の個人記録も、選手一覧と同じ名簿（承認済み・役職が選手）
   function portalDevVerifiedCandidates(){
     if(!portalV88DeveloperRecordAdmin())return [];
-    const byProfile=new Map(),bad=new Set();
-    for(const p of portalCompetitionAthletes()){
-      if(!p?.identityVerifiedForGrouping||!p.profileId||!p.uid||
-         !/^[A-Za-z0-9_-]{6,128}$/.test(p.uid))continue;
-      const old=byProfile.get(p.profileId);
-      if(old&&old.uid!==p.uid){bad.add(p.profileId);continue;}
-      byProfile.set(p.profileId,{profileId:p.profileId,uid:p.uid,name:p.name||'登録者'});
-    }
-    for(const id of bad)byProfile.delete(id);
-    // v126: one person = one name. If a PORTAL-approved member and an old EVENT BASE browser identity share a name,
-    // only the PORTAL member is listed (that is the person who has the MY PAGE).
-    const approved=new Set(portalApprovedMemberRows.map(m=>m.uid)),accPid=new Map(portalApprovedMemberRows.map(m=>[m.uid,m.profileId])),byName=new Map();
-    { // v274: PORTALの承認済みと同じ名前のEVENT BASE本人情報だけ外す（PORTAL未登録で記録だけある人は残す）
-      const nk=v=>String(v||'').normalize('NFKC').replace(/[\s\u3000]/g,'');
-      const apprNames=new Set([...byProfile.values()].filter(p=>approved.has(p.uid)).map(p=>nk(p.name)));
-      for(const [pid,p] of [...byProfile])if(!approved.has(p.uid)&&apprNames.has(nk(p.name)))byProfile.delete(pid);
-    }
-    // v129: the same person can appear with an old profileId from a race row; the approval record's profileId wins.
-    const score=p=>accPid.get(p.uid)===p.profileId?2:approved.has(p.uid)?1:0;
-    // v267: 同じ名前の承認済みが2人以上なら、1人に絞らず全員をIDつきで並べる（間違えて開くのを防ぐ）。
-    for(const p of byProfile.values()){
-      const k=String(p.name||'').normalize('NFKC').replace(/[\s\u3000]/g,'');
-      if(!byName.has(k))byName.set(k,[]);byName.get(k).push(p);
-    }
-    const out=[];
-    for(const list of byName.values()){
-      const best=Math.max(...list.map(score)),keep=list.filter(p=>score(p)===best);
-      if(keep.length===1)out.push(keep[0]);
-      else for(const p of keep)out.push({...p,name:(p.name||'登録者')+'（ID '+p.uid.slice(0,6)+'…'+p.uid.slice(-6)+'）'});
-    }
-    return out.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+    return portalPastVerifiedChoices().map(p=>({profileId:p.profileId,uid:p.uid,name:p.name}));
   }
   function refreshPortalDevVerifiedPicker(note=''){
     const sel=$('portalDevVerifiedSelector'),btn=$('portalDevVerifiedOpen'),status=$('portalDevVerifiedStatus');
@@ -13643,40 +13614,21 @@ const gateway=window.__TR_PORTAL_SYNC__;
     if(sel.innerHTML!==options)sel.innerHTML=options;
     sel.value=rows.some(p=>p.profileId===before)?before:'';
     btn.disabled=!sel.value;
-    status.textContent=note||('本人確認済み '+rows.length+'名（現在読み取れた対象のみ）'+
-      (rows.length?'。選択すると、既存Firebaseの本人記録を読み込みます。':'。対象が出ない場合、ローカル確認用の名前は代用できません。'));
+    status.textContent=note||(rows.length?'選手 '+rows.length+'人（選手一覧と同じ名簿）。選ぶと、その人の個人記録を開きます。':'選手の名簿を読み込んでいます…');
   }
   $('portalDevVerifiedSelector')?.addEventListener('change',()=>{
     const sel=$('portalDevVerifiedSelector');
     $('portalDevVerifiedOpen').disabled=!portalDevVerifiedCandidates().some(p=>p.profileId===sel.value);
   });
   $('portalDevVerifiedOpen')?.addEventListener('click',async()=>{
-    if(!portalV88DeveloperRecordAdmin()){
-      refreshPortalDevVerifiedPicker('開発者のFirebase本人認証が必要です。');return;
-    }
+    // v555: 選手一覧と同じ開き方（trOpenMemberRecordV385）
     const pid=$('portalDevVerifiedSelector').value;
     const target=portalDevVerifiedCandidates().find(p=>p.profileId===pid);
-    // Existing canonical roster's UID must be exactly the same before opening.
-    flowUpdateRecords();
-    const person=portalAthletes.find(p=>p.profileId===pid&&p.uid===target?.uid);
-    const gateway=window.__TR_PORTAL_SYNC__;
-    if(!target||!person||!gateway?.loadPastRecordsFor||gateway.roleVerified!==true){
-      refreshPortalDevVerifiedPicker('本人UID・profileIdの照合または記録読込の準備が整っていません。対象は変更していません。');return;
-    }
+    if(!target){refreshPortalDevVerifiedPicker('選手を選んでください。');return;}
     const btn=$('portalDevVerifiedOpen');btn.disabled=true;
-    try{
-      const real=await trResolvePortalPerson(target);flowUpdateRecords(); // v279: PORTALの登録で開く
-      // Same reader used by the existing verified-athlete directory.
-      await gateway.loadPastRecordsFor(real.uid,real.profileId);
-      portalPersonalTargetId=real.profileId;
-      portalPersonalMetric='3000';
-      portalPersonalFilter='all';
-      portalOfficialListFilter=false;portalPracticeListFilter=false;
-      showScreen('competition-results');
-      renderPortalPersonalRecord();
-    }catch(error){
-      refreshPortalDevVerifiedPicker('本人記録を読み込めません：'+String(error?.message||error).slice(0,160));
-    }finally{btn.disabled=false;}
+    try{await trOpenMemberRecordV385(target.uid,target.profileId,target.name);}
+    catch(error){refreshPortalDevVerifiedPicker('個人記録を開けません：'+String(error?.message||error).slice(0,120));}
+    finally{btn.disabled=false;}
   });
   // v263: 家族の記録（保護者のマイページ「個人記録」の下）。見るだけ。
   window.__trFamilyPids=()=>{const g=window.__TR_PORTAL_SYNC__;return new Set(Object.values(g?.familyChildren||{}).map(c=>c&&c.profileId).filter(Boolean));};
@@ -18041,50 +17993,69 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
   }
   // Past competitions: the developer-published roster is the selection authority.
   // Names, local preview athletes, unlinked timing entries and ambiguous profileIds are excluded.
-  function portalPastVerifiedChoices(){
-    const gate=window.__TR_PORTAL_SYNC__;
-    if(!canManage||portalParticipantPreviewMode||!gate?.roleVerified||!['developer','admin'].includes(gate.role))return [];
-    if(gate.loadClubRoster&&!gate.clubSortStarted){
-      gate.clubSortStarted=true;
+  // ===== v555: 選手の名簿を1つにそろえる =====
+  // 名簿は「PORTALの承認済みの名簿（memberAccess）」だけ。役職（管理画面の設定の clubRoster）が「選手」の人を選手とする。
+  // 名前（チャット名・申請時の名前）が同じ番号、または本人IDが同じ番号は1人にまとめる（ログインし直した人の古い番号など）。
+  // 記録を入れる番号は「役職が選手の番号 → 役職のある番号 → あとで承認された番号」の順で1つ。
+  // 選手一覧・開発者用の個人記録・過去大会記録の登録・練習の記録・記録の紐付け・大会結果取り込みは、すべてここから受け取る。
+  const TR_ROLE_V555={athlete:'選手',instructor:'指導者',coach:'コーチ',representative:'代表',vice:'副代表',officer:'役員',parent:'保護者'};
+  function trNameKeyV555(n){
+    const t=String(n||'').normalize('NFKC').replace(/[​-‍﻿]/g,'');
+    if(/[（(][^）)]*(保護者|母|父|ママ|パパ|親|家|兄|姉|弟|妹|祖)[^）)]*[）)]/.test(t))return t.replace(/[\s・･.]/g,'');
+    return t.replace(/[（(][^）)]*[）)]/g,'').replace(/[\s・･.]/g,'').replace(/[0-9]+$/,'').trim();
+  }
+  function trMemberGroupsV555(list,ro){
+    ro=ro&&typeof ro==='object'?ro:{};
+    const accts=[];
+    for(const m of (Array.isArray(list)?list:[])){
+      if(!m||!m.uid||!m.profileId)continue;
+      const r=ro[m.uid];if(r&&r.profileId&&r.profileId!==m.profileId)continue;
+      const roles=String(r?.roleCodes||'').split(',').map(x=>x.trim()).filter(x=>TR_ROLE_V555[x]);
+      const name=String(m.name||'').trim(),reg=String(m.reg||'').trim();
+      accts.push({uid:m.uid,profileId:m.profileId,name,reg,roles,at:Number(m.at)||0,keys:[...new Set([trNameKeyV555(name),trNameKeyV555(reg)].filter(k=>k&&k!=='名前不明'))]});
+    }
+    const parent=accts.map((_,i)=>i),find=i=>parent[i]===i?i:(parent[i]=find(parent[i])),seen=new Map();
+    accts.forEach((a,i)=>{for(const k of a.keys.concat(['pid:'+a.profileId])){if(seen.has(k))parent[find(i)]=find(seen.get(k));else seen.set(k,i);}});
+    const groups=new Map();accts.forEach((a,i)=>{const r=find(i);if(!groups.has(r))groups.set(r,[]);groups.get(r).push(a);});
+    const people=[];
+    for(const g of groups.values()){
+      const score=x=>(x.roles.includes('athlete')?8:0)+(x.roles.length?4:0);
+      g.sort((a,b)=>score(b)-score(a)||b.at-a.at);
+      const main=g[0],roles=[...new Set(g.flatMap(x=>x.roles))],athlete=roles.includes('athlete');
+      people.push({id:main.profileId,uid:main.uid,profileId:main.profileId,name:main.name||main.reg||'名前不明',reg:main.reg,at:main.at,
+        owners:g.map(x=>({uid:x.uid,profileId:x.profileId})),uids:g.map(x=>x.uid),athlete,hasRole:roles.length>0,
+        roleText:athlete?'選手':(roles.length?roles.map(x=>TR_ROLE_V555[x]).join('・'):'役職未設定'),keys:[...new Set(g.flatMap(x=>x.keys))]});
+    }
+    return window.trClubSortV333?window.trClubSortV333(people.map(p=>({...p,key:p.profileId}))):people.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  }
+  window.trMemberGroupsV555=trMemberGroupsV555;window.trNameKeyV555=trNameKeyV555;
+  let trCanonBusyV555=false,trCanonTriedV555=false;
+  function trCanonRefreshV555(){
+    try{renderPortalAthleteDirectory();}catch(_){}
+    try{portalPracticeRefreshAthletes();}catch(_){}
+    try{refreshPortalDevVerifiedPicker();}catch(_){}
+    try{if(currentScreen()?.id==='screen-flow-manager')flowRenderManagerExternal();}catch(_){}
+    window.dispatchEvent(new CustomEvent('tr-club-order-ready'));
+  }
+  function trCanonPeopleV555(){ // すぐ返す（読み込み前は空。読み込めたら画面を描き直す）
+    const g=window.__TR_PORTAL_SYNC__;
+    if(!canManage||portalParticipantPreviewMode||!g?.roleVerified||!['developer','admin'].includes(g.role))return [];
+    const list=Array.isArray(window.__rpAllMembers)?window.__rpAllMembers:(Array.isArray(trAdminMembersV364)?trAdminMembersV364:null);
+    if((!list||!g.clubRoster)&&!trCanonBusyV555&&!trCanonTriedV555&&g.listApprovedMembers){
+      trCanonBusyV555=true;trCanonTriedV555=true;
       Promise.resolve().then(async()=>{
-        await gate.loadClubRoster(true);
-        const roster=await gate.listApprovedMembers();
-        await gate.loadClubBasicProfiles(roster);
-        if(gate===window.__TR_PORTAL_SYNC__&&gate.roleVerified===true){
-          try{portalPracticeRefreshAthletes();}catch(_){}
-          window.dispatchEvent(new CustomEvent('tr-club-order-ready'));
-        }
-      }).catch(e=>{gate.clubSortError=String(e?.message||e);console.warn('[v333 roster sorting] '+gate.clubSortError);});
+        if(!Array.isArray(window.__rpAllMembers))window.__rpAllMembers=await g.listApprovedMembers();
+        if(!trAdminMembersV364)trAdminMembersV364=window.__rpAllMembers;
+        if(!g.clubRoster&&g.loadClubRoster)await g.loadClubRoster(true);
+      }).catch(e=>{console.warn('[v555 roster] '+String(e?.message||e));}).finally(()=>{trCanonBusyV555=false;if(g===window.__TR_PORTAL_SYNC__)trCanonRefreshV555();});
     }
-    const selected=portalPublishedAthletesReady?portalPublishedAthletes.items:[];
-    const candidates=portalCompetitionAthletes();
-    const known=new Map(candidates.filter(p=>p.uid&&p.profileId&&p.identityVerifiedForGrouping).map(p=>[p.key,p]));
-    // Reject previously published people if the latest trusted evidence reveals a profile-ID/UID conflict.
-    const conflicts=new Set(candidates.filter(p=>p.key?.startsWith('profile:')&&!p.identityVerifiedForGrouping).map(p=>p.key));
-    const roster=selected.map(row=>{
-      if(conflicts.has(row.key))return null;
-      const verified=known.get(row.key);
-      const uid=String(row.uid||verified?.uid||'');
-      const profileId=String(row.profileId||'');
-      if(!/^[A-Za-z0-9_-]{6,128}$/.test(uid)||!profileId||profileId.length>120)return null;
-      if(verified&&(verified.uid!==uid||verified.profileId!==profileId))return null;
-      if(row.key!=='profile:'+profileId)return null;
-      return {id:profileId,uid,name:String(row.name||'').slice(0,24),profileId};
-    }).filter(Boolean);
-    // Developer can directly select already approved, UID/profileId-verified members;
-    // managers remain restricted to the developer-published list.
-    if(gate.role==='developer'){
-      for(const row of candidates){
-        if(row.identityVerifiedForGrouping&&row.uid&&row.profileId &&
-           !roster.some(x=>x.id===row.profileId))
-          roster.push({id:row.profileId,uid:row.uid,profileId:row.profileId,name:row.name});
-      }
-    }
-    if(gate.uid&&gate.profileId&&gate.displayName&&gate.canSavePersonal?.())
-      roster.unshift({id:gate.profileId,uid:gate.uid,name:gate.displayName+'（本人）',profileId:gate.profileId});
-    const seen=new Map();for(const p of roster){if(!seen.has(p.id))seen.set(p.id,p);else if(seen.get(p.id).uid!==p.uid)seen.delete(p.id);}
-    const choices=[...seen.values()];
-    return window.trClubSortV333?window.trClubSortV333(choices):choices;
+    if(!list||!g.clubRoster)return [];
+    return trMemberGroupsV555(list,g.clubRoster);
+  }
+  window.addEventListener('tr-club-roster-loaded',()=>{trCanonTriedV555=false;});
+  // v555: 古い「管理者に公開した選手リスト」はやめ、選手一覧と同じ名簿（承認済み・役職が選手）を返す
+  function portalPastVerifiedChoices(){
+    return trCanonPeopleV555().filter(p=>p.athlete).map(p=>({id:p.profileId,uid:p.uid,profileId:p.profileId,name:p.name,owners:p.owners,uids:p.uids}));
   }
   window.__trPastChoices=()=>portalPastVerifiedChoices(); // v356: 一括取り込みで使う（読むだけ）
   function portalPastChoice(actor){return portalPastVerifiedChoices().find(x=>x.id===actor)||null;}
@@ -19156,34 +19127,8 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
       if(Array.isArray(list))window.__rpAllMembers=list;else list=[];
       if((fresh||!g.clubRoster)&&g.loadClubRoster)await g.loadClubRoster(true);
       const ro=g.clubRoster&&typeof g.clubRoster==='object'?g.clubRoster:{};
-      // v553: 単純にする。名簿は「PORTALの承認済みの名簿」1つだけ（古い公開選手リストは混ぜない：同じ人が別の本人IDで2回入っていた）。
-      //   名前が同じなら同じ人。同じ名前の番号（ログインし直した人など）が複数あっても1人として扱い、
-      //   記録を入れる番号は「選手一覧に出ている番号（役職が選手）→ 役職のある番号 → あとで承認された番号」の順で1つ選ぶ。
-      //   登録済みかどうかは、その人のどの番号の記録でも確かめる。
-      const ROLE={athlete:'選手',instructor:'指導者',coach:'コーチ',representative:'代表',vice:'副代表',officer:'役員',parent:'保護者'};
-      const accts=[];
-      for(const m of list){
-        if(!m||!m.uid||!m.profileId)continue;
-        const r=ro[m.uid];if(r&&r.profileId&&r.profileId!==m.profileId)continue;
-        const roles=String(r?.roleCodes||'').split(',').map(x=>x.trim()).filter(x=>ROLE[x]);
-        const name=String(m.name||'').trim(),reg=String(m.reg||'').trim();
-        accts.push({uid:m.uid,profileId:m.profileId,name,reg,roles,at:Number(m.at)||0,keys:[...new Set([memberKey(name),memberKey(reg)].filter(Boolean))]});
-      }
-      // 名前（チャット名・申請時の名前）か本人IDが同じ番号を、1人にまとめる
-      const parent=accts.map((_,i)=>i),find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
-      const seen=new Map();
-      accts.forEach((a,i)=>{for(const k of a.keys.concat(['pid:'+a.profileId])){if(seen.has(k))parent[find(i)]=find(seen.get(k));else seen.set(k,i);}});
-      const groups=new Map();accts.forEach((a,i)=>{const r=find(i);if(!groups.has(r))groups.set(r,[]);groups.get(r).push(a);});
-      const people=[];
-      for(const g of groups.values()){
-        const score=x=>(x.roles.includes('athlete')?8:0)+(x.roles.length?4:0);
-        g.sort((a,b)=>score(b)-score(a)||b.at-a.at);
-        const main=g[0],roles=[...new Set(g.flatMap(x=>x.roles))];
-        people.push({uid:main.uid,profileId:main.profileId,owners:g.map(x=>({uid:x.uid,profileId:x.profileId})),name:main.name||main.reg||'名前不明',reg:main.reg,
-          athlete:roles.includes('athlete'),roleText:roles.includes('athlete')?'選手':(roles.length?roles.map(x=>ROLE[x]).join('・'):'役職未設定'),keys:[...new Set(g.flatMap(x=>x.keys))]});
-      }
-      const order=window.trClubSortV333?window.trClubSortV333(people.map(p=>({...p,key:p.profileId}))):people.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-      st.members=order.map(p=>({...p,label:p.name+(p.reg&&memberKey(p.reg)!==memberKey(p.name)?'（'+p.reg+'）':'')}));
+      // v555: 名簿の作り方は選手一覧と同じ（trMemberGroupsV555）。選手以外（保護者・コーチ）も含む
+      st.members=trMemberGroupsV555(list,ro).map(p=>({...p,label:p.name+(p.reg&&trNameKeyV555(p.reg)!==trNameKeyV555(p.name)?'（'+p.reg+'）':'')}));
       return st.members;
     }
     async function token(s){const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));let b='';h.forEach(x=>b+=String.fromCharCode(x));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,8);}
