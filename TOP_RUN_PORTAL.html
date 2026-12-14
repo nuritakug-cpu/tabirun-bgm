@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v548 | 2026-12-14 | Parent v547。Rules v545・受付係 v5 のまま（変更なし）。管理画面→イベント→「大会結果取り込み（RESULT IMPORT）」を追加：大会結果（Excel・スプレッドシートのTSV、CSV、列がはっきりした空白区切り）を貼り付け→登録選手（portalPastVerifiedChoices）の記録だけを抽出→確認・修正（1つ戻す・進む）→既存の gate.saveStaffPastRecord で保存。記録IDは local-flow-<大会ID>__<8文字>（大会・競技日・本人・種目から決まる。同じ結果を何度取り込んでも二重登録しない）。DNS・DNF・失格は取り込まない。駅伝は区・区間距離・区間タイム・区間順位を取り込む（チームごとに横に並ぶ表と、区間ごとに縦に並ぶ表）：保存処理 saveStaffPastRecord に relayLeg・relayLegMeters・relayLegRank を足した（渡されない項目は前の値を残す。Rules は追加の項目として受け付けるので変更なし）。MY PAGE の駅伝の表示は「第3区（3.0km）・区間5位」。同じ種目が2回（予選・決勝など）・大会IDのない古い記録と重なるものは保留。EVENT BASE・駅伝BASEにつながった大会は対象外。貼り付けた原本は画面の中だけ（送信・保存しない）。 -->
 <!-- TOP RUN PORTAL v547 | 2026-12-14 | Parent v546。Rules v545・受付係 v5 のまま。削除の確認の窓（#trMdDel）が、チャットを開いている間は見えない決まり（body.portalChatIsolated > *:not(#screen-chat)）に隠されていた→ チャットの中で押しても何も出ず、チャットを閉じるとトップページに出ていた。見せる例外に #trMdDel を足した。 -->
 <!-- TOP RUN PORTAL v546 | 2026-12-14 | Parent v545。Rules v545 のまま（変更なし）。受付係（top-run-media）v5 が必要。チャットの動画・ファイル・写真を、送った本人と管理者が削除できる：動画・ファイルはカードの「削除」、写真は拡大画面の「削除」、自分の写真付きメッセージは押したときの「削除」。削除すると受付係がメッセージを「削除しました」だけにして（古い版でも中身が見えない）、本体は30日間ごみ箱に置く（再生・保存・見本も止まる）。30日以内なら管理者が「元に戻す」で戻せる。30日を過ぎると受付係の毎日の片付けで本体と写真の見本も消す。タイトルを直せるのは今まで通り送った本人と管理者だけ（Rules・画面とも確認済み）。 -->
 <!-- TOP RUN PORTAL v545 | 2026-12-14 | Parent v544。Rules v545 が必要（v533 に、写真の一覧の「残す日数 d」と、メッセージの写真の「受付係のID m・公開の終わり e」を足しただけ。他は同じ）。受付係 v4（v3 でも動く）。写真の画質を上げた：新しく送る写真は「くっきり」（長い辺2560px・約1MB、細長い画像は900万画素まで）を受付係（動画と同じ保存場所）に置き、90日公開・1年保存。チャットの一覧に出す見本（640px）は今まで通り Firebase に置き、90日たつまで消さない。拡大表示・保存はくっきり版を使う（スマホの中には残さない）。くっきり版を送れなかったときは、今までの方法（Firebase・250KB）で送る（写真が送れないことはない）。今までの写真はそのまま（作り直さない・消さない）。 -->
@@ -7013,6 +7014,75 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
 .tcpLst{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line,#d1cdc2)}.tcpLst .d{width:62px;flex:none}.tcpLst .d b{display:block;font:900 17px/1.1 Inter,Arial,sans-serif}.tcpLst .d small{font-size:11px;color:var(--muted,#7c817e);font-weight:700}.tcpLst .n{flex:1;min-width:0;font-size:13.5px;font-weight:800;line-height:1.7}.tcpLst .n em{font-style:normal;color:var(--muted,#7c817e);font-weight:700;font-size:12.5px}.tcpLst .n small{display:block;font-size:11px;color:var(--muted,#7c817e);font-weight:700}.tcpLst button{flex:none;border:1px solid var(--line,#d1cdc2);background:var(--paper2,#e7e5dd);border-radius:12px;padding:8px 11px;font:inherit;font-size:13px;font-weight:900;color:var(--ink,#252b2b);min-height:40px}
 @media(prefers-reduced-motion:reduce){.tcpOv *,.tcpBand,.tcpBand::after{animation:none!important;transition:none!important}}
 </style>
+<style id="v548-result-import">
+/* v548 RESULT IMPORT（大会結果取り込み） */
+#screen-management #manage-pane-event[data-mw-view="resultImport"] .portalWorkflowArea[data-mw-area="resultImport"]{display:block!important}
+#screen-management #manage-pane-event[data-mw-view="resultImport"] .portalEventWorkspace{display:none!important}
+[data-mw-view="resultImport"] .portalWorkflowArea[data-mw-area="resultImport"]{display:block!important}
+[data-mw-view="resultImport"] .portalEventWorkspace{display:none!important}
+.trRiBox{display:flex;flex-direction:column;gap:10px}
+.trRiEye{font-size:11px;font-weight:900;letter-spacing:.12em;color:var(--portal-theme-accent,#b54a6b)}
+.trRiBox .portalFlowLabel{font-size:13px}
+.trRiBox select,.trRiBox input,.trRiBox textarea{font-size:16px!important;min-height:44px;border-radius:10px;box-sizing:border-box;width:100%}
+.trRiBox textarea{min-height:150px;padding:10px;line-height:1.5;resize:vertical;font-family:inherit}
+.trRiTwo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.trRiBox .trRiBtns{grid-template-columns:88px minmax(0,1fr)}
+.trRiBox .trRiBtns button{white-space:nowrap;padding:0 8px;letter-spacing:0!important;font-size:15px!important}
+@media (max-width:360px){.trRiBox .trRiPick{grid-template-columns:minmax(0,1fr)}}
+.trRiBox button{min-height:44px;border-radius:10px;font-size:15px;font-weight:800}
+.trRiNote{margin:0;font-size:13px;line-height:1.6;color:#5d625f}
+.trRiBox .trRiLink{min-height:32px;padding:0 4px;font-size:13px;background:none;border:0;text-decoration:underline;color:var(--portal-theme-accent,#b54a6b)}
+.trRiStatus{margin:0;font-size:14px;font-weight:800;line-height:1.6}
+.trRiStatus[data-kind="err"]{color:#b0281c}
+.trRiStatus[data-kind="ok"]{color:#1f6b3a}
+.trRiCols details{border:1px solid #d8d3c8;border-radius:12px;padding:8px 10px;background:#fbfaf6}
+.trRiCols summary{font-size:14px;font-weight:800;min-height:32px;display:flex;align-items:center;cursor:pointer}
+.trRiColGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.trRiColGrid label{display:flex;flex-direction:column;font-size:12px;font-weight:800;gap:3px}
+.trRiPrev{font-size:12px;line-height:1.5;overflow-wrap:anywhere;margin-bottom:8px}
+.trRiPrev div{border-top:1px dashed #d8d3c8;padding:3px 0}
+.trRiPrev span{margin-right:8px}
+.trRiBox .trRiSub{min-height:36px;padding:0 12px;font-size:13px;border-radius:9px;background:#efece4;border:1px solid #d8d3c8;color:#1f2422;white-space:nowrap}
+.trRiBox .trRiSub:disabled{opacity:.45}
+.trRiUndo{display:flex;justify-content:flex-end;gap:6px}
+.trRiSum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.trRiSum span{font-size:13px;font-weight:800;padding:7px 9px;border-radius:9px;background:#efece4;color:#3d4340;white-space:nowrap}
+.trRiSum span[data-k="ok"]{background:#dcefe1;color:#1f6b3a}
+.trRiSum span[data-k="warn"]{background:#f8ead0;color:#7a4b06}
+.trRiRow{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 6px;align-items:start;border-top:1px solid #e3ded3;padding:10px 0}
+.trRiRow[data-st="done"],.trRiRow[data-st="dup"],.trRiRow[data-st="out"]{background:#f6f4ef}
+.trRiChk{display:flex;justify-content:center;padding-top:2px}
+.trRiBox .trRiChk input{width:24px;height:24px;min-height:0}
+.trRiLine{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:15px;line-height:1.45}
+.trRiLine b{font-weight:900}
+.trRiTime{font-weight:900;font-variant-numeric:tabular-nums}
+.trRiQ{color:#b0281c}
+.trRiMain small{display:block;font-size:12px;line-height:1.5;color:#5d625f;overflow-wrap:anywhere}
+.trRiMain small.trRiWhy{color:#7a4b06;font-weight:800}
+.trRiFix{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:800;margin-top:4px}
+.trRiBox .trRiFix input{width:20px;height:20px;min-height:0;flex:none}
+.trRiSide{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.trRiBox .trRiEditBtn{margin-top:6px;min-height:34px;padding:0 14px}
+.trRiBadge{align-self:center;font-size:12px;font-weight:900;padding:3px 7px;border-radius:7px;background:#efece4;color:#3d4340;white-space:nowrap}
+.trRiBadge[data-k="ok"]{background:#dcefe1;color:#1f6b3a}
+.trRiBadge[data-k="warn"]{background:#f8ead0;color:#7a4b06}
+.trRiEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.trRiEdit label{display:flex;flex-direction:column;font-size:12px;font-weight:800;gap:3px}
+.trRiEdit label:first-child{grid-column:1/-1}
+.trRiOut{margin-top:8px;border-top:1px solid #e3ded3;padding-top:6px}
+.trRiOut summary{font-size:14px;font-weight:800;min-height:40px;display:flex;align-items:center;cursor:pointer}
+.trRiSave{margin-top:10px}
+.trRiSave>button{width:100%}
+.trRiConfirm{border:2px solid #1f2422;border-radius:14px;padding:12px;background:#fff}
+.trRiConfirm b{font-size:16px}
+.trRiConfirm p{margin:4px 0;font-size:14px;line-height:1.6}
+.trRiDone{margin:8px 0 0;font-size:14px;font-weight:800;line-height:1.6}
+.trRiLeg{font-size:14px;font-weight:800;color:#1f2422;line-height:1.5}
+.trRiLegs{border:1px solid #d8d3c8;border-radius:12px;padding:8px 10px;background:#fbfaf6;margin:8px 0}
+.trRiLegs b{font-size:14px}
+.trRiLegGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.trRiLegGrid label{display:flex;flex-direction:column;font-size:12px;font-weight:800;gap:3px}
+</style>
 </head>
 <body>
 <div id="portalFirstPaintAuthOverlay" role="status" aria-live="polite" aria-label="TOP RUN PORTAL 認証中">
@@ -7708,7 +7778,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v547</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v548</b></div>
   </div>
 </div>
 
@@ -8002,7 +8072,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v547</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v548</b></div>
   </div>
 </div>
 
@@ -8252,7 +8322,27 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
   <button type="button" class="portalWorkflowChoice" data-workflow-open="event:list"><span><b>✎ 修正・削除</b><small>登録済みのイベントを一覧から探して選ぶ</small></span><strong>›</strong></button>
   <button type="button" class="portalWorkflowChoice" data-workflow-open="event:participants"><span><b>参加者・出走者</b><small>大会ごとの参加状況・出走登録・結果を確認する</small></span><strong>›</strong></button>
   <button type="button" class="portalWorkflowChoice" id="trSbEventOpen"><span><b>⇩ スプレッドシートから取り込む</b><small>シートで選んだ大会を確認して登録する</small></span><strong>›</strong></button>
+  <button type="button" class="portalWorkflowChoice" id="trRiOpen"><span><b>⇩ 大会結果取り込み</b><small>大会の結果を貼り付けて、選手の記録をまとめて登録する</small></span><strong>›</strong></button>
 </section>
+<div class="portalWorkflowArea" data-mw-area="resultImport">
+<div class="portalWorkflowTop"><button type="button" data-workflow-back="event">← 操作選択へ戻る</button><strong>大会結果取り込み</strong></div>
+<section class="portalManageForm trRiBox" id="trRiBox" aria-label="大会結果取り込み">
+  <small class="trRiEye">RESULT IMPORT</small>
+  <label class="portalFlowLabel">大会<select id="trRiEvent"><option value="">大会を選ぶ</option></select></label>
+  <p class="trRiNote"><span id="trRiEventInfo"></span> <button type="button" class="trRiLink" id="trRiNewEvent">一覧にない大会を登録する</button></p>
+  <div class="trRiTwo trRiPick">
+    <label class="portalFlowLabel">競技日<select id="trRiDate" disabled></select></label>
+    <label class="portalFlowLabel">種目<select id="trRiMetric"><option value="">結果から読む</option></select></label>
+  </div>
+  <textarea id="trRiText" rows="7" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ここに大会結果を貼り付け（Excel・スプレッドシート・CSV）"></textarea>
+  <div class="trRiTwo trRiBtns"><button type="button" id="trRiClear">クリア</button><button type="button" class="portalPrimary" id="trRiRun">登録メンバーを抽出</button></div>
+  <p class="portalFlowStatus trRiStatus" id="trRiStatus" aria-live="polite"></p>
+  <div id="trRiCols" class="trRiCols" hidden></div>
+  <div id="trRiResult" class="trRiResult" hidden></div>
+  <p class="trRiNote">貼り付けた結果は、この画面の中だけで使います（保存も送信もしません）。EVENT BASE・駅伝BASEにつながった大会は、ここでは取り込めません。</p>
+</section>
+</div>
+
 <div class="portalWorkflowArea" data-mw-area="sheet">
 <div class="portalWorkflowTop"><button type="button" data-workflow-back="event">← 操作選択へ戻る</button><strong>スプレッドシートから取り込む</strong></div>
 <section class="portalManageForm trSbBox" data-sheet-import="event"></section>
@@ -12639,6 +12729,14 @@ const gateway=window.__TR_PORTAL_SYNC__;
   const portalEventBaseReadRecords=new Map();
   // Read-only EVENT BASE registration projection. Never creates duplicate PORTAL entries.
   const portalEventBaseReadEntries=new Map();
+  // v548: 駅伝の区の表示「第3区（3.0km）・区間5位」（区がない記録は何も出さない）
+  function trRelayLegLabelV548(r){
+    const leg=Math.round(Number(r?.relayLeg)||0);if(!(leg>0))return '';
+    const m=Math.round(Number(r?.relayLegMeters)||0),k=Math.round(Number(r?.relayLegRank)||0);
+    const d=m>0?(m%100===0?(m/1000).toFixed(1)+'km':m>=1000?(m/1000)+'km':m+'m'):'';
+    return '第'+leg+'区'+(d?'（'+d+'）':'')+(k>0?'・区間'+k+'位':'');
+  }
+  window.trRelayLegLabelV548=trRelayLegLabelV548;
   const portalMetricNames={'400':'400m','800':'800m','1000':'1000m','1500':'1500m','3000':'3000m','5000':'5000m','10000':'10000m','21097.5':'ハーフ','42195':'フルマラソン','relay':'駅伝','other':'その他'};
   let portalGraphMetrics=['800','1000','1500','3000'];
   // V84: the EXISTING PORTAL eventItems catalogue is the only authority for
@@ -12925,7 +13023,7 @@ const gateway=window.__TR_PORTAL_SYNC__;
     /* v528: 駅伝は区ごとに距離が違うので一番速いタイムは出さない。出場した大会の数と、最新の区間記録（何区か） */
     $('crSecondaryPbGrid').innerHTML=['relay','1000'].map(m=>{
       if(m==='relay'){const rs=portalRecFor('relay').filter(x=>portalIsRaceRecord(x)&&x.time),last=rs[rs.length-1],n=new Set(rs.map(x=>x.date+'|'+portalRecordEventName(x))).size;
-        return `<button type="button" class="crPbCard trPb trPbWide${last?'':' trPbEmpty'}" data-cr-open-metric="relay"><span class="trPbHead"><small>${portalMetricNames.relay}</small><em>${n?n+'大会':'区間記録'}</em></span><b>${last?esc(last.time):'記録なし'}</b>${last?`<em>最新 ${esc(String(last.date||'').replace(/-/g,'.'))}${Number(last.relayLeg)>0?' 第'+Math.round(Number(last.relayLeg))+'区':''}</em>`:''}</button>`}
+        return `<button type="button" class="crPbCard trPb trPbWide${last?'':' trPbEmpty'}" data-cr-open-metric="relay"><span class="trPbHead"><small>${portalMetricNames.relay}</small><em>${n?n+'大会':'区間記録'}</em></span><b>${last?esc(last.time):'記録なし'}</b>${last?`<em>最新 ${esc(String(last.date||'').replace(/-/g,'.'))}${Number(last.relayLeg)>0?' '+trRelayLegLabelV548(last):''}</em>`:''}</button>`}
       const r=portalRecBest(m);return `<button type="button" class="crPbCard trPb trPbWide${r?'':' trPbEmpty'}" data-cr-open-metric="${m}"><span class="trPbHead"><small>${portalMetricNames[m]}</small></span><b>${r?esc(r.time||'—'):'記録なし'}</b>${trPrevCmpV444(m,r)}</button>`}).join('');
     const practiceMetrics=[...new Set(personal.filter(portalIsPracticeRecord).map(r=>r.metric))].sort(portalMetricSort);
     $('crOtherGrid').innerHTML=practiceMetrics.map(m=>{const r=portalPracticeBest(m);return `<button type="button" class="crOtherItem" data-cr-practice-metric="${esc(m)}"><small>${esc(portalRecordMetricLabel(m))}</small><b>${esc(r?.time||'—')}</b><em>${esc(r?(r.recordKind==='TT'?'TT':r.recordKind==='selection'?'選考':r.recordKind==='trial'?'試走':'練習計測')+' 参考最速':'記録なし')}</em></button>`}).join('')||'<span class="portalHelp">練習計測記録はありません。</span>';
@@ -15691,7 +15789,7 @@ const fiveLine=full&&mark>0&&Math.abs(mark%5000)<.01;
     for(const r of flowState.external){
       if(!r||(!r.time&&!['DNS','DNF','RESERVE_ACCOMPANY'].includes(r.status))||r.source!=='manager-external')continue;
       const official=r.official===true;
-      portalPersonalRecords.push({id:r.id,profileId:r.actorId,metric:r.practiceDate?String(r.recordDistanceMeters):r.metric,date:r.date,event:r.name,venue:r.venue||'',label:r.practiceDate?(('【'+({TT:'TT',selection:'選考',trial:'試走',other:'その他'}[r.recordKind]||'記録練習')+'】 '+String(r.recordDistanceMeters||r.metric)+'m ／ 非公認練習記録')+(r.recordNote?' ／ '+r.recordNote:'')):(r.metric==='relay'&&Number(r.relayLeg)>0?'第'+Math.round(Number(r.relayLeg))+'区':''),relayLeg:Number(r.relayLeg)>0?Math.round(Number(r.relayLeg)):0,time:r.status==='time'?r.time:'',status:r.status||'time',subjectUid:r.subjectUid||'',practiceDate:r.practiceDate||'',recordDistanceMeters:r.recordDistanceMeters||0,recordKind:r.recordKind||'',recordNote:r.recordNote||'',catalogId:r.firebaseSource==='portalStaff'?portalStaffCatalogId(r):'',official:false,source:r.firebaseSource==='portalStaff'?'PORTAL_STAFF_PAST':r.firebaseSource==='portalSelf'?'PORTAL_SELF_DECLARED':'PORTAL_LOCAL_PREVIEW'});
+      portalPersonalRecords.push({id:r.id,profileId:r.actorId,metric:r.practiceDate?String(r.recordDistanceMeters):r.metric,date:r.date,event:r.name,venue:r.venue||'',label:r.practiceDate?(('【'+({TT:'TT',selection:'選考',trial:'試走',other:'その他'}[r.recordKind]||'記録練習')+'】 '+String(r.recordDistanceMeters||r.metric)+'m ／ 非公認練習記録')+(r.recordNote?' ／ '+r.recordNote:'')):(r.metric==='relay'?trRelayLegLabelV548(r):''),relayLeg:Number(r.relayLeg)>0?Math.round(Number(r.relayLeg)):0,time:r.status==='time'?r.time:'',status:r.status||'time',subjectUid:r.subjectUid||'',practiceDate:r.practiceDate||'',recordDistanceMeters:r.recordDistanceMeters||0,recordKind:r.recordKind||'',recordNote:r.recordNote||'',catalogId:r.firebaseSource==='portalStaff'?portalStaffCatalogId(r):'',official:false,source:r.firebaseSource==='portalStaff'?'PORTAL_STAFF_PAST':r.firebaseSource==='portalSelf'?'PORTAL_SELF_DECLARED':'PORTAL_LOCAL_PREVIEW'});
     }
     // EVENT BASE results remain authoritative and are never written by this screen.
     const famPids=window.__trFamilyPids?window.__trFamilyPids():new Set(); // v263
@@ -18754,6 +18852,598 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
       $('flowMgrExtBatchStatus').textContent=done+'件のFirebase保存ACK・READ照合済み'+(errors.length?' ／ '+errors.length+'件未完了：'+errors.join('；'):'。本人MY PAGEへ反映されます。');
     }finally{button.disabled=false;}
   });
+  // ===== v548 RESULT IMPORT：大会結果を貼り付けて、登録選手の記録だけを個人記録へまとめて反映 =====
+  // ・貼り付けた原本は画面の中だけで扱う（Firebase・localStorage・ログに出さない。HTMLとして入れない）
+  // ・照合は portalPastVerifiedChoices()（本人ID確認済みの公開選手リスト）だけ。保存は既存の gate.saveStaffPastRecord()
+  // ・記録IDは既存と同じ local-flow-<大会ID>__<8文字>。8文字は「大会・競技日・本人・種目」から決まる（同じ記録を何度取り込んでも同じID）
+  // ・DNS・DNF・失格などは取り込まない（個人記録に残さない）。駅伝・同じ種目が2回（予選・決勝など）は保留
+  (()=>{
+    // v548 RESULT IMPORT：大会結果の読み取り（端末の中だけ。送信しない・保存しない）
+    const RI=(()=>{
+      const MAX_CHARS=400000,MAX_LINES=6000;
+      const nfkc=s=>String(s==null?'':s).normalize('NFKC');
+      const clean=s=>nfkc(s).replace(/[​-‍﻿]/g,'').replace(/\s+/g,' ').trim();
+      // ---- 表にする（CSV・TSV・はっきりした空白区切り） ----
+      function parseCSV(text,sep){
+        const rows=[];let row=[],cell='',q=false;
+        for(let i=0;i<text.length;i++){
+          const c=text[i];
+          if(q){
+            if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}
+            else cell+=c;
+          }else if(c==='"'&&cell.trim()===''){q=true;cell='';}
+          else if(c===sep){row.push(cell);cell='';}
+          else if(c==='\n'){row.push(cell);rows.push(row);row=[];cell='';}
+          else cell+=c;
+        }
+        row.push(cell);rows.push(row);
+        return rows;
+      }
+      function toTable(raw){
+        let text=String(raw||'');
+        if(text.length>MAX_CHARS)return {error:'貼り付けが長すぎます（'+Math.round(text.length/1000)+'千文字）。種目ごとなどに分けて貼り付けてください。'};
+        text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
+        const lines=text.split('\n');
+        if(lines.length>MAX_LINES)return {error:'行が多すぎます（'+lines.length+'行）。種目ごとなどに分けて貼り付けてください。'};
+        const nonEmpty=lines.filter(l=>l.trim());
+        if(!nonEmpty.length)return {error:'結果を貼り付けてください。'};
+        const tabs=nonEmpty.filter(l=>l.includes('\t')).length;
+        const commas=nonEmpty.filter(l=>l.includes(',')).length;
+        let rows,kind;
+        if(tabs>=nonEmpty.length*0.5){rows=parseCSV(text,'\t');kind='tsv';}
+        else if(commas>=nonEmpty.length*0.5){rows=parseCSV(text,',');kind='csv';}
+        else{
+          // Webページ・PDFから：2つ以上の半角空白で区切られ、列の数がそろっているときだけ
+          const split=nonEmpty.map(l=>l.trim().split(/ {2,}/));
+          const counts={};split.forEach(r=>{if(r.length>1)counts[r.length]=(counts[r.length]||0)+1;});
+          const best=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+          if(!best||best[1]<Math.max(2,nonEmpty.length*0.6))return {error:'列の区切りが分かりません。Excelやスプレッドシートに貼って表の形にしてから、コピーし直してください。'};
+          rows=split;kind='space';
+        }
+        rows=rows.map(r=>r.map(c=>clean(c))).filter(r=>r.some(c=>c!==''));
+        const width=Math.max(...rows.map(r=>r.length));
+        rows=rows.map(r=>{while(r.length<width)r.push('');return r;});
+        return {rows,kind,width};
+      }
+      // ---- 見出し ----
+      const HEAD={
+        name:/^(氏名|選手名|競技者名|名前|選手|氏 ?名|name)$/i,
+        sei:/^(姓|氏)$/, mei:/^(名)$/,
+        team:/^(所属|学校|学校名|チーム|チーム名|クラブ|団体|所属名|所属団体)$/,
+        event:/^(種目|競技種目|種目名|レース|部門)$/,
+        time:/^(記録|タイム|結果|成績|ゴールタイム|記録\(タイム\)|区間記録|区間タイム|time|record)$/i,
+        rank:/^(順位|着順|着|総合順位|順|区間順位|区間順)$/,
+        heat:/^(組|組数|組名)$/,
+        round:/^(ラウンド|予選\/決勝|予決|区分)$/,
+        date:/^(日付|競技日|月日)$/,
+        bib:/^(ナンバー|No\.?|番号|ゼッケン|ナンバーカード|競技者番号|ビブ)$/i,
+        leg:/^(区間|区|区間番号)$/,
+        dist:/^(距離|区間距離)$/,
+        grade:/^(学年|年)$/
+      };
+      const FIELDS=['name','sei','mei','team','event','time','rank','heat','round','date','bib','leg','dist','grade'];
+      function guessHeader(rows){
+        for(let r=0;r<Math.min(rows.length,12);r++){
+          const map={};
+          rows[r].forEach((c,i)=>{const t=c.replace(/\s/g,'');for(const f of FIELDS){if(map[f]===undefined&&HEAD[f].test(t)){map[f]=i;break;}}});
+          if((map.name!==undefined||(map.sei!==undefined&&map.mei!==undefined))&&map.time!==undefined)return {row:r,map};
+        }
+        return null;
+      }
+      // ---- 種目 ----
+      const BAD_EVENT=/ハードル|障害|SC|競歩|走高跳|走幅跳|棒高跳|三段跳|砲丸|円盤|やり|ハンマー|リレー|×|跳|投|混成|[0-9]+H\b|mH|W\b/i;
+      function metricOf(text){
+        const t=nfkc(text).replace(/\s/g,'');
+        if(!t)return {metric:'',why:''};
+        if(/駅伝/.test(t))return {metric:'relay',why:'駅伝'};
+        if(BAD_EVENT.test(t))return {metric:'',why:'取り込めない種目（'+String(text).slice(0,20)+'）'};
+        const m=/(\d{2,5}(?:,\d{3})?)(?:m|M|メートル|ｍ)(?![a-zA-Z])/.exec(t)||/^(\d{2,5})$/.exec(t);
+        if(!m){if(/ハーフ|フル|マラソン|km|キロ/i.test(t))return {metric:'',why:'取り込めない種目（'+String(text).slice(0,20)+'）'};return {metric:'',why:''};}
+        const n=Number(m[1].replace(',',''));
+        if(n>=50&&n<=10000&&n%50===0)return {metric:String(n),why:''};
+        return {metric:'',why:'取り込めない種目（'+String(text).slice(0,20)+'）'};
+      }
+      function roundOf(text){
+        const t=nfkc(text);
+        if(/準決勝/.test(t))return '準決勝';
+        if(/予選/.test(t))return '予選';
+        if(/タイムレース|TR\b/.test(t))return 'タイムレース';
+        if(/決勝/.test(t))return '決勝';
+        return '';
+      }
+      // ---- 記録 ----
+      const NOT_TIME=/^(DNS|DNF|DQ|NM|NR|DSQ|欠場|欠|棄権|途中棄権|失格|記録なし|OPEN|-+|―+|－+)$/i;
+      function timeOf(raw,metric){
+        let t=nfkc(raw).replace(/\s/g,'').replace(/[′’']/g,"'").replace(/[″”"]/g,'"');
+        if(!t)return {ok:false,why:'記録が空欄'};
+        t=t.replace(/\(.*?\)$/,'').replace(/[*＊]+$/,'').replace(/^(GR|NGR|PB|SB|大会新|新)/i,'').replace(/(GR|NGR|PB|SB|大会新|新)$/i,'');
+        if(NOT_TIME.test(t))return {ok:false,status:t.toUpperCase(),why:'記録なし（'+t+'）'};
+        let h=0,m=null,s=null,f='';
+        let x;
+        if((x=/^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,2}))?$/.exec(t))){h=+x[1];m=+x[2];s=+x[3];f=x[4]||'';}
+        else if((x=/^(\d{1,3}):(\d{2})(?:\.(\d{1,2}))?$/.exec(t))){m=+x[1];s=+x[2];f=x[3]||'';}
+        else if((x=/^(\d{1,3})'(\d{2})(?:"|\.)?(\d{1,2})?"?$/.exec(t))){m=+x[1];s=+x[2];f=x[3]||'';}
+        else if((x=/^(?:(\d{1,2})時間)?(\d{1,3})分(\d{1,2})秒(\d{1,2})?$/.exec(t))){h=+(x[1]||0);m=+x[2];s=+x[3];f=x[4]||'';}
+        else if((x=/^(\d{1,2})(?:\.(\d{1,2})|秒(\d{1,2})?)$/.exec(t))){
+          // 秒だけ：400m以下の短い種目で、10〜59秒のときだけ
+          const n=+x[1];
+          if(!(metric&&/^\d+$/.test(metric)&&Number(metric)<=400&&n>=10&&n<60))return {ok:false,why:'秒だけの記録は種目が400m以下のときだけ読みます（'+raw+'）'};
+          m=0;s=n;f=x[2]||x[3]||'';
+        }
+        else return {ok:false,why:'記録の形が分かりません（'+String(raw).slice(0,16)+'）'};
+        if(s>59||m>(h?59:599))return {ok:false,why:'記録の数字がおかしい（'+raw+'）'};
+        const mm=h?String(m).padStart(2,'0'):String(m);
+        const time=(h?h+':':'')+mm+':'+String(s).padStart(2,'0')+(f?'.'+f:'');
+        return {ok:true,time,sec:h*3600+m*60+s+(f?Number('0.'+f):0)};
+      }
+      // ---- 氏名（照合のときだけ整える。画面には元の名前を出す） ----
+      const nameKey=s=>nfkc(s).replace(/[（(][^）)]*[）)]/g,'').replace(/[\s・･.]/g,'').replace(/[0-9]+$/,'').trim();
+      // ---- 日付 ----
+      function dateOf(text,dates){
+        const t=nfkc(text).trim();if(!t)return '';
+        let x=/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/.exec(t);
+        let md=null;
+        if(x)md=[+x[1],+x[2],+x[3]];
+        else if((x=/^(\d{1,2})[/.月](\d{1,2})日?/.exec(t))){const y=dates[0]?Number(dates[0].slice(0,4)):new Date().getFullYear();md=[y,+x[1],+x[2]];}
+        if(!md)return 'bad';
+        const k=md[0]+'-'+String(md[1]).padStart(2,'0')+'-'+String(md[2]).padStart(2,'0');
+        return dates.includes(k)?k:'bad';
+      }
+
+      // ---- 駅伝 ----
+      const legNo=t=>{const x=/^第?(\d{1,2})区/.exec(nfkc(t).replace(/\s/g,''));return x?Number(x[1]):0;};
+      function distOf(text){
+        const t=nfkc(text).replace(/\s/g,'');
+        let x=/(\d{1,2}(?:\.\d{1,3})?)(?:km|キロ|ｋｍ)/i.exec(t);if(x){const m=Math.round(Number(x[1])*1000);return m>=100&&m<=42195?m:0;}
+        x=/(\d{3,5})m(?![a-z])/i.exec(t);if(x){const m=Number(x[1]);return m>=100&&m<=42195?m:0;}
+        if(/^\d{1,2}(\.\d{1,3})?$/.test(t)){const m=Math.round(Number(t)*1000);return m>=100&&m<=42195?m:0;} // 距離の列に「3.0」だけ
+        if(/^\d{3,5}$/.test(t)){const m=Number(t);return m>=100&&m<=42195?m:0;}
+        return 0;
+      }
+      const rankOf=t=>{const x=/^[(（]?(\d{1,3})[)）]?位?$/.exec(nfkc(t).replace(/\s/g,''));return x&&Number(x[1])>0?Number(x[1]):0;};
+      const TIME_TOKEN=/(\d{1,2}:\d{2}:\d{2}(?:\.\d{1,2})?|\d{1,3}:\d{2}(?:\.\d{1,2})?|\d{1,3}'\d{2}(?:"\d{0,2}|\.\d{1,2})?|\d{1,3}分\d{1,2}秒\d{0,2})/;
+      const looksTime=t=>{const c=nfkc(t).replace(/\s/g,'');return !!c&&new RegExp('^'+TIME_TOKEN.source+'$').test(c.replace(/[′’]/g,"'").replace(/[″”]/g,'"'));};
+      // 1つのセルに「名前 タイム (順位)」が入っているとき
+      function splitCell(text){
+        const t=nfkc(text).replace(/[′’]/g,"'").replace(/[″”]/g,'"').replace(/\s+/g,' ').trim();
+        const m=TIME_TOKEN.exec(t);
+        if(!m)return {name:t,time:'',rank:0};
+        const before=t.slice(0,m.index).trim(),after=t.slice(m.index+m[0].length).trim();
+        const r=/^[(（]?(\d{1,3})[)）]?位?/.exec(after);
+        return {name:before.replace(/[(（]\s*\d{1,2}\s*[)）]$/,'').trim(),time:m[0],rank:r?Number(r[1]):0};
+      }
+      // チームごとに横に並ぶ表：見出しに「1区」「2区」…が2つ以上ある
+      function guessWide(rows){
+        for(let r=0;r<Math.min(rows.length,12);r++){
+          const legsHere=rows[r].map(legNo);
+          if(new Set(legsHere.filter(Boolean)).size<2)continue;
+          const head=rows[r],sub=rows[r+1]||[];
+          const subLooks=sub.some(c=>/氏名|選手|名前|記録|タイム|順位/.test(c))&&!sub.some(c=>legNo(c));
+          const cols={},dist={};let team=-1,total=-1,trank=-1,cur=0;
+          head.forEach((c,i)=>{
+            const n=legNo(c),t=nfkc(c).replace(/\s/g,'');
+            if(n){cur=n;const d=distOf(t.replace(/^第?\d{1,2}区/,''));if(d)dist[n]=d;}
+            else if(!(subLooks&&!t&&cur))cur=0; // 2段の見出しで「1区」が結合セル→右の空いた列も1区
+            const leg=n||cur;
+            if(!leg){
+              if(team<0&&/^(チーム|チーム名|学校|学校名|所属|団体|団体名)$/.test(t))team=i;
+              else if(trank<0&&/^(順位|総合順位|総合)$/.test(t))trank=i;
+              else if(total<0&&/^(総合記録|記録|総合タイム|タイム|総合成績)$/.test(t))total=i;
+              return;
+            }
+            const label=(subLooks?nfkc(sub[i]||''):t.replace(/^第?\d{1,2}区/,'')).replace(/\s/g,'').replace(/[(（][^)）]*[)）]/g,'').replace(/\d+(\.\d+)?(km|m)/ig,'');
+            const kind=/氏名|選手|名前/.test(label)?'name':/順位|位/.test(label)?'rank':/記録|タイム/.test(label)?'time':(!label?'cell':'');
+            if(!kind)return;
+            cols[leg]=cols[leg]||{};if(cols[leg][kind]===undefined)cols[leg][kind]=i;
+          });
+          if(subLooks)sub.forEach((c,i)=>{const t=nfkc(c).replace(/\s/g,'');if(team<0&&/^(チーム|チーム名|学校|学校名|所属|団体)$/.test(t))team=i;if(trank<0&&/^(順位|総合順位)$/.test(t)&&!Object.values(cols).some(o=>o.rank===i))trank=i;});
+          if(Object.keys(cols).length<2)continue;
+          return {row:r,dataRow:subLooks?r+2:r+1,cols,dist,team,trank};
+        }
+        return null;
+      }
+      function extractWide(table,w,opt){
+        const rows=table.rows,teams=[];
+        const legs=Object.keys(w.cols).map(Number).sort((a,b)=>a-b);
+        const cellOf=(r,leg,k)=>{const i=w.cols[leg][k];return i===undefined?'':String(r[i]||'');};
+        for(let i=w.dataRow;i<rows.length;i++){
+          const r=rows[i];if(!r.some(c=>c!==''))continue;
+          if(r.join('\t')===rows[w.row].join('\t'))continue;
+          const teamCell=w.team>=0?r[w.team]:'';
+          // 中身：区ごとに名前・タイム・順位
+          const got={};let names=0,times=0,ranks=0;
+          for(const leg of legs){
+            const o=w.cols[leg];let name='',time='',rank=0;
+            if(o.name!==undefined)name=cellOf(r,leg,'name');
+            if(o.time!==undefined)time=cellOf(r,leg,'time');
+            if(o.rank!==undefined)rank=rankOf(cellOf(r,leg,'rank'));
+            if(o.cell!==undefined){const c=cellOf(r,leg,'cell');if(c){if(looksTime(c))time=time||c;else if(rankOf(c))rank=rank||rankOf(c);else{const sp=splitCell(c);name=name||sp.name;time=time||sp.time;rank=rank||sp.rank;}}}
+            if(name&&!looksTime(name)&&!rankOf(name))names++;else if(name&&looksTime(name)){time=time||name;name='';}
+            if(time)times++;if(rank)ranks++;
+            got[leg]={name:looksTime(name)||rankOf(name)?'':name,time,rank};
+          }
+          const prev=teams[teams.length-1];
+          // チームの続きの行（タイムだけ・順位だけの行）
+          if(!teamCell&&!names&&prev&&(times||ranks)){
+            for(const leg of legs){const g=got[leg],p=prev.legs[leg];if(!p)continue;if(g.time&&!p.time)p.time=g.time;if(g.rank&&!p.rank)p.rank=g.rank;}
+            continue;
+          }
+          if(!names)continue;
+          teams.push({team:teamCell||(prev&&!teamCell?'':''),trank:w.trank>=0?r[w.trank]:'',line:i+1,legs:got});
+        }
+        const out=[];
+        for(const t of teams)for(const leg of legs){
+          const g=t.legs[leg];if(!g||!g.name)continue;
+          const dm=(opt.legDist&&opt.legDist[leg])||w.dist[leg]||0;
+          const tm=timeOf(g.time,'relay');
+          out.push({line:t.line,name:g.name,team:t.team,eventText:'駅伝',metric:'relay',metricWhy:'',round:'',heat:'',rank:t.trank?String(t.trank):'',bib:'',
+            leg,legMeters:dm,legRank:g.rank||0,timeRaw:g.time,time:tm.ok?tm.time:'',timeWhy:tm.ok?'':(g.time?tm.why:'区間タイムがありません'),notTime:!!tm.status,date:'',key:nameKey(g.name)});
+        }
+        return out;
+      }
+      // ---- 表から行を取り出す ----
+      function extract(table,map,opt){
+        const rows=table.rows,out=[];
+        const startRow=opt.headerRow==null?0:opt.headerRow+1;
+        let block={metric:'',why:'',round:''};
+        // 見出しより前にある種目名（例：「男子1500m」）も使う
+        for(let i=startRow-2;i>=0;i--){const f=rows[i].filter(c=>c!=='');if(f.length===1){const mo=metricOf(f[0]);if(mo.metric||mo.why){block={metric:mo.metric,why:mo.why,round:roundOf(f[0])};break;}}}
+        const headSig=opt.headerRow==null?'':rows[opt.headerRow].join('\t');
+        const get=(r,f)=>map[f]===undefined||map[f]===''||map[f]===null?'':String(r[map[f]]||'');
+        for(let i=startRow;i<rows.length;i++){
+          const r=rows[i];
+          const filled=r.filter(c=>c!=='');
+          // 種目の見出し行（1つのセルだけ・種目の距離が読める・記録がない）
+          if(filled.length===1&&!get(r,'time')){
+            const mo=metricOf(filled[0]);
+            if(mo.metric||mo.why){block={metric:mo.metric,why:mo.why,round:roundOf(filled[0])};continue;}
+          }
+          let name=get(r,'name');
+          if(!name&&(map.sei!==undefined))name=(get(r,'sei')+' '+get(r,'mei')).trim();
+          const timeRaw=get(r,'time');
+          if(!name&&!timeRaw)continue;
+          if(headSig&&r.join('\t')===headSig)continue; // 途中で繰り返される見出し
+          const evText=get(r,'event');
+          let mo=evText?metricOf(evText):(block.metric||block.why?block:{metric:opt.metric||'',why:''});
+          if(evText&&!mo.metric&&!mo.why&&opt.metric)mo={metric:opt.metric,why:''};
+          const round=roundOf(evText)||roundOf(get(r,'round'))||block.round||get(r,'round');
+          const legCell=get(r,'leg');
+          const isRelay=!!legCell||mo.metric==='relay';
+          if(isRelay)mo={metric:'relay',why:''};
+          const tm=timeOf(timeRaw,mo.metric);
+          const dRaw=get(r,'date');
+          const date=dRaw?dateOf(dRaw,opt.dates||[]):'';
+          out.push({line:i+1,name,team:get(r,'team'),eventText:evText,metric:mo.metric,metricWhy:mo.why,round,heat:get(r,'heat'),rank:get(r,'rank'),leg:get(r,'leg'),bib:get(r,'bib'),
+            timeRaw,time:tm.ok?tm.time:'',timeWhy:tm.ok?'':tm.why,notTime:!!tm.status,date,key:nameKey(name),
+            ...(isRelay?{leg:legNo(legCell)||(Number(nfkc(legCell).replace(/\D/g,''))||0),legMeters:distOf(get(r,'dist'))||(opt.legDist&&opt.legDist[legNo(legCell)||Number(nfkc(legCell).replace(/\D/g,''))])||0,legRank:rankOf(get(r,'rank')),rank:''}:{})});
+        }
+        return out;
+      }
+      return {toTable,guessHeader,guessWide,extract,extractWide,metricOf,timeOf,nameKey,dateOf,distOf,splitCell,FIELDS};
+    })();
+
+    const box=$('trRiBox');if(!box)return;
+    const st={event:null,table:null,head:null,map:{},wide:null,legDist:{},rows:[],over:null,saving:false,hist:[],fut:[],lastSave:null};
+    const gate=()=>window.__TR_PORTAL_SYNC__;
+    const allowed=()=>{const g=gate();return !!(canManage&&!portalParticipantPreviewMode&&g?.roleVerified===true&&['developer','admin'].includes(g.role)&&g.loadPastEventOverview&&g.saveStaffPastRecord);};
+    const METRICS=['100','200','400','800','1000','1500','3000','5000','10000'];
+    const mName=m=>portalMetricNames[m]||(m?m+'m':'');
+    const say=(t,kind)=>{const s=$('trRiStatus');s.textContent=t||'';s.dataset.kind=kind||'';};
+    const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+    const isEb=e=>!!(e?.portalPastCanonical||!/^event-[A-Za-z0-9_-]{1,80}$/.test(String(e?.id||''))||portalEbOfItemV435(e));
+    const eventDates=e=>{const d=(Array.isArray(e?.dates)?e.dates:[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));if(!d.length&&/^\d{4}-\d{2}-\d{2}$/.test(e?.date||''))d.push(e.date);return [...new Set(d)].sort();};
+    const kmText=m=>m>0?(m%100===0?(m/1000).toFixed(1):String(m/1000)):'';
+    const legText=r=>r.metric!=='relay'?'':(r.leg?'第'+r.leg+'区':'区？')+'（'+(r.legMeters?kmText(r.legMeters)+'km':'距離？')+'）'+(r.legRank?'・区間'+r.legRank+'位':'');
+    const roster=()=>portalPastVerifiedChoices().filter(p=>p&&p.uid&&p.profileId).map(p=>({uid:p.uid,profileId:p.profileId,name:String(p.name||'').replace(/（本人）$/,''),key:RI.nameKey(String(p.name||'').replace(/（本人）$/,''))}));
+    async function token(s){const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));let b='';h.forEach(x=>b+=String.fromCharCode(x));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,8);}
+
+    // ---------- 大会の選択 ----------
+    function renderEvents(){
+      const sel=$('trRiEvent'),cur=sel.value;
+      const list=portalPastCatalog().filter(e=>!isEb(e)&&eventDates(e).length&&eventDates(e)[0]<=today()).sort((a,b)=>eventDates(b)[0].localeCompare(eventDates(a)[0]));
+      sel.innerHTML='<option value="">大会を選ぶ</option>'+list.map(e=>'<option value="'+esc(e.id)+'">'+esc(eventDates(e)[0])+'　'+esc(portalEventName(e.title))+'</option>').join('');
+      sel.value=list.some(e=>e.id===cur)?cur:'';
+      pickEvent();
+    }
+    function pickEvent(){
+      const id=$('trRiEvent').value;
+      const e=portalPastCatalog().find(x=>x.id===id&&!isEb(x))||null;
+      if(st.event?.id!==e?.id){st.rows=[];st.over=null;st.hist=[];st.fut=[];$('trRiResult').hidden=true;$('trRiResult').innerHTML='';}
+      st.event=e;
+      const dsel=$('trRiDate'),ds=e?eventDates(e).filter(d=>d<=today()):[];
+      dsel.innerHTML=ds.length>1?'<option value="">競技日を選ぶ</option>'+ds.map(d=>'<option value="'+d+'">'+d.slice(5).replace('-','/')+'（'+(eventDates(e).indexOf(d)+1)+'日目）</option>').join(''):ds.map(d=>'<option value="'+d+'">'+d.slice(5).replace('-','/')+'</option>').join('');
+      dsel.disabled=ds.length<=1;
+      $('trRiEventInfo').textContent=e?(e.official===true?'公認':'非公認')+(e.place?'・'+e.place:''):'';
+    }
+    function renderMetricSel(){
+      $('trRiMetric').innerHTML='<option value="">結果から読む</option>'+METRICS.map(m=>'<option value="'+m+'">'+mName(m)+'</option>').join('')+'<option value="relay">駅伝</option>';
+    }
+
+    // ---------- 列の対応 ----------
+    const LABEL={name:'氏名',sei:'姓',mei:'名',team:'所属',event:'種目',time:'記録',rank:'順位',heat:'組',round:'予選/決勝',date:'競技日'};
+    function renderCols(){
+      const t=st.table,el=$('trRiCols');if(!t){el.hidden=true;return;}
+      if(st.wide){
+        const legs=Object.keys(st.wide.cols).map(Number).sort((a,b)=>a-b);
+        el.innerHTML='<details><summary>読み取った形を確かめる</summary><p class="trRiNote">駅伝（チームごとに横に並ぶ表）として読みました：'+legs[0]+'区〜'+legs[legs.length-1]+'区'+(st.wide.team>=0?'・チームの列あり':'')+'。違うときは、区間ごとに縦に並ぶ表に直して貼り付けてください。</p></details>';
+        el.hidden=false;return;
+      }
+      const colName=i=>'列'+(i+1)+(st.head!=null&&t.rows[st.head][i]?'：'+t.rows[st.head][i].slice(0,8):'');
+      const opts=(f)=>'<option value="">なし</option>'+Array.from({length:t.width},(_,i)=>'<option value="'+i+'"'+(String(st.map[f])===String(i)?' selected':'')+'>'+esc(colName(i))+'</option>').join('');
+      const headOpts='<option value="">見出しなし</option>'+t.rows.slice(0,8).map((r,i)=>'<option value="'+i+'"'+(st.head===i?' selected':'')+'>'+(i+1)+'行目：'+esc(r.filter(Boolean).join(' / ').slice(0,24))+'</option>').join('');
+      const start=st.head==null?0:st.head+1;
+      const prev=t.rows.slice(start,start+3);
+      el.innerHTML='<details'+(st.head==null||st.map.name===undefined&&st.map.sei===undefined||st.map.time===undefined?' open':'')+'><summary>読み取った列を確かめる・直す</summary>'+
+        '<label class="portalFlowLabel">見出しの行<select data-ri-head>'+headOpts+'</select></label>'+
+        '<div class="trRiColGrid">'+Object.keys(LABEL).map(f=>'<label>'+LABEL[f]+'<select data-ri-col="'+f+'">'+opts(f)+'</select></label>').join('')+'</div>'+
+        '<div class="trRiPrev"><b>元のデータ（先頭3行）</b>'+prev.map(r=>'<div>'+r.map((c,i)=>'<span>'+(i+1)+'：'+esc(c.slice(0,14))+'</span>').join('')+'</div>').join('')+'</div>'+
+        '<button type="button" class="trRiSub" data-ri-reread>この列で読み直す</button></details>';
+      el.hidden=false;
+    }
+
+    // ---------- 照合（だれの記録か・もう登録されているか） ----------
+    async function classify(){
+      const e=st.event,ros=roster(),byKey=new Map();
+      ros.forEach(p=>{if(!p.key)return;if(!byKey.has(p.key))byKey.set(p.key,[]);byKey.get(p.key).push(p);});
+      const ds=eventDates(e),day=$('trRiDate').value||(ds.length===1?ds[0]:'');
+      const titleName=String(e.title||'');
+      // 結果の中に同じ名前で所属の違う人がいるか
+      const teams=new Map();st.rows.forEach(r=>{if(!r.src.key)return;const s=teams.get(r.src.key)||new Set();if(r.src.team)s.add(RI.nameKey(r.src.team));teams.set(r.src.key,s);});
+      for(const r of st.rows){
+        const o=r.over||{},src=r.src;
+        r.metric=o.metric!==undefined?o.metric:src.metric;
+        let tm={ok:!!src.time,time:src.time,why:src.timeWhy};
+        if(o.time!==undefined)tm=RI.timeOf(o.time,r.metric);
+        else if(r.metric!==src.metric&&src.timeRaw)tm=(x=>({ok:x.ok,time:x.time,why:x.why}))(RI.timeOf(src.timeRaw,r.metric));
+        r.time=tm.ok?tm.time:'';
+        r.date=src.date&&src.date!=='bad'?src.date:day;
+        r.leg=r.metric==='relay'?(o.leg!==undefined?Number(o.leg)||0:src.leg||0):0;
+        r.legMeters=r.metric==='relay'&&r.leg?(st.legDist[r.leg]||0):0;
+        r.legRank=r.metric==='relay'?(o.legRank!==undefined?(/^\d{1,3}$/.test(String(o.legRank).trim())?Number(o.legRank):0):src.legRank||0):0;
+        const cands=byKey.get(src.key)||[];
+        let who=null,why='',status='new';
+        if(o.uid===''){who=null;}
+        else if(o.uid){who=ros.find(p=>p.uid===o.uid)||null;}
+        else if(cands.length===1)who=cands[0];
+        r.cands=cands;r.who=who;r.manual=!!o.uid;
+        if(!who){
+          if(cands.length>1){status='check';why='同じ名前の選手が'+cands.length+'人います。選手を選んでください';}
+          else{status='out';why=o.uid===''?'選手を外しました':'登録選手ではありません';}
+        }else if(src.notTime&&o.time===undefined){status='out';why=src.timeWhy+'：取り込みません';}
+        else if(src.metricWhy&&o.metric===undefined){status='out';why=src.metricWhy;}
+        else if(!r.metric){status='check';why='種目が分かりません。種目を選んでください';}
+        else if(!tm.ok){status='check';why=tm.why||'記録が読めません';}
+        else if(r.metric==='relay'&&!r.leg){status='check';why='何区か分かりません。区を選んでください';}
+        else if(r.metric==='relay'&&!r.legMeters){status='check';why='区間の距離を入れてください（上の「区間の距離」）';}
+        else if(src.date==='bad'){status='check';why='競技日が大会の日程にありません';}
+        else if(!r.date){status='check';why='競技日を選んでください（上の「競技日」）';}
+        else if(r.date>today()){status='check';why='競技日が未来です';}
+        else if(!r.manual&&(teams.get(src.key)?.size||0)>1){status='check';why='結果に同じ名前で所属の違う人がいます。本人か確かめてください';}
+        r.status=status;r.why=why;r.existing=null;r.id='';
+      }
+      // 同じ人・同じ種目が結果に2回以上
+      const groups=new Map();
+      st.rows.forEach(r=>{if(!r.who||r.status!=='new'||!r.metric||!r.time)return;const k=r.who.uid+'|'+r.metric+'|'+r.date;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);});
+      for(const g of groups.values()){
+        if(g.length<2)continue;
+        const times=new Set(g.map(r=>r.time));
+        if(times.size===1){g.slice(1).forEach(r=>{r.status='dup';r.why='同じ記録が貼り付けに2回あります（1件だけ使います）';});}
+        else g.forEach(r=>{r.status='hold';r.why=r.metric==='relay'?'同じ人が駅伝に'+g.length+'回出ています。今は取り込めません':'同じ種目の記録が'+g.length+'つあります（予選・決勝など）。今は取り込めません'+(r.round?'（'+r.round+'）':'');});
+      }
+      // もう登録されている記録と比べる（大会IDで照合。IDのない古い記録は名前と日付が同じなら保留）
+      const pre='local-flow-'+e.id+'__';
+      for(const r of st.rows){
+        if(!r.who||r.status!=='new')continue;
+        const mine=Object.values(st.over?.[r.who.uid]||{}).filter(x=>x&&x.subjectUid===r.who.uid&&x.profileId===r.who.profileId&&!x.practiceDate);
+        r.id=pre+await token([e.id,r.date,r.who.uid,r.who.profileId,r.metric].join('|'));
+        const same=mine.filter(x=>String(x.id||'').startsWith(pre)&&x.metric===r.metric);
+        const sameDay=same.filter(x=>x.date===r.date);
+        const legacy=mine.filter(x=>!portalStaffCatalogId(x)&&x.name===titleName&&x.date===r.date&&x.metric===r.metric);
+        const byId=st.over?.[r.who.uid]?.[r.id];
+        const legSame=x=>r.metric!=='relay'||(Number(x.relayLeg||0)===r.leg&&Number(x.relayLegMeters||0)===r.legMeters&&Number(x.relayLegRank||0)===r.legRank);
+        if(sameDay.length===1&&sameDay[0].status==='time'&&sameDay[0].time===r.time&&!legSame(sameDay[0])){r.status='fix';r.existing=sameDay[0];r.why='登録済みの記録（'+sameDay[0].time+'）に、区・距離・区間順位を入れ直します';}
+        else if(sameDay.some(x=>x.status==='time'&&x.time===r.time)){r.status='done';r.why='この大会に同じ記録があります';}
+        else if(sameDay.length===1&&sameDay[0].status==='time'){r.status='fix';r.existing=sameDay[0];r.why='登録済みの記録と違います（今：'+sameDay[0].time+'）';}
+        else if(sameDay.length>1){r.status='hold';r.why='この大会・種目の記録がすでに'+sameDay.length+'件あります。個別画面で確かめてください';}
+        else if(sameDay.length===1){r.status='hold';r.why='この大会・種目に「'+(sameDay[0].status||'')+'」の記録があります';}
+        else if(same.length){r.status='hold';r.why='同じ大会の別の日（'+same[0].date+'）に同じ種目の記録があります';}
+        else if(legacy.length){r.status='hold';r.why='大会IDのない古い記録（'+legacy[0].time+'）と重なる可能性があります';}
+        else if(byId){r.status='hold';r.why='記録IDが重なりました。安全のため止めます';}
+      }
+      for(const r of st.rows){
+        if(r.checked===undefined||r._was!==r.status)r.checked=r.status==='new';
+        if(r.status!=='new'&&r.status!=='fix')r.checked=false;
+        if(r.status!=='fix')r.fixOk=false;
+        r._was=r.status;
+      }
+    }
+
+    // ---------- 画面 ----------
+    const ORDER={check:0,hold:1,fix:2,new:3,done:4,dup:5,out:6};
+    const BADGE={new:['新規','ok'],check:['要確認','warn'],hold:['保留','warn'],fix:['修正候補','warn'],done:['登録済み',''],dup:['重複',''],out:['対象外','']};
+    function rowHtml(r){
+      const b=BADGE[r.status],sel=r.status==='new'||r.status==='fix';
+      const nm=r.who?esc(r.who.name):'<span class="trRiQ">？</span>';
+      const info=[r.src.team&&esc(r.src.team),r.round&&esc(r.round),r.src.heat&&esc(r.src.heat)+'組',r.src.rank&&(r.metric==='relay'?'チーム'+esc(r.src.rank)+'位':esc(r.src.rank)+'位')].filter(Boolean).join('・');
+      const ed=r.edit?editHtml(r):'';
+      return '<div class="trRiRow" data-ri-row="'+r.i+'" data-st="'+r.status+'">'+
+        '<label class="trRiChk">'+(sel?'<input type="checkbox" data-ri-chk'+(r.checked?' checked':'')+(r.status==='fix'&&!r.fixOk?' disabled':'')+' aria-label="保存する">':'<span>–</span>')+'</label>'+
+        '<div class="trRiMain"><div class="trRiLine"><span class="trRiBadge" data-k="'+b[1]+'">'+b[0]+'</span><b>'+nm+'</b><span>'+esc(mName(r.metric)||'種目？')+'</span><span class="trRiTime">'+esc(r.time||r.src.timeRaw||'記録？')+'</span></div>'+
+        (r.metric==='relay'?'<div class="trRiLeg">'+esc(legText(r))+'</div>':'')+
+        '<small>元：'+esc(r.src.name)+(info?'（'+info+'）':'')+(r.date?'・'+esc(r.date.slice(5).replace('-','/')):'')+(r.manual?'・手で選んだ選手':'')+'</small>'+
+        (r.why?'<small class="trRiWhy">'+esc(r.why)+'</small>':'')+
+        (r.status==='fix'?'<label class="trRiFix"><input type="checkbox" data-ri-fixok'+(r.fixOk?' checked':'')+'>正式な結果の訂正として、この記録で直す</label>':'')+
+        ed+'<button type="button" class="trRiSub trRiEditBtn" data-ri-edit>'+(r.edit?'閉じる':(r.status==='out'?'選手を選ぶ':'直す'))+'</button></div></div>';
+    }
+    function editHtml(r){
+      const ros=roster();
+      const list=(r.cands.length>1?r.cands:[]).concat(ros.filter(p=>!r.cands.includes(p)));
+      return '<div class="trRiEdit"><label>選手<select data-ri-who><option value="">（選ばない）</option>'+list.map(p=>'<option value="'+esc(p.uid)+'"'+(r.who?.uid===p.uid?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+
+        '<label>種目<select data-ri-metric><option value="">選ぶ</option>'+[...new Set(METRICS.concat(r.metric&&r.metric!=='relay'?[r.metric]:[]))].map(m=>'<option value="'+m+'"'+(r.metric===m?' selected':'')+'>'+mName(m)+'</option>').join('')+'<option value="relay"'+(r.metric==='relay'?' selected':'')+'>駅伝</option></select></label>'+
+        '<label>記録<input data-ri-time inputmode="decimal" autocomplete="off" value="'+esc(r.over?.time!==undefined?r.over.time:(r.time||r.src.timeRaw))+'" placeholder="4:32.18"></label>'+
+        (r.metric==='relay'?'<label>区<select data-ri-leg><option value="">選ぶ</option>'+Array.from({length:15},(_,i)=>'<option value="'+(i+1)+'"'+(r.leg===i+1?' selected':'')+'>'+(i+1)+'区</option>').join('')+'</select></label><label>区間順位<input data-ri-legrank inputmode="numeric" autocomplete="off" value="'+(r.legRank||'')+'" placeholder="5"></label>':'')+'</div>';
+    }
+    function legPanel(){
+      const legs=[...new Set(st.rows.filter(r=>r.metric==='relay'&&r.leg).map(r=>r.leg))].sort((a,b)=>a-b);
+      if(!legs.length)return '';
+      return '<div class="trRiLegs"><b>区間の距離（km）</b><div class="trRiLegGrid">'+legs.map(l=>'<label>'+l+'区<input data-ri-legdist="'+l+'" inputmode="decimal" autocomplete="off" value="'+esc(kmText(st.legDist[l]||0))+'" placeholder="km"></label>').join('')+'</div></div>';
+    }
+    function render(){
+      const el=$('trRiResult'),rows=st.rows;
+      const c=k=>rows.filter(r=>r.status===k).length;
+      const pick=rows.filter(r=>r.checked&&(r.status==='new'||(r.status==='fix'&&r.fixOk))).length;
+      const main=rows.filter(r=>r.status!=='out').sort((a,b)=>ORDER[a.status]-ORDER[b.status]||a.i-b.i);
+      const out=rows.filter(r=>r.status==='out');
+      el.innerHTML='<div class="trRiUndo"><button type="button" class="trRiSub" data-ri-undo'+(st.hist.length?'':' disabled')+'>↶ 1つ戻す</button><button type="button" class="trRiSub" data-ri-redo'+(st.fut.length?'':' disabled')+'>進む ↷</button></div>'+
+        legPanel()+'<div class="trRiSum"><span data-k="ok">登録できる '+c('new')+'件</span><span data-k="warn">要確認 '+(c('check')+c('hold'))+'件</span><span>登録済み '+c('done')+'件</span><span data-k="warn">修正候補 '+c('fix')+'件</span><span>対象外 '+(out.length+c('dup'))+'件</span><span>読んだ行 '+rows.length+'件</span></div>'+
+        (main.length?main.map(rowHtml).join(''):'<p class="portalHelp">この結果に登録選手は見つかりませんでした。名前の書き方が違うときは、下の「対象外」から選手を選べます。</p>')+
+        (out.length?'<details class="trRiOut"'+(st.outOpen?' open':'')+'><summary>対象外 '+out.length+'件を見る（選手を手で選べます）</summary>'+out.map(rowHtml).join('')+'</details>':'')+
+        '<div class="trRiSave" id="trRiSaveBox"><button type="button" class="portalPrimary" data-ri-save'+(pick&&!st.saving?'':' disabled')+'>選んだ'+pick+'件を個人記録へ反映</button></div>'+
+        (st.lastSave?'<p class="trRiDone">'+esc(st.lastSave)+'</p>':'');
+      el.hidden=false;
+    }
+    const snap=()=>JSON.stringify({d:st.legDist,r:st.rows.map(r=>({o:r.over||null,c:!!r.checked,f:!!r.fixOk}))});
+    function restore(s){const a=JSON.parse(s);st.legDist=a.d||{};st.rows.forEach((r,i)=>{r.over=a.r[i].o||undefined;r.checked=a.r[i].c;r.fixOk=a.r[i].f;});}
+    async function change(fn){
+      if(st.saving)return;
+      st.hist.push(snap());if(st.hist.length>50)st.hist.shift();st.fut=[];
+      fn();
+      const keep=new Map(st.rows.map(r=>[r,[r.checked,r.status]]));
+      await classify();
+      st.rows.forEach(r=>{const k=keep.get(r);if(k&&k[1]===r.status&&(r.status==='new'||r.status==='fix'))r.checked=k[0];});
+      render();
+    }
+
+    // ---------- 抽出 ----------
+    async function readTable(fromCols){
+      const e=st.event;
+      if(!allowed()){say('管理者・開発者だけが使えます（プレビュー中は使えません）。','err');return;}
+      if(!e){say('大会を選んでください。','err');return;}
+      if(!fromCols){
+        const t=RI.toTable($('trRiText').value);
+        if(t.error){st.table=null;renderCols();say(t.error,'err');$('trRiResult').hidden=true;return;}
+        st.table=t;st.wide=RI.guessWide(t.rows);
+        const h=st.wide?null:RI.guessHeader(t.rows);st.head=h?h.row:null;st.map=h?h.map:{};
+      }
+      renderCols();
+      const m=st.map;
+      if(!st.wide&&((m.name===undefined&&(m.sei===undefined||m.mei===undefined))||m.time===undefined)){
+        say('「氏名」と「記録」の列が分かりませんでした。下の「読み取った列」で列を選んで「この列で読み直す」を押してください。','err');$('trRiResult').hidden=true;return;
+      }
+      const ros=roster();
+      if(!ros.length){say('登録選手のリストをまだ受け取っていません。少し待ってからもう一度押してください。','err');return;}
+      const btn=$('trRiRun');btn.disabled=true;
+      try{
+        say('大会の登録済み記録を確かめています…');
+        st.over=await gate().loadPastEventOverview();
+        if(st.event!==e)return;
+        const ext=st.wide?RI.extractWide(st.table,st.wide,{}):RI.extract(st.table,st.map,{headerRow:st.head,metric:$('trRiMetric').value,dates:eventDates(e)});
+        st.rows=ext.map((src,i)=>({i,src}));st.hist=[];st.fut=[];st.lastSave=null;
+        st.legDist={};ext.forEach(x=>{if(x.metric==='relay'&&x.leg&&x.legMeters&&!st.legDist[x.leg])st.legDist[x.leg]=x.legMeters;});
+        await classify();render();
+        say(ext.length+'行を読みました。内容を確かめて、保存する記録にチェックを付けてください。','ok');
+      }catch(x){say('登録済み記録を読めなかったため止めました：'+String(x?.message||x).slice(0,80),'err');$('trRiResult').hidden=true;st.rows=[];}
+      finally{btn.disabled=false;}
+    }
+
+    // ---------- 保存 ----------
+    function askSave(){
+      const pick=st.rows.filter(r=>r.checked&&(r.status==='new'||(r.status==='fix'&&r.fixOk)));
+      if(!pick.length||st.saving)return;
+      const e=st.event,fixN=pick.filter(r=>r.status==='fix').length;
+      $('trRiSaveBox').innerHTML='<div class="trRiConfirm"><b>'+pick.length+'件を登録しますか？</b><p>'+esc(portalEventName(e.title))+'（'+esc([...new Set(pick.map(r=>r.date.slice(5).replace('-','/')))].join('・'))+'）・'+(e.official===true?'公認':'非公認')+'</p><p>'+(fixN?fixN+'件は登録済みの記録を直します。ほかの記録は書き換えません。':'今ある記録は書き換えません。')+'</p>'+
+        '<div class="trRiTwo"><button type="button" data-ri-cancel>やめる</button><button type="button" class="portalPrimary" data-ri-go>登録する</button></div></div>';
+      $('trRiSaveBox').scrollIntoView({block:'nearest'});
+    }
+    async function doSave(){
+      if(st.saving)return;
+      const e=st.event,g=gate();
+      if(!allowed()||!e){say('権限を確認できないため保存を止めました。','err');return;}
+      st.saving=true;$('trRiEvent').disabled=true;$('trRiDate').disabled=true;$('trRiRun').disabled=true;
+      const chosen=new Set(st.rows.filter(r=>r.checked&&(r.status==='new'||(r.status==='fix'&&r.fixOk))));
+      let ok=0,already=0,held=0,failed=[];
+      try{
+        say('保存の前に、登録済み記録をもう一度確かめています…');
+        st.over=await g.loadPastEventOverview();
+        await classify();
+        const go=st.rows.filter(r=>chosen.has(r)&&(r.status==='new'||(r.status==='fix'&&r.fixOk)));
+        chosen.forEach(r=>{if(!go.includes(r)){if(r.status==='done')already++;else held++;}});
+        const unknown=[];
+        let n=0;
+        for(const r of go){
+          n++;say('保存中… '+n+' / '+go.length);
+          const target=portalPastVerifiedChoices().find(p=>p.uid===r.who.uid&&p.profileId===r.who.profileId);
+          if(!target){failed.push(r.who.name+'：本人IDを確認できません');continue;}
+          const fix=r.status==='fix';
+          const value={id:fix?r.existing.id:r.id,name:String(e.title||'').slice(0,120),date:r.date,metric:r.metric,time:r.time,status:'time',venue:String(e.place||'').slice(0,160),official:e.official===true,
+            ...(r.metric==='relay'?{relayLeg:r.leg,relayLegMeters:r.legMeters,relayLegRank:r.legRank||0}:{})};
+          try{await g.saveStaffPastRecord(target,value,fix?Number(r.existing.updatedAt||0):null);ok++;r.saved=true;}
+          catch(x){const m=String(x?.message||x);if(/別端末/.test(m))failed.push(r.who.name+'：別の端末で変更されました。読み直してください');else unknown.push([r,m]);}
+        }
+        // 返事が来なかった分は、同じIDで本当に保存されたかを確かめる（別のIDで登録し直さない）
+        st.over=await g.loadPastEventOverview();
+        for(const [r,m] of unknown){
+          const id=r.status==='fix'?r.existing.id:r.id,got=st.over?.[r.who.uid]?.[id];
+          if(got&&got.time===r.time&&got.subjectUid===r.who.uid){ok++;r.saved=true;}
+          else failed.push(r.who.name+'：'+m.slice(0,50));
+        }
+        await classify();
+        st.lastSave='結果：登録 '+ok+'件 ／ 登録済み '+already+'件 ／ 保留 '+held+'件 ／ 失敗 '+failed.length+'件'+(failed.length?'（'+failed.join('；')+'）。失敗した分は、もう一度「反映」を押すと同じIDで確かめてから保存します。':'。本人のMY PAGEに反映されます。');
+        say(st.lastSave,failed.length?'err':'ok');
+        try{if(typeof showActionFeedback==='function')showActionFeedback(failed.length?'一部保存できませんでした':'記録を保存しました',ok+'件を個人記録へ反映しました');}catch(_){}
+      }catch(x){say('保存を止めました：'+String(x?.message||x).slice(0,90)+'。保存できた分は再保存しません。もう一度押すと確かめ直します。','err');}
+      finally{st.saving=false;$('trRiEvent').disabled=false;$('trRiRun').disabled=false;pickEventDateLock();render();}
+    }
+    const pickEventDateLock=()=>{const n=$('trRiDate').options.length;$('trRiDate').disabled=n<=1;};
+
+    // ---------- 操作 ----------
+    $('trRiOpen')?.addEventListener('click',()=>{
+      const pane=$('manage-pane-event');if(!pane||!canManage)return;
+      renderEvents();renderMetricSel();
+      if(!allowed())say('管理者・開発者だけが使えます（プレビュー中は使えません）。','err');
+      pane.dataset.mwView='resultImport';pane.scrollIntoView({behavior:'auto',block:'start'});
+    });
+    $('trRiEvent').addEventListener('change',()=>{if(st.saving)return;pickEvent();say('');});
+    $('trRiDate').addEventListener('change',()=>{if(st.rows.length)change(()=>{});});
+    $('trRiMetric').addEventListener('change',()=>{if(st.rows.length)readTable(true);});
+    $('trRiNewEvent').addEventListener('click',()=>{portalOpenManagementFlow('event','new');});
+    $('trRiClear').addEventListener('click',()=>{if(st.saving)return;$('trRiText').value='';st.table=null;st.rows=[];st.lastSave=null;$('trRiCols').hidden=true;$('trRiResult').hidden=true;say('');$('trRiText').focus();});
+    $('trRiRun').addEventListener('click',()=>readTable(false));
+    $('trRiCols').addEventListener('change',e=>{
+      const h=e.target.closest('[data-ri-head]'),c=e.target.closest('[data-ri-col]');
+      if(h){st.head=h.value===''?null:Number(h.value);renderCols();}
+      if(c){if(c.value==='')delete st.map[c.dataset.riCol];else st.map[c.dataset.riCol]=Number(c.value);}
+    });
+    $('trRiCols').addEventListener('click',e=>{if(e.target.closest('[data-ri-reread]')){st.wide=null;readTable(true);}});
+    const res=$('trRiResult');
+    res.addEventListener('toggle',e=>{if(e.target.classList?.contains('trRiOut'))st.outOpen=e.target.open;},true);
+    res.addEventListener('click',e=>{
+      const t=e.target;
+      if(t.closest('[data-ri-undo]')){if(!st.hist.length||st.saving)return;st.fut.push(snap());restore(st.hist.pop());classify().then(render);return;}
+      if(t.closest('[data-ri-redo]')){if(!st.fut.length||st.saving)return;st.hist.push(snap());restore(st.fut.pop());classify().then(render);return;}
+      if(t.closest('[data-ri-save]')){askSave();return;}
+      if(t.closest('[data-ri-cancel]')){render();return;}
+      if(t.closest('[data-ri-go]')){t.closest('[data-ri-go]').disabled=true;doSave();return;}
+      const row=t.closest('[data-ri-row]');if(!row)return;
+      const r=st.rows[Number(row.dataset.riRow)];
+      if(t.closest('[data-ri-edit]')){r.edit=!r.edit;render();return;}
+    });
+    res.addEventListener('change',e=>{
+      const t=e.target;
+      if(t.matches('[data-ri-legdist]')){const v=String(t.value).normalize('NFKC').trim(),leg=Number(t.dataset.riLegdist);const m=v===''?0:/^\d{1,2}(\.\d{1,3})?$/.test(v)?Math.round(Number(v)*1000):-1;
+        if(m<0||(m&&(m<100||m>42195))){say('区間の距離は km で入れてください（例：3.0）','err');t.value=kmText(st.legDist[leg]||0);return;}
+        change(()=>{if(m)st.legDist[leg]=m;else delete st.legDist[leg];});return;}
+      const row=t.closest('[data-ri-row]');if(!row)return;
+      const r=st.rows[Number(row.dataset.riRow)];
+      if(t.matches('[data-ri-chk]'))change(()=>{r.checked=t.checked;});
+      else if(t.matches('[data-ri-fixok]'))change(()=>{r.fixOk=t.checked;r.checked=t.checked;});
+      else if(t.matches('[data-ri-who]'))change(()=>{r.over=Object.assign({},r.over,{uid:t.value});});
+      else if(t.matches('[data-ri-metric]'))change(()=>{r.over=Object.assign({},r.over,{metric:t.value});});
+      else if(t.matches('[data-ri-time]'))change(()=>{r.over=Object.assign({},r.over,{time:t.value});});
+      else if(t.matches('[data-ri-leg]'))change(()=>{r.over=Object.assign({},r.over,{leg:t.value});});
+      else if(t.matches('[data-ri-legrank]'))change(()=>{r.over=Object.assign({},r.over,{legRank:t.value});});
+    });
+  })();
   let portalPastChoiceLoadSerial=0;
   async function portalPastLoadSelected(actor){
     const ticket=++portalPastChoiceLoadSerial;
@@ -22915,6 +23605,9 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       // profiles/<otherUid> is intentionally unreadable to staff. The existing
       // Firebase Rules root.child('profiles/$uid/profileId') checks identity
       // atomically at WRITE; do not weaken those READ permissions or invent a lookup.
+      // v548: 駅伝の区（1〜30）・区間距離（100〜42195m）・区間順位（1〜999）。渡されなかった項目は、前の記録の値を残す（個別画面でタイムを直しても消えない）
+      const relayNum=(v,lo,hi)=>{const n=Number(v);return Number.isInteger(n)&&n>=lo&&n<=hi?n:0;};
+      const relayExtra=before=>{const o={};for(const [k,lo,hi] of [['relayLeg',1,30],['relayLegMeters',100,42195],['relayLegRank',1,999]]){const n=value[k]!==undefined?relayNum(value[k],lo,hi):relayNum(before?.[k],lo,hi);if(n)o[k]=n;}return o;};
       let concurrent=false;
       const saved=await dbMod.runTransaction(ref(pastRoot+uid+'/'+id),before=>{
         if(auth.currentUser?.uid!==gate.uid||!staffPastAllowed())return;
@@ -22922,6 +23615,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
         return {id,subjectUid:uid,profileId:pid,name,date,metric,time:status==='time'?time:'',status,venue,
           official:value.official===true,source:'portal-staff-past',
           ...(isPractice?{practiceDate:String(value.practiceDate),recordKind:value.recordKind,recordDistanceMeters:Number(value.recordDistanceMeters),recordNote:String(value.recordNote||'').slice(0,400)}:{}),
+          ...(metric==='relay'&&!isPractice?relayExtra(before):{}), // v548: 駅伝の区・区間距離・区間順位
           createdAt:before?.createdAt||Date.now(),updatedAt:Date.now(),updatedByUid:gate.uid};
       },{applyLocally:false});
       if(!saved.committed)throw Error(concurrent?'別端末の更新がありました。再取得後に修正してください':'Firebase Rulesで保存拒否または通信失敗');
