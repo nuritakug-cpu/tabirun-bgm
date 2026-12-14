@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v542 | 2026-12-14 | Parent v541。Rules v533・受付係 v3 のまま。Android で「① 読み込み」のまま止まる原因：元の動画を、コマ・音の1つずつの切れ端（数千個）をつないだ形で作り、それを読み出そうとしていた。Android ではこの形の読み出しが返ってこないことがある（記録：5MB・48秒の動画で「① 読み込み」から進まない）。→ 元の動画は先頭から順に8MBずつ読んで端末のメモリに写してから並べる（切れ端をつないだ形を作らない）。変換するときの音声も同じ。そのまま送る動画のコマ・音の中身が元とまったく同じことを確認。「① 元の動画を読み込み中」の％が読み込みに合わせて進む。 -->
 <!-- TOP RUN PORTAL v541 | 2026-12-14 | Parent v540。Rules v533・受付係 v3 のまま。動画の送信が「① 読み込み」の手前で止まって何も反応しない件：(1)「取消」を押したら、何を待っていても必ずすぐ止まるようにした（以前は変換・読み込みが終わるまで取消が効かなかった）。(2) 送り始めたらすぐ「① 準備中…」と出す。(3) 20秒（送信中は45秒）進みがなければ「進みが止まっています…」と知らせ、「取消」「記録をコピー」を出す。(4) 記録は書くたびに残す（固まっても、あとで記録をコピーできる）。各段階の始まりも記録。(5) 画面を暗くしない設定は1.5秒で待つのをやめる。 -->
 <!-- TOP RUN PORTAL v540 | 2026-12-13 | Parent v539。Rules v533・受付係 v3 のまま。(1) Android で＋→「動画」を押すと、iPhone と同じようにカメラ（撮る）とファイルを選ぶ画面（ダウンロードなど）が出るようにした（動画以外の種類も混ぜて指定すると Android は Googleフォトの選ぶ画面ではなく、カメラとファイルを選べる画面を出す）。iPhone は今まで通り。動画以外を選んだときは「この動画は送れません」。(2) スマホの中に全部入っていない動画（Googleフォト・iCloud などネット上にある動画）は送らない（v539 の「途中まで送る」をやめた）。理由とやること（Android：Googleフォトで開く→「⋮」→「ダウンロード」→選び直す／iPhone：写真アプリで最後まで読み込んでから選び直す）を出し、ボタンは「閉じる」だけ。 -->
 <!-- TOP RUN PORTAL v539 | 2026-12-13 | Parent v538。Rules v533・受付係 v3 のまま。Android で止まった動画の本当の原因：元の動画ファイルが途中までしか保存されていなかった（23秒の動画の表に対して中身が13.5MBしかなく、14秒あたりから先が入っていない）。それに気づかず先まで読もうとして「Decoder error」になっていた。以前の「送れたが途中で止まる」も同じ原因（入っていない所まで写していた）。→ 読み込みの最初に、動画の表がファイルの外を指していないか必ず確かめる。途中までしか入っていない動画は「元のファイルが途中までしか保存されていません（23秒のうち14秒まで）」と知らせ、入っている所（最後のキーのコマまで）だけをきれいに送る（送るボタンは「14秒まで送る」）。 -->
@@ -7702,7 +7703,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v541</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v542</b></div>
   </div>
 </div>
 
@@ -7996,7 +7997,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v541</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v542</b></div>
   </div>
 </div>
 
@@ -41660,6 +41661,23 @@ async function encoderCandidates(tw,th,vbps,fps){
   if(!list.length)throw Error('この端末ではH.264に変換できません');
   return list;
 }
+// v4: たくさんのサンプルの中身を、ファイルの先頭から順に8MBずつ読んで写す（返す順は samples と同じ）
+async function loadData(file,samples,onProgress,signal){
+  const idx=samples.map((s,i)=>i).sort((x,y)=>samples[x].off-samples[y].off);
+  const out=new Array(samples.length);const W=8*1024*1024;let k=0;const total=idx.length||1;
+  while(k<idx.length){
+    if(signal&&signal.aborted)throw Error('取り消しました');
+    const start=samples[idx[k]].off;let end=start;let j=k;
+    while(j<idx.length&&samples[idx[j]].off+samples[idx[j]].size-start<=W){end=Math.max(end,samples[idx[j]].off+samples[idx[j]].size);j++;}
+    if(j===k){const s=samples[idx[k]];out[idx[k]]=await readAt(file,s.off,s.size);k++;continue;} // 8MBより大きい1つ
+    const buf=await readAt(file,start,end-start);
+    if(buf.length!==end-start)throw Error('元の動画を最後まで読み取れませんでした');
+    for(let m=k;m<j;m++){const s=samples[idx[m]];out[idx[m]]=buf.slice(s.off-start,s.off-start+s.size);}
+    k=j;onProgress&&onProgress(Math.min(0.99,k/total));
+    await new Promise(r=>setTimeout(r,0));
+  }
+  return out;
+}
 async function readSamples(file,samples,from,to){
   // 近い位置のサンプルはまとめて読む（最大8MB）
   let i=from;const out=[];
@@ -41730,11 +41748,15 @@ async function encodeRange(info,p,cfg,count,onProgress,signal,log,limitBytes,wat
 async function convert(info,opt,onProgress,signal){
   const p=plan(info,opt);const log=opt.log||(()=>{});log('変換の方法 '+p.mode+(p.tw?' '+p.tw+'x'+p.th+' '+Math.round(p.vbps/1000)+'kbps':'')+' 元'+Math.round(info.fps)+'コマ/秒');
   const v=info.video,a=info.audio;
-  const audio=a?{...a,video:false,stsd:cleanAudioStsd(a),samples:a.samples.map(s=>({dts:s.dts,cts:s.cts,size:s.size,key:true,blob:info.file.slice(s.off,s.off+s.size)}))}:null;
+  // v4: 元のファイルの切れ端を何千個もつないだ Blob は、Android で読み出しが止まる（返事が来ない）ことがある。
+  //     そのため中身は先頭から順に大きく読んで、この端末のメモリに写してから並べる（切れ端の Blob は作らない）。
   if(p.mode==='copy'){
+    const both=v.samples.concat(a?a.samples:[]);
+    const data=await loadData(info.file,both,onProgress,signal);
+    const audio=a?{...a,video:false,stsd:cleanAudioStsd(a),samples:a.samples.map((s,i)=>({dts:s.dts,cts:s.cts,size:s.size,key:true,data:data[v.samples.length+i]}))}:null;
     // 元にマイナスのずれ（iPhone）があれば、まとめてずらして編集リストで打ち消す（表示の時刻は元のまま）
     let neg=0;for(const s of v.samples)neg=Math.max(neg,s.dts-s.cts);
-    const video={...v,video:true,stsd:v.stsdRaw,shift:neg,samples:v.samples.map(s=>({dts:s.dts,cts:s.cts+neg,size:s.size,key:s.key,blob:info.file.slice(s.off,s.off+s.size)}))};
+    const video={...v,video:true,stsd:v.stsdRaw,shift:neg,samples:v.samples.map((s,i)=>({dts:s.dts,cts:s.cts+neg,size:s.size,key:s.key,data:data[i]}))};
     onProgress&&onProgress(1);
     return {blob:mux({movieTimescale:info.movieTimescale,video,audio}),plan:p};
   }
@@ -41793,6 +41815,8 @@ async function convert(info,opt,onProgress,signal){
   }
   if(!res)throw Error('この端末では、動画を目標の容量に収められませんでした');
   const {out,desc,usToCts}=res;
+  const adata=a?await loadData(info.file,a.samples,null,signal):[];
+  const audio=a?{...a,video:false,stsd:cleanAudioStsd(a),samples:a.samples.map((s,i)=>({dts:s.dts,cts:s.cts,size:s.size,key:true,data:adata[i]}))}:null;
   if(out.length!==N){log('本番でコマが減った '+out.length+'/'+N);throw Error('変換でコマが減ってしまいました（'+out.length+'/'+N+'）');}
   const pts=out.map(o=>{const c=usToCts.get(o.us);return c!==undefined?c:Math.round(o.us*ts/1e6);});
   const fin=orderSamples(out.map((o,i)=>({pts:pts[i],key:o.key,data:o.data})));
@@ -42495,7 +42519,7 @@ async function run(job){
   busy=true;const abort=new AbortController();prog={job,abort};
   // v541: 記録は書くたびに残す（固まって最後まで行かなくても、あとで「記録をコピー」で見られるように）
   const t0=Date.now(),log=[];const L=m=>{log.push(Math.round((Date.now()-t0)/100)/10+'s '+m);try{localStorage.setItem(LOGK,log.join('\n').slice(-6000));}catch(_){}};
-  L('v541 '+navigator.userAgent.slice(0,140));
+  L('v542 '+navigator.userAgent.slice(0,140));
   L((kind==='v'?'動画 ':'ファイル ')+file.name+' '+file.size+'B'+(info?' '+info.codec+' '+info.width+'x'+info.height+' '+info.duration.toFixed(2)+'s '+info.video.samples.length+'コマ'+(info.cut?' 元のファイルが途中まで（'+info.cut.full.toFixed(2)+'s中'+info.cut.keep.toFixed(2)+'sまで）':''):''));
   const pl=kind==='v'?job.plans[job.mode].p:null;
   const steps=kind==='v'?[pl.mode==='copy'?'読み込み':'変換','確認','送信']:['確認','送信'];
@@ -42518,10 +42542,10 @@ async function run(job){
       if(!job.fin){
         // ① 変換（または読み込み）
         if(pl.mode==='copy'){
-          L('① 並べ直し');
-          const res=await race(T.convert(info,opt,null,abort.signal));
           L('① 読み込み');progStep(0,'① 元の動画を読み込み中',0);
-          job.fin=await race(T.finalize(res.blob,r=>progStep(0,'① 元の動画を読み込み中',r),abort.signal));
+          const res=await race(T.convert(info,opt,r=>progStep(0,'① 元の動画を読み込み中',r*0.9),abort.signal));
+          L('① 仕上げ');
+          job.fin=await race(T.finalize(res.blob,r=>progStep(0,'① 元の動画を読み込み中',0.9+r*0.1),abort.signal));
         }else{
           progStep(0,'① この端末に合う設定を確かめています…',null);
           const res=await race(T.convert(info,opt,r=>progStep(0,'① 変換中',r*0.97),abort.signal));
