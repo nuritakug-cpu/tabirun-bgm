@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v552 | 2026-12-14 | Parent v551。Rules v545・受付係 v5 のまま。大会結果取り込み：多くの人が「同じ名前の人が2人います」になっていた件。名簿（参加承認の一覧）は、ログインし直した人のログインの番号（UID）が新旧2つあり、どちらも同じ本人ID（profileId）で承認されているため、同じ人が2回入っていた（v551で役職のない番号も入れたため表に出た）。同じ本人IDは1人にまとめ、記録を入れる番号は役職の付いている番号（選手一覧と同じ）。登録済みの確認はまとめた全部の番号の記録で行う。名簿の名前に（保護者）（母）などが付いていたら外さずに照合（子どもの名前と同じに見えないように）。同じ名前で選手が1人だけならその選手に決める。 -->
 <!-- TOP RUN PORTAL v551 | 2026-12-14 | Parent v550。Rules v545・受付係 v5 のまま。大会結果取り込み：保護者・コーチなど選手以外の人も、記録を紐付ける相手にできる（PORTAL承認済みの人全員）。自動で決めるのは役職「選手」の人だけ。選手以外の人と名前が合ったときは「要確認」（役職を表示）にして、管理者が「この人で登録する」を押したときだけ登録する。「直す」の選び先は「選手」と「選手以外（保護者・コーチなど）」に分けて表示。 -->
 <!-- TOP RUN PORTAL v550 | 2026-12-14 | Parent v549。大会結果取り込み：照合する選手を、管理画面の「選手一覧」と同じ「PORTAL承認済みで役職が選手の人」（listApprovedMembers＋clubRoster の athlete）にした。v548 は v385 から使っていない古い公開選手リスト（portalPastVerifiedChoices）だけを見ていたため、役職「選手」の人が「登録選手ではありません」になり、選手のドロップダウンにも出なかった。古いリストの人も合わせる。名前はチャット名と申請のときの名前の両方で照合し、表示は「チャット名（申請時の名前）」。保存の直前に名簿も読み直す。 -->
 <!-- TOP RUN PORTAL v549 | 2026-12-14 | Parent v548。Rules v545・受付係 v5 のまま。(1) 下のメニュー・入力欄・写真の拡大の下のボタンが画面の外へ沈む（ホーム画面のアイコンから開いたiPhone）：原因はiOSの不具合（WebKit Bug 316008：時計の帯をアプリの色にする設定 black-translucent なしで追加したアプリは画面の高さが実際より大きい）。設定を変えると全員がアイコンを入れ直す必要があるため変えず、iPhoneのホーム画面アプリのときだけ「下に付く部品の基準の下端」と「見えている画面の下端」の差を測り、差があるときだけ持ち上げる（--trSinkV549）。文字入力中・拡大中は測らない。2回測って同じときだけ変える。Android・Safariのタブでは何もしない。(2) 写真の拡大の「削除」を左上（✕の反対）へ。縦長の写真で「横幅で読む」が出ているときはその下。 -->
@@ -7783,7 +7784,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v551</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v552</b></div>
   </div>
 </div>
 
@@ -8077,7 +8078,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v551</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v552</b></div>
   </div>
 </div>
 
@@ -19143,30 +19144,41 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
     //   今まで使っていた公開選手リスト（portalPastVerifiedChoices）の人も合わせる（抜けないように）。役職が保護者だけの人は入れない。
     //   名前は「チャット名」と「申請のときの名前」の両方で照合する。
     const roster=()=>st.members||[];
+    // v552: 名簿の名前は（保護者）（母）などが付いていたら外さない（子どもの名前と同じに見えないように）。学年などの（ ）だけ外す。
+    const memberKey=n=>{const t=String(n||'').normalize('NFKC');if(/[（(][^）)]*(保護者|母|父|ママ|パパ|親|家|兄|姉|弟|妹|祖)[^）)]*[）)]/.test(t))return t.replace(/[\s・･.]/g,'');return RI.nameKey(t);};
     async function loadMembers(fresh){
       const g=gate();
       let list=(!fresh&&Array.isArray(window.__rpAllMembers))?window.__rpAllMembers:(g.listApprovedMembers?await g.listApprovedMembers():[]);
       if(Array.isArray(list))window.__rpAllMembers=list;else list=[];
       if((fresh||!g.clubRoster)&&g.loadClubRoster)await g.loadClubRoster(true);
       const ro=g.clubRoster&&typeof g.clubRoster==='object'?g.clubRoster:{};
-      // v551: 保護者・コーチなど選手以外の人も紐付け先にできる（承認済みの人全員）。ただし自動で決めるのは役職「選手」の人だけ。
-      //   選手以外の人と名前が合ったときは「要確認」にして、管理者が「この人で登録する」を押したときだけ登録する。
+      // v551: 保護者・コーチなど選手以外の人も紐付け先にできる（承認済みの人全員）。自動で決めるのは役職「選手」の人だけ。
+      // v552: 同じ本人ID（profileId）の人は1人にまとめる（ログインし直してログインの番号が2つになった人が「2人」に見えていた）。
+      //   記録を入れる番号は、役職の付いている番号（選手一覧に出ている番号）→ 古い公開選手リストの番号 → あとで承認された番号 の順で選ぶ。
+      //   登録済みかどうかは、まとめた全部の番号の記録で確かめる。
       const ROLE={athlete:'選手',instructor:'指導者',coach:'コーチ',representative:'代表',vice:'副代表',officer:'役員',parent:'保護者'};
-      const out=new Map();
+      const oldList=new Map(portalPastVerifiedChoices().filter(p=>p&&p.uid&&p.profileId).map(p=>[p.uid,p]));
+      const byPid=new Map();
+      const add=(x)=>{if(!byPid.has(x.profileId))byPid.set(x.profileId,[]);byPid.get(x.profileId).push(x);};
       for(const m of list){
         if(!m||!m.uid||!m.profileId)continue;
-        const r=ro[m.uid];if(r&&r.profileId&&r.profileId!==m.profileId)continue; // 役職の記録と本人IDが合わない人は入れない
+        const r=ro[m.uid];if(r&&r.profileId&&r.profileId!==m.profileId)continue; // 役職の記録と本人IDが合わない番号は使わない
         const roles=String(r?.roleCodes||'').split(',').map(x=>x.trim()).filter(x=>ROLE[x]);
-        out.set(m.uid,{uid:m.uid,profileId:m.profileId,name:String(m.name||'').trim(),reg:String(m.reg||'').trim(),athlete:roles.includes('athlete'),roleText:roles.length?roles.map(x=>ROLE[x]).join('・'):'役職未設定'});
+        add({uid:m.uid,profileId:m.profileId,name:String(m.name||'').trim(),reg:String(m.reg||'').trim(),roles,old:oldList.has(m.uid),at:Number(m.at)||0});
       }
-      for(const p of portalPastVerifiedChoices()){
-        if(!p||!p.uid||!p.profileId)continue;
-        const cur=out.get(p.uid);
-        if(!cur)out.set(p.uid,{uid:p.uid,profileId:p.profileId,name:String(p.name||'').replace(/（本人）$/,''),reg:'',athlete:true,roleText:'選手'});
-        else if(cur.profileId===p.profileId)cur.athlete=true; // 古い公開選手リストの人は選手として扱う
+      for(const [uid,p] of oldList){if(![...byPid.values()].some(g=>g.some(x=>x.uid===uid)))add({uid,profileId:p.profileId,name:String(p.name||'').replace(/（本人）$/,''),reg:'',roles:[],old:true,at:0});}
+      const people=[];
+      for(const [pid,g] of byPid){
+        const score=x=>(x.roles.includes('athlete')?8:0)+(x.roles.length?4:0)+(x.old?2:0);
+        g.sort((a,b)=>score(b)-score(a)||b.at-a.at);
+        const main=g[0],roles=[...new Set(g.flatMap(x=>x.roles))];
+        const athlete=roles.includes('athlete')||g.some(x=>x.old);
+        const names=[...new Set(g.flatMap(x=>[x.name,x.reg]).filter(Boolean))];
+        people.push({uid:main.uid,uids:g.map(x=>x.uid),profileId:pid,name:main.name||main.reg||'名前不明',reg:main.reg,athlete,roleText:athlete?'選手':(roles.length?roles.map(x=>ROLE[x]).join('・'):'役職未設定'),names});
       }
-      const order=window.trClubSortV333?window.trClubSortV333([...out.values()].map(p=>({...p,key:p.profileId}))):[...out.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-      st.members=order.map(p=>({uid:p.uid,profileId:p.profileId,name:p.name,reg:p.reg,athlete:!!p.athlete,roleText:p.roleText||'',label:p.name+(p.reg&&RI.nameKey(p.reg)!==RI.nameKey(p.name)?'（'+p.reg+'）':''),keys:[...new Set([RI.nameKey(p.name),RI.nameKey(p.reg)].filter(Boolean))]}));
+      const order=window.trClubSortV333?window.trClubSortV333(people.map(p=>({...p,key:p.profileId}))):people.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+      st.members=order.map(p=>({uid:p.uid,uids:p.uids||[p.uid],profileId:p.profileId,name:p.name,reg:p.reg,athlete:!!p.athlete,roleText:p.roleText||'',
+        label:p.name+(p.reg&&RI.nameKey(p.reg)!==RI.nameKey(p.name)?'（'+p.reg+'）':''),keys:[...new Set((p.names||[p.name,p.reg]).map(memberKey).filter(Boolean))]}));
       return st.members;
     }
     async function token(s){const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));let b='';h.forEach(x=>b+=String.fromCharCode(x));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,8);}
@@ -19239,7 +19251,8 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
         if(o.uid===''){who=null;}
         else if(o.uid){who=ros.find(p=>p.uid===o.uid)||null;}
         else if(cands.length===1)who=cands[0];
-        r.cands=cands;r.who=who;r.manual=!!o.uid;r.needOk=false;
+        else if(cands.length>1&&cands.filter(p=>p.athlete).length===1)who=cands.find(p=>p.athlete); // v552: 同じ名前で選手が1人だけならその選手
+        r.cands=cands;r.who=who;r.manual=!!o.uid;r.needOk=false;r.note=who&&!r.manual&&cands.length>1?'同じ名前の選手以外の人もいます（違うときは「直す」）':'';
         if(!who){
           if(cands.length>1){status='check';why='同じ名前の人が'+cands.length+'人います。「直す」でだれの記録か選んでください';}
           else{status='out';why=o.uid===''?'選手を外しました':'PORTALの登録者に同じ名前の人がいません';}
@@ -19269,7 +19282,8 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
       const pre='local-flow-'+e.id+'__';
       for(const r of st.rows){
         if(!r.who||r.status!=='new')continue;
-        const mine=Object.values(st.over?.[r.who.uid]||{}).filter(x=>x&&x.subjectUid===r.who.uid&&x.profileId===r.who.profileId&&!x.practiceDate);
+        const uids=r.who.uids||[r.who.uid];
+        const mine=uids.flatMap(u=>Object.values(st.over?.[u]||{}).filter(x=>x&&x.subjectUid===u&&x.profileId===r.who.profileId&&!x.practiceDate)); // v552: まとめた全部の番号の記録
         r.id=pre+await token([e.id,r.date,r.who.uid,r.who.profileId,r.metric].join('|'));
         const same=mine.filter(x=>String(x.id||'').startsWith(pre)&&x.metric===r.metric);
         const sameDay=same.filter(x=>x.date===r.date);
@@ -19306,14 +19320,14 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
         '<div class="trRiMain"><div class="trRiLine"><span class="trRiBadge" data-k="'+b[1]+'">'+b[0]+'</span><b>'+nm+'</b><span>'+esc(mName(r.metric)||'種目？')+'</span><span class="trRiTime">'+esc(r.time||r.src.timeRaw||'記録？')+'</span></div>'+
         (r.metric==='relay'?'<div class="trRiLeg">'+esc(legText(r))+'</div>':'')+
         '<small>元：'+esc(r.src.name)+(info?'（'+info+'）':'')+(r.date?'・'+esc(r.date.slice(5).replace('-','/')):'')+(r.manual?'・手で選んだ選手':'')+'</small>'+
-        (r.why?'<small class="trRiWhy">'+esc(r.why)+'</small>':'')+
+        (r.why?'<small class="trRiWhy">'+esc(r.why)+'</small>':(r.note?'<small>'+esc(r.note)+'</small>':''))+
         (r.needOk?'<button type="button" class="trRiSub trRiOk" data-ri-okwho>この人で登録する</button>':'')+
         (r.status==='fix'?'<label class="trRiFix"><input type="checkbox" data-ri-fixok'+(r.fixOk?' checked':'')+'>正式な結果の訂正として、この記録で直す</label>':'')+
         ed+'<button type="button" class="trRiSub trRiEditBtn" data-ri-edit>'+(r.edit?'閉じる':(r.status==='out'?'選手を選ぶ':'直す'))+'</button></div></div>';
     }
     function editHtml(r){
       const ros=roster();
-      const opt=p=>'<option value="'+esc(p.uid)+'"'+(r.who?.uid===p.uid?' selected':'')+'>'+esc(p.label||p.name)+(p.athlete?'':'（'+esc(p.roleText)+'）')+'</option>';
+      const opt=p=>'<option value="'+esc(p.uid)+'"'+(r.who?.uid===p.uid?' selected':'')+'>'+esc(p.label||p.name)+(p.athlete||String(p.label||p.name).includes('（'+p.roleText+'）')?'':'（'+esc(p.roleText)+'）')+'</option>';
       const top=r.cands.length>1?r.cands:[];
       const rest=ros.filter(p=>!top.includes(p));
       return '<div class="trRiEdit"><label>だれの記録か（保護者・コーチも選べます）<select data-ri-who><option value="">（選ばない）</option>'+
@@ -19415,7 +19429,9 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
         let n=0;
         for(const r of go){
           n++;say('保存中… '+n+' / '+go.length);
-          const target=roster().find(p=>p.uid===r.who.uid&&p.profileId===r.who.profileId);
+          const person=roster().find(p=>p.profileId===r.who.profileId&&(p.uids||[p.uid]).includes(r.who.uid));
+          const ownerUid=r.status==='fix'?r.existing.subjectUid:(person?.uid||'');
+          const target=person&&(person.uids||[person.uid]).includes(ownerUid)?{uid:ownerUid,profileId:person.profileId}:null;
           if(!target){failed.push(r.who.name+'：本人IDを確認できません');continue;}
           const fix=r.status==='fix';
           const value={id:fix?r.existing.id:r.id,name:String(e.title||'').slice(0,120),date:r.date,metric:r.metric,time:r.time,status:'time',venue:String(e.place||'').slice(0,160),official:e.official===true,
@@ -19426,8 +19442,8 @@ sel.innerHTML='<option value="">大会に合わせて共通目標を選択</opti
         // 返事が来なかった分は、同じIDで本当に保存されたかを確かめる（別のIDで登録し直さない）
         st.over=await g.loadPastEventOverview();
         for(const [r,m] of unknown){
-          const id=r.status==='fix'?r.existing.id:r.id,got=st.over?.[r.who.uid]?.[id];
-          if(got&&got.time===r.time&&got.subjectUid===r.who.uid){ok++;r.saved=true;}
+          const id=r.status==='fix'?r.existing.id:r.id,owner=r.status==='fix'?r.existing.subjectUid:r.who.uid,got=st.over?.[owner]?.[id];
+          if(got&&got.time===r.time&&got.subjectUid===owner){ok++;r.saved=true;}
           else failed.push(r.who.name+'：'+m.slice(0,50));
         }
         await classify();
