@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v571 | 2026-12-17 | Parent v570。Rules v571 と組。プロフィールの写真とカバーをくっきりさせる：写真を設定・変更したときに、プロフィールを開いたとき用の大きい丸（720px）と、カバーの大きい版（1600×640）を保存する。一覧の小さいアイコンは今までどおり（通信量は増やさない）。大きい版はプロフィールを開いたときだけ読み、端末に保存。前の版で設定した写真は、設定し直すとくっきりする。 -->
 <!-- TOP RUN PORTAL v570 | 2026-12-17 | Parent v569。Rules v570 と組。練習日誌：メニューを1行ずつ「種目と距離」にして全員同じ形で記録（読めなかった書き方も距離の行にする）。メニューの結果（全部できた／ペースや変化を変えた／途中でやめた／別のメニュー）・設定タイム（速かった／設定どおり／遅れた）と実際のタイム（任意）・合計距離（メニュー＋メニュー以外＋自主練の1つの数字）・体調の質問を追加。前の日の入れ忘れを、まだ入れていない選手だけにホームで知らせる。 -->
 <!-- TOP RUN PORTAL v569 | 2026-12-16 | Parent v568。Rules v567・受付係 v6 のまま。通知サーバー v3 と組で使う：チャット・お知らせ・アンケートの通知を、4台ずつに分けた送信として最初に全部同時に出す（送った人がすぐアプリを閉じても、後ろの人に届かなくなることを防ぐ）。通知サーバーが v2 のままなら今までどおり順番に送る。 -->
 <!-- TOP RUN PORTAL v568 | 2026-12-16 | Parent v567。Rules v567・受付係 v6・通知サーバー v2 のまま。ホーム画面の見た目の整理（表示とCSSだけ。抽選・お知らせ・アンケート・カレンダーなどの処理は変えない）：(1) 上の知らせ（日直・対応事項・出走登録など）を高さ約48pxの1行の形にそろえた。ヘッダーとの間は約10px。(2) 日直の帯：写真・「RANDOM PICK」・重なる言葉をやめ、状態で重みを変える（自分が引ける＝黄の「抽選する」／自分が当番＝★と黄の線／決まった＝「日直 正○・副○」／抽選中＝点線の控えめな行）。(3) 対応事項：カレンダーの上から外し、上の知らせの並びに1行で（「対応事項 2件 ›」）。0件のときはホームに出さず、すき間も残さない。カレンダー画面・お知らせの「回答・確認」からはこれまでどおり。(4) ホームのお知らせのカードは緊急のときだけ。ふだんは下の「お知らせ」の未読の数字で知らせる。(5) RUN.・日付の読みやすさ（文字のまわりを明るく・日付を大きく・英字の間隔を少し詰める）、MY PAGE・CALENDAR の見出しの余白をそろえた。(6) カレンダー：影をやめて枠を1つに、切り替えボタン・月の移動・日付の余白を詰めて、上に上げた。6色のテーマはそのまま。-->
@@ -7801,7 +7802,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v570</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v571</b></div>
   </div>
 </div>
 
@@ -8097,7 +8098,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v570</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v571</b></div>
   </div>
 </div>
 
@@ -24514,8 +24515,9 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       await dbMod.update(ref(''),u);
     };
     // v304: プロフィール画像。丸（profileIcons）と切り抜き前の全体（profileFull）。版は nameBook/<uid>/profileAt。チャット画像とは別に10分に1回まで。
-    gate.profilePut=async(data,full)=>{
+    gate.profilePut=async(data,full,hd)=>{
       if(!gate.canSendChat()||auth.currentUser?.uid!==gate.uid)throw Error('本人認証・利用承認が必要です');
+      if(hd!=null&&hd!==''&&(typeof hd!=='string'||!hd.startsWith('data:image/jpeg;base64,')||hd.length>150000))hd='';
       if(typeof data!=='string'||!data.startsWith('data:image/jpeg;base64,')||data.length>27000)throw Error('アイコンが大きすぎます');
       if(typeof full!=='string'||!full.startsWith('data:image/jpeg;base64,')||full.length>120000)throw Error('全体の画像が大きすぎます');
       const prev=Number(gate.nameBookRaw?.[gate.uid]?.profileAt)||0;
@@ -24523,11 +24525,13 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       const at=Date.now(),u={};
       u['profileIcons/'+gate.uid]={at,data};
       u['profileFull/'+gate.uid]={at,data:full};
+      u['profileIconsHD/'+gate.uid]=hd?{at,data:hd}:null; // v571: くっきりした大きい丸（Rules v571）
       u['nameBook/'+gate.uid+'/displayName']=gate.displayName;
       u['nameBook/'+gate.uid+'/chatName']=gate.chatName||gate.displayName;
       u['nameBook/'+gate.uid+'/updatedAt']=at;
       u['nameBook/'+gate.uid+'/profileAt']=at;
-      await dbMod.update(ref(''),u);
+      try{await dbMod.update(ref(''),u);}
+      catch(e){if(!/permission/i.test(String(e?.code||e?.message||e)))throw e;delete u['profileIconsHD/'+gate.uid];await dbMod.update(ref(''),u);} // Rules が古いときは今までどおり
       return at;
     };
     gate.profileRemove=async()=>{
@@ -24535,6 +24539,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       const u={};
       u['profileIcons/'+gate.uid]=null;
       u['profileFull/'+gate.uid]=null;
+      u['profileIconsHD/'+gate.uid]=null; // v571
       u['nameBook/'+gate.uid+'/displayName']=gate.displayName;
       u['nameBook/'+gate.uid+'/chatName']=gate.chatName||gate.displayName;
       u['nameBook/'+gate.uid+'/updatedAt']=Date.now();
@@ -24545,6 +24550,13 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       if(!/^[A-Za-z0-9_-]{6,128}$/.test(String(uid||'')))return '';
       const v=(await dbMod.get(ref('profileIcons/'+uid+'/data'))).val();
       return typeof v==='string'?v:'';
+    };
+    gate.profileHdGet=async(uid)=>{ // v571
+      if(!/^[A-Za-z0-9_-]{6,128}$/.test(String(uid||'')))return '';
+      let v=null;try{v=(await dbMod.get(ref('profileIconsHD/'+uid))).val();}catch(_){return '';}
+      const current=Number(gate.nameBookRaw?.[uid]?.profileAt)||0;
+      if(!v||!current||Number(v.at)!==current||typeof v.data!=='string')return '';
+      return v.data;
     };
     gate.profileFullGet=async(uid)=>{
       if(!/^[A-Za-z0-9_-]{6,128}$/.test(String(uid||'')))return '';
@@ -24557,14 +24569,16 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
     //   1人1つだけ（上書き）なので古い画像はたまらない。読むのはプロフィールを開いたときだけ。
     gate.profileCoverPut=async data=>{
       if(!gate.canSendChat()||auth.currentUser?.uid!==gate.uid)throw Error('本人認証・利用承認が必要です');
-      if(typeof data!=='string'||!data.startsWith('data:image/jpeg;base64,')||data.length>100000)throw Error('カバー画像が大きすぎます');
+      const lo=typeof data==='object'&&data?data.lo:'';data=typeof data==='object'&&data?data.hi:data; // v571: くっきり版（hi）と今までの大きさ（lo）
+      if(typeof data!=='string'||!data.startsWith('data:image/jpeg;base64,')||data.length>330000)throw Error('カバー画像が大きすぎます');
       const at=Date.now(),u={};
       u['profileCovers/'+gate.uid]={at,data};
       u['nameBook/'+gate.uid+'/displayName']=gate.displayName;
       u['nameBook/'+gate.uid+'/chatName']=gate.chatName||gate.displayName;
       u['nameBook/'+gate.uid+'/updatedAt']=at;
       u['nameBook/'+gate.uid+'/coverAt']=at;
-      await dbMod.update(ref(''),u);
+      try{await dbMod.update(ref(''),u);}
+      catch(e){if(!/permission/i.test(String(e?.code||e?.message||e))||!lo)throw e;u['profileCovers/'+gate.uid]={at,data:lo};await dbMod.update(ref(''),u);} // Rules が古いときは今までの大きさで
       return at;
     };
     gate.profileCoverRemove=async()=>{
@@ -24608,7 +24622,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       if(gate.role!=='developer'||!gate.roleVerified||auth.currentUser?.uid!==gate.uid)throw Error('開発者の権限が必要です');
       if(!/^[A-Za-z0-9_-]{6,128}$/.test(String(uid||'')))throw Error('対象を確認できません');
       // 全体写真と丸いアイコンを同時に削除。Rulesには開発者の削除権限が必要。
-      const u={};u['avatarFull/'+uid]=null;u['avatars/'+uid]=null;u['profileIcons/'+uid]=null;u['profileFull/'+uid]=null; // v304: 4つとも
+      const u={};u['avatarFull/'+uid]=null;u['avatars/'+uid]=null;u['profileIcons/'+uid]=null;u['profileFull/'+uid]=null;u['profileIconsHD/'+uid]=null; // v304: 4つとも（v571：くっきり版も）
       u['profileCovers/'+uid]=null; // v497: カバー画像も
       await dbMod.update(ref(''),u);
     };
@@ -31921,6 +31935,20 @@ window.__trFilePickStart=function(input){
     })();
     inflight.set(k,p);return p;
   }
+  // v571: くっきりした大きい丸。プロフィールを開いたときだけ読み、端末に保存（1人1回）。ない人は '' （前の版で設定した写真）
+  const hdMem=new Map(),hdInflight=new Map();
+  function hdOf(uid){
+    const at=Number(verP[uid])||0;if(!at)return Promise.resolve('');
+    const k='phd:'+uid+':'+at;
+    if(hdMem.has(k))return Promise.resolve(hdMem.get(k));
+    if(hdInflight.has(k))return hdInflight.get(k);
+    const req=(async()=>{
+      let v=await cget(k);
+      if(v===null){try{v=await g()?.profileHdGet?.(uid);if(typeof v!=='string')v='';}catch(e){v=null;}if(v!==null)cput(k,v);}
+      if(v===null)v='';hdMem.set(k,v);return v;
+    })();
+    hdInflight.set(k,req);req.finally(()=>hdInflight.delete(k)).catch(()=>{});return req;
+  }
   // 全体画像はアイコンや出欠席一覧の表示では取得しない。押した時だけ読む。kind：chat／prof
   const fullMem=new Map(),fullInflight=new Map();
   function fullOf(uid,kind){
@@ -32074,7 +32102,7 @@ window.__trFilePickStart=function(input){
   const hq=x=>{x.imageSmoothingEnabled=true;try{x.imageSmoothingQuality='high';}catch(_){}return x;};
   async function previewOf(file){
     const src=await decode(file);const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height;
-    const k=Math.min(1,1400/Math.max(sw,sh));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+    /* v571: くっきり版のため 1400→1800 */const k=Math.min(1,1800/Math.max(sw,sh));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
     const x=hq(c.getContext('2d'));x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);release(src);
     return c;
   }
@@ -32091,6 +32119,14 @@ window.__trFilePickStart=function(input){
       for(const q of [0.9,0.84,0.78,0.72]){const d=c.toDataURL('image/jpeg',q);if(d.length<=26000&&d.indexOf('data:image/jpeg;base64,')===0)return d;}
     }
     throw Error('アイコンを小さくできませんでした');
+  }
+  // v571: プロフィールを開いたとき用の、くっきりした大きい丸（720px。一覧では読まない）
+  function encodeIconHd(src,sx,sy,side){
+    for(const out of [720,640,560]){
+      const c=shrink(src,sx,sy,side,Math.min(out,Math.max(256,Math.round(side))));
+      for(const q of [0.9,0.86,0.82,0.76]){const d=c.toDataURL('image/jpeg',q);if(d.length<=150000&&d.indexOf('data:image/jpeg;base64,')===0)return d;}
+    }
+    return '';
   }
   // 保存するのはトリミング前の構図を保つ軽量プレビュー（元の高解像度ファイルをそのまま同期しない）。
   function encodeFull(src){
@@ -32143,7 +32179,7 @@ window.__trFilePickStart=function(input){
         const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
         if(a==='no'){finish('');return;}
         const side=F/(base*z);
-        try{const icon=encodeIcon(pc,cx-side/2,cy-side/2,side);const full=encodeFull(pc);finish({icon,full});}catch(err){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}
+        try{const icon=encodeIcon(pc,cx-side/2,cy-side/2,side);const full=encodeFull(pc);let hd='';try{hd=encodeIconHd(pc,cx-side/2,cy-side/2,side);}catch(_){hd='';}finish({icon,full,hd});}catch(err){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}
       });
     });
   }
@@ -32157,7 +32193,7 @@ window.__trFilePickStart=function(input){
       if(!pair)return;
       const uid=g().uid;
       if(kind==='prof'){
-        try{const at=await g().profilePut(pair.icon,pair.full);verP[uid]=at;mem.set('p:'+uid+':'+at,pair.icon);cput('p:'+uid+':'+at,pair.icon);fullMem.set('pfull:'+uid+':'+at,pair.full);cput('pfull:'+uid+':'+at,pair.full);refreshAll();say('プロフィール画像を設定しました','出欠席の一覧などに表示されます。押すと全体が表示されます。');}
+        try{const at=await g().profilePut(pair.icon,pair.full,pair.hd);verP[uid]=at;if(pair.hd){hdMem.set('phd:'+uid+':'+at,pair.hd);cput('phd:'+uid+':'+at,pair.hd);}mem.set('p:'+uid+':'+at,pair.icon);cput('p:'+uid+':'+at,pair.icon);fullMem.set('pfull:'+uid+':'+at,pair.full);cput('pfull:'+uid+':'+at,pair.full);refreshAll();say('プロフィール画像を設定しました','出欠席の一覧などに表示されます。押すと全体が表示されます。');}
         catch(err){const m=String(err?.message||'');const code=String(err?.code||m||'').slice(0,40);say('設定できませんでした',/10分/.test(m)?m:'通信状態を確認して、もう一度お試しください。（変更は10分に1回までです）'+(code?'\n原因：'+code:''));}
         return;
       }
@@ -32267,7 +32303,7 @@ window.__trFilePickStart=function(input){
     paintMine();
   }
   // v497: 新しいプロフィール画面（v497-profile）が、ここの画像の読み込み・端末保存・切り取り・コメント入力をそのまま使う
-  window.__trPfApiV497={ver:()=>ver,verP:()=>verP,comments:()=>comments,profOf,fullOf,avUrl,SIL,cget,cput,mem,fullMem,previewOf,hq,cropIcon,openCommentEditor,refreshAll,paintMine};
+  window.__trPfApiV497={ver:()=>ver,verP:()=>verP,comments:()=>comments,profOf,fullOf,hdOf,hdMem,avUrl,SIL,cget,cput,mem,fullMem,previewOf,hq,cropIcon,openCommentEditor,refreshAll,paintMine};
   function tick(){hookNames();hookDecor();addPanel();paintMine();}
   tick();
   let n=0;const iv=setInterval(()=>{tick();if(++n>120)clearInterval(iv);},1000);
@@ -32411,7 +32447,9 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
     else{const at=coverAtOf(uid);if(at){const k='cv:'+uid+':'+at,m=coverMem.get(k);if(m)showCover(m);coverOf(uid).then(v=>{if(root.isConnected)showCover(v);}).catch(()=>{if(root.isConnected){const s=root.closest('#trPfView')?.querySelector('.trPfStatus');if(s)s.textContent='カバー画像を読み込めませんでした';}});}}
     const showPhoto=src=>{if(!ph)return;if(src){ph.innerHTML='<img alt="" decoding="async" src="'+esc(src)+'">';ph.classList.remove('noimg');}else{ph.innerHTML=SIL();ph.classList.add('noimg');}};
     if(o.photo!==undefined)showPhoto(o.photo);
-    else{const at=photoAtOf(uid);if(!at)showPhoto('');else{showPhoto('');A().profOf(uid).then(v=>{if(root.isConnected&&v)showPhoto(A().avUrl('p:'+uid+':'+at,v));});}}
+    else{const at=photoAtOf(uid);if(!at)showPhoto('');else{let hdOn=false;showPhoto('');
+      A().profOf(uid).then(v=>{if(root.isConnected&&v&&!hdOn)showPhoto(A().avUrl('p:'+uid+':'+at,v));});
+      if(A().hdOf)A().hdOf(uid).then(v=>{if(root.isConnected&&v){hdOn=true;showPhoto(A().avUrl('phd:'+uid+':'+at,v));}}).catch(()=>{});}} // v571: くっきり版があれば差し替える
   }
   // ---- 写真の全体（丸い写真を押したとき）
   function showFull(uid,preset){
@@ -32473,7 +32511,18 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
     fill(s,uid,o);
     return new Promise(res=>{s.addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;s.remove();res(k==='ok');});});
   }
-  // ---- カバーの範囲合わせ（横長 5:2 の枠に指で合わせる）。保存は 800×320 の JPEG、約50KB を目安に画質を下げすぎない。
+  // ---- カバーの範囲合わせ（横長 5:2 の枠に指で合わせる）。v571：くっきり版 1600×640（約200KBまで）。Rules が古いとき用に今までの 800×320 も作る
+  function encodeCoverHi(src,sx,sy,sw,sh){
+    for(const [w,h] of [[1600,640],[1400,560],[1200,480]]){
+      const tw=Math.min(w,Math.max(800,Math.round(sw))),th=Math.round(tw*h/w);
+      let cw=Math.max(tw,Math.min(Math.round(sw),tw*4)),ch=Math.round(cw*th/tw);
+      let cur=document.createElement('canvas');cur.width=cw;cur.height=ch;
+      let x=A().hq(cur.getContext('2d'));x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(src,sx,sy,sw,sh,0,0,cw,ch);
+      while(cw>tw){const nw=Math.max(tw,Math.round(cw/2)),nh=Math.round(nw*th/tw);const n=document.createElement('canvas');n.width=nw;n.height=nh;A().hq(n.getContext('2d')).drawImage(cur,0,0,cw,ch,0,0,nw,nh);cur=n;cw=nw;ch=nh;}
+      for(const q of [.88,.84,.8,.74]){const d=cur.toDataURL('image/jpeg',q);if(d.startsWith('data:image/jpeg;base64,')&&d.length<=320000)return d;}
+    }
+    return '';
+  }
   function encodeCover(src,sx,sy,sw,sh){
     for(const [w,h] of [[800,320],[720,288]]){
       let cw=Math.max(w,Math.min(Math.round(sw),w*4)),ch=Math.round(cw*h/w);
@@ -32516,7 +32565,7 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
       const finish=v=>{window.removeEventListener('resize',onResize);o.remove();res(v);};
       o.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='no'){finish('');return;}
         const sw=FW/(base*z),sh=FH/(base*z);
-        try{finish(encodeCover(pc,cx-sw/2,cy-sh/2,sw,sh));}catch(_){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}});
+        try{const lo=encodeCover(pc,cx-sw/2,cy-sh/2,sw,sh);let hi='';try{hi=encodeCoverHi(pc,cx-sw/2,cy-sh/2,sw,sh);}catch(_){hi='';}finish(hi?{hi,lo}:lo);}catch(_){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}});
     });
   }
   // ---- 自分のプロフィールの操作
@@ -32531,9 +32580,9 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
     }
     if(k!=='pic')return;
     const file=await pickFile(false);if(!file)return;
-    const data=await cropCover(file);if(!data)return;
+    const pack=await cropCover(file);if(!pack)return;const data=typeof pack==='object'?pack.hi:pack; // v571
     if(!await confirmPreview('この見た目で保存しますか？',{cover:data}))return;
-    try{const at=await g().profileCoverPut(data);coverLocal[uid]={at,t:Date.now()};coverMem.set('cv:'+uid+':'+at,data);A().cput('cv:'+uid+':'+at,data);refreshMine(true);say('カバー画像を保存しました','プロフィールを開いた人に表示されます。');}
+    try{const at=await g().profileCoverPut(pack);coverLocal[uid]={at,t:Date.now()};coverMem.set('cv:'+uid+':'+at,data);A().cput('cv:'+uid+':'+at,data);refreshMine(true);say('カバー画像を保存しました','プロフィールを開いた人に表示されます。');}
     catch(e){say('保存できませんでした','通信状態を確認して、もう一度お試しください。'+(e?.code?'\n原因：'+String(e.code).slice(0,40):''));}
   }
   async function changePhoto(){
@@ -32547,9 +32596,9 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
     if(k!=='cam'&&k!=='pic')return;
     const file=await pickFile(k==='cam');if(!file)return;
     const pair=await A().cropIcon(file);if(!pair)return; // 既存の丸い切り取り（丸と、切り取る前の全体を作る）
-    if(!await confirmPreview('この見た目で保存しますか？',{photo:pair.icon}))return;
+    if(!await confirmPreview('この見た目で保存しますか？',{photo:pair.hd||pair.icon}))return;
     try{
-      const at=await g().profilePut(pair.icon,pair.full);
+      const at=await g().profilePut(pair.icon,pair.full,pair.hd);if(pair.hd){A().hdMem.set('phd:'+uid+':'+at,pair.hd);A().cput('phd:'+uid+':'+at,pair.hd);}
       A().verP()[uid]=at;A().mem.set('p:'+uid+':'+at,pair.icon);A().cput('p:'+uid+':'+at,pair.icon);A().fullMem.set('pfull:'+uid+':'+at,pair.full);A().cput('pfull:'+uid+':'+at,pair.full);
       A().refreshAll();refreshMine(true);say('プロフィール写真を保存しました','出欠席の一覧などにも表示されます。');
     }catch(err){const m=String(err?.message||'');say('保存できませんでした',/10分/.test(m)?m:'通信状態を確認して、もう一度お試しください。（写真の変更は10分に1回までです）');}
