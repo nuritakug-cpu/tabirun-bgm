@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v562 | 2026-12-16 | Parent v561。Rules v557・受付係 v6 のまま。通知サーバー v2（TOPRUNNOTIFYDEPLOYv2.yml）とセット（v2 がまだでも今までどおり動く）。(1) お知らせ・共通チャットの通知を、通知サーバー v2 があれば notify2 で少しずつ分けて送る（1回で送れる数に上限があり、端末が多いと後ろの人に届かなかった）。(2) アンケートの通知：STEP 5「スマホに通知する」（初めて公開したとき）、進捗・結果の「未回答の○件に通知する」「この人に通知する」（同じアンケートは10分に1回まで）。(3) PORTAL を開くと2日に1回、この端末の通知登録の日付を新しくする（通知サーバーは登録から180日たった端末に送らないため）。-->
 <!-- TOP RUN PORTAL v561 | 2026-12-16 | Parent v560。Rules v557・受付係 v6 のまま（変更なし。結果は forms/<id>/res に管理者が書き、答える人は今の読み取り権限のまま読む）。TOP RUN FORMS 第3段階：進捗・結果。(1) 進捗・結果管理の一覧：受付中・締切が近い（3日以内）・受付終了・結果まだ の数、各アンケートに「進捗・結果を見る」。(2) 進捗・結果の画面：対象・回答・未回答・回答率（家族ごとは世帯・選手ごとは選手分で数える）、属性ごと（選手・保護者・コーチ・学年）の回答、回答数の移り変わり（折れ線）、答えた人・まだの人の一覧（回答日時・直した回数・答えた人・答えの中身）、未回答の名前のコピー。(3) 質問ごとの集計：横棒（人数と割合）、いくつでも選ぶは答えた人数と選んだ数を分け、合計が100%を超えることを書く。5段階は分布と平均、数字は平均・最小・最大・合計、表から選ぶは行ごとの積み上げ、自由記述は一覧（名前は管理者だけ、出すかどうか切り替え）。全体・選手・保護者・コーチ・学年で絞る、選手と保護者をくらべる（割合で並べる）。(4) 結果の公開：公開しない／全部の質問／選んだ質問、運営からのコメント（決まったこと）、自由記述は印を付けたものだけ。名前は出さない、回答が3件未満の質問は出さない。公開した時点の集計を残し、答える人はアンケートを開くと結果が見える（一覧には「結果を公開しました」）。1つ戻す・進むあり。通知での再通知は通知サーバーの更新後。-->
 <!-- TOP RUN PORTAL v560 | 2026-12-16 | Parent v559。Rules v557・受付係 v6 のまま（変更なし）。TOP RUN FORMS 第2段階の残り：(1) 質問の種類「表から選ぶ（各行で1つ）」「表から選ぶ（各行でいくつでも）」（Googleフォームの選択式グリッド・チェックボックスグリッド）。行と列を作り、答える人は行ごとに列から選ぶ。スマホで横にはみ出さないよう、行ごとに列のボタンを折り返して並べる。必須のときはすべての行で選ぶまで送れない。答えは a/<質問>/o<行><列>=true（今のRulesのまま入る形）。(2) セクション（ページ分け）：「＋ セクションを足す」で区切りを入れると、答える画面がページごとになり「次へ」「戻る」で進む。セクションごとに「答えたあと」に進む先（次へ／後ろのセクション／終わり）を選べる。「1つ選ぶ・はい・いいえ・プルダウン」は「答えによって進むセクションを変える」を付けられる（前のセクションへは戻れない＝ループしない）。通らなかったセクションの答えは送らない・必須にもならない。-->
 <!-- TOP RUN PORTAL v559 | 2026-12-16 | Parent v558。Rules v557・受付係 v6 のまま（変更なし）。公開した後に答える人を変えられなかった（公開した時点の対象で固定していた）→ 指示書V1.0 8-3「対象者の追加・除外を行った場合は変更履歴を保持する」のとおり、公開後も「修正する」→ STEP 4 で答える人を足す・外すができる。保存するときに今の名簿で組み直し、前の対象と比べて、足す・外す件数（外す人の回答済みの数）を出して確かめてから保存。変えた記録（日時・した人・足す・外す・件数）をアンケートに残し、進捗・結果管理に表示。外した人の回答は消さずに残すが、回答数・回答率には数えない。答え方（1人ずつ・選手ごと・家族ごと）は回答が1件でもあると変えられない。 -->
@@ -26825,13 +26826,52 @@ try{
      return {ok:false,error:String(error?.message||error)};
    }
  };
+ // v562: 通知サーバー v2 があれば notify2 で少しずつ分けて送る（端末が多くても全員へ）。なければ今までどおり。
+ async function notify2Pages(body,g){
+   let cursor='',acc=0,att=0,pages=0,first=null,status=200;
+   while(pages<40){
+     const r=await fetch(BASE+'/api/stage3/notify2',{method:'POST',mode:'cors',cache:'no-store',keepalive:pages===0,
+       headers:{'Content-Type':'application/json','Authorization':'Bearer '+g.token},body:JSON.stringify(Object.assign({},body,{cursor}))});
+     const j=await r.json().catch(()=>({}));status=r.status;
+     if(!r.ok||j.ok!==true)return {ok:false,status:r.status,result:j,accepted:acc,attempted:att,first};
+     if(!first)first=j;pages++;acc+=Number(j.acceptedByPushService||0);att+=Number(j.attemptedDevices||0);
+     if(!j.more||typeof j.next!=='string'||!j.next)break;cursor=j.next;
+   }
+   return {ok:true,status,accepted:acc,attempted:att,first,pages};
+ }
+ let notifyCfgV562=null,notifyCfgAtV562=0;
+ async function notifyConfigV562(){
+   if(notifyCfgV562&&Date.now()-notifyCfgAtV562<5*60000)return notifyCfgV562;
+   notifyCfgV562=await fetch(BASE+'/api/stage2/config',{mode:'cors',cache:'no-store'}).then(r=>r.ok?r.json():null);notifyCfgAtV562=Date.now();return notifyCfgV562;
+ }
+ window.__TR_STAGE3_FORM_NOTIFY__=async(fid,sub,units)=>{
+   if(!eligible()||!onSite())return {ok:false,reason:'このページからは送れません'};
+   if(!/^f[A-Za-z0-9_]{6,60}$/.test(String(fid||''))||!['pub','remind'].includes(sub))return {ok:false,reason:'送り先が不正です'};
+   try{
+     const config=await notifyConfigV562();
+     if(config?.stage3Enabled!==true||config?.notify2!==true)return {ok:false,reason:'通知サーバーが古いままです（v2 を入れてください）'};
+     const g=await gate().stage3NotificationToken();if(!checkSame(g))return {ok:false,reason:'本人確認が変わりました'};
+     const body={kind:'form',id:fid,sub};if(sub==='remind'){body.stamp=Date.now();if(Array.isArray(units))body.units=units.slice(0,400);}
+     const r=await notify2Pages(body,g);
+     if(!r.ok)return {ok:false,reason:r.status===429?'同じアンケートの通知は10分に1回までです':r.status===409?'受付中ではありません':'通知サーバーが受け付けませんでした（'+r.status+'）'};
+     return {ok:true,accepted:r.accepted,attempted:r.attempted};
+   }catch(e){return {ok:false,reason:'通信できませんでした'};}
+ };
  window.__TR_STAGE3_NOTIFY__=async(kind,id)=>{
    if(!eligible()||!onSite())return;
    try{
-     const config=await fetch(BASE+'/api/stage2/config',{mode:'cors',cache:'no-store'}).then(r=>r.ok?r.json():null);
+     const config=await notifyConfigV562();
      if(config?.stage3Enabled!==true||config?.formalDeliveryEnabled!==true)return;
      const g=await gate().stage3NotificationToken();
      if(!checkSame(g))return;
+     if(config?.notify2===true&&(kind==='chat'||kind==='notice')){
+       const r2=await notify2Pages({kind,id},g);
+       if(kind==='chat'){const state=document.getElementById('trStage3PrefsApplied');const st=r2.first?.prefsApplied;
+         if(state)state.textContent=st===true?'共通チャットのプッシュ通知設定：今回の投稿では all／mention／off を反映しました（端末到達は未確認）':st===false?'注意：今回の投稿では通知設定を取得できず、旧判定で送信しました。':'共通チャットのプッシュ通知設定：今回の投稿の反映状況を確認できません。';}
+       if(!r2.ok){if(box.open)say('投稿は保存されましたが、端末への通知送信は未成立です。');}
+       else if(box.open)say(r2.accepted>0?'投稿を保存し、通知配信サービスが'+r2.accepted+'端末分を受け付けました。':'投稿は保存されました。今回、新しく送る登録端末はありませんでした。');
+       return;
+     }
      const response=await fetch(BASE+'/api/stage3/notify',{
        method:'POST',mode:'cors',cache:'no-store',keepalive:true,
        headers:{'Content-Type':'application/json','Authorization':'Bearer '+g.token},
@@ -26882,6 +26922,26 @@ try{
    return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
  }
  const checkSame=g=>eligible()&&gate()?.uid===g.uid&&gate()?.profileId===g.profileId;
+ // v562: PORTAL を開くと（2日に1回）この端末の通知登録の日付を新しくする。180日で届かなくなるのを防ぐ。設定は変えない。
+ (function trTouchV562(){
+   const run=async()=>{
+     let key='';
+     try{
+       if(!eligible()||!onSite()||!('Notification'in window)||Notification.permission!=='granted')return;
+       key='trPushTouchV562:'+gate().uid;
+       if(Date.now()-Number(localStorage.getItem(key)||0)<2*86400000)return;
+       let m=null;
+       if(isIOS()){if(!standalone()||!window.pushManager?.getSubscription)return;m=window.pushManager;}
+       else if('serviceWorker'in navigator){const reg=await navigator.serviceWorker.getRegistration('./TOP_RUN_PORTAL');m=reg?.pushManager||null;}
+       if(!m)return;
+       const sub=await m.getSubscription();if(!sub)return;
+       const config=await notifyConfigV562();if(config?.notify2!==true)return;
+       await invoke('touch',{id:await idOf(sub)});
+     }catch(_){}
+     finally{try{if(key)localStorage.setItem(key,String(Date.now()));}catch(_){}}
+   };
+   let n=0;const iv=setInterval(()=>{n++;if(n>60){clearInterval(iv);return;}if(eligible()){clearInterval(iv);setTimeout(run,8000);}},3000);
+ })();
  async function invoke(path,body){
    const g=await gate().stage3NotificationToken();
    if(!checkSame(g))throw Error('本人認証が変更されました');
@@ -44731,7 +44791,7 @@ html body #modal #trFxBoxV557 .trFxResV561 p.trFxNoteV561,html body #modal .trFx
       h+=topHtml('STEP 5 / 公開のしかた','どのように知らせますか？');
       h+='<div class="trFxCardV557"><b>重要度</b>'+seg('level',[['','通常'],['i','重要'],['u','緊急']],B.level)+'<p class="trFxHintV557">重要・緊急だけ、一覧に札が付きます。</p></div>';
       h+='<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>上に固定する</b><small>一覧のいちばん上に出す</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="上に固定する" data-f="pin"'+(B.pin?' checked':'')+'></div>'+(B.pin?'<div class="trFxRow2V557" style="margin-top:8px;align-items:center"><span style="flex:none;font-size:13px;font-weight:800">固定する期限</span><input type="date" data-f="pinDate" value="'+esc(B.pinDate)+'"></div>':'')+
-        '<p class="trFxHintV557">アンケートの通知は次の版で付けます。</p></div>';
+        '</div>'+(published()?'':'<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>スマホに通知する</b><small>公開したとき、答える人の登録したスマホに知らせる</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="スマホに通知する" data-f="notify"'+(B.notify!==false?' checked':'')+'></div><p class="trFxHintV557">通知を登録していない人には届きません。一覧の「回答・確認」にはいつも出ます。</p></div>');
       h+='<div class="trFxCardV557"><b>確認</b><div style="font-size:13px;line-height:1.7;font-weight:700">'+esc(B.title||'（題名なし）')+'<br>質問 '+B.items.filter(function(x){return x.t!=='h';}).length+'つ・期限 '+esc(dueText(toTime(B.dueDate,B.dueTime),true))+'<br><span id="trFxSumV557"></span></div><button type="button" class="trFxSmallV557" data-b="preview" style="margin-top:10px!important">答える画面の見本を見る</button></div>';
     }
     h+=navHtml()+'</div>';
@@ -44950,12 +45010,13 @@ html body #modal #trFxBoxV557 .trFxResV561 p.trFxNoteV561,html body #modal .trFx
       ids.forEach(function(id){Object.keys(u.units[id]).forEach(function(uid){up['formAud/'+B.fid+'/'+id+'/'+uid]=true;up['formMine/'+uid+'/'+B.fid]=id;});});
       await f.update(up);await cleanupMedia(old2,d2);
       B.st='open';say('公開しました');toast('公開しました',B.title);
+      if(B.notify!==false&&window.__TR_STAGE3_FORM_NOTIFY__){var pubFid=B.fid,pubTitle=B.title;window.__TR_STAGE3_FORM_NOTIFY__(pubFid,'pub').then(function(r){if(r&&r.ok)toast('通知を送りました',(r.accepted||0)+'台のスマホへ（登録している人だけ）');else if(r&&r.reason)toast('通知は送れませんでした',r.reason);}).catch(function(){});}
       setTimeout(function(){openList();},700);
     }catch(err){say('公開できませんでした：'+String(err&&err.message||err).slice(0,90),true);}
     finally{BUSY=false;}
   }
   function readField(t){
-    var f=t.getAttribute('data-f');if(f){if(f==='pin')B.pin=t.checked;else B[f]=t.value;return true;}
+    var f=t.getAttribute('data-f');if(f){if(f==='pin')B.pin=t.checked;else if(f==='notify')B.notify=t.checked;else B[f]=t.value;return true;}
     var i;
     if((i=t.getAttribute('data-qq'))!==null){B.items[+i].q=t.value;return true;}
     if((i=t.getAttribute('data-qd'))!==null){B.items[+i].d=t.value;return true;}
@@ -45222,11 +45283,12 @@ html body #modal #trFxBoxV557 .trFxResV561 p.trFxNoteV561,html body #modal .trFx
     if(!show.length)h+='<p class="trFxNoteV561">'+(R.who==='todo'?'未回答はいません。':'いません。')+'</p>';
     h+='<div class="trFxPplV561">';show.forEach(function(x){
       var by=x.a&&x.a.nm&&byUid()[x.a.by]?byUid()[x.a.by].name:(x.a&&x.a.nm||'');
-      h+='<div class="p"><div class="r"><span class="nm">'+esc(x.lab)+'</span>'+(x.a?'<span class="ok">回答済み</span>':'<span class="ng">未回答</span>')+'</div>';
+      h+='<div class="p"><div class="r"><span class="nm">'+esc(x.lab)+'</span>'+(x.a?'<span class="ok">回答済み</span>':'<span class="ng">未回答</span>')+'</div>'+(!x.a&&st==='open'&&window.__TR_STAGE3_FORM_NOTIFY__?'<div class="s"><button type="button" class="trFxLinkV561" style="margin:0!important" data-l="rremind1" data-u="'+esc(x.u)+'">この人に通知する</button></div>':'');
       if(x.a)h+='<div class="s">'+esc(dueText(x.a.at,true))+(Number(x.a.n)>1?'・'+x.a.n+'回目（直した）':'')+(d.unit!=='person'&&by?'・答えた人 '+esc(by):'')+' <button type="button" class="trFxLinkV561" data-l="rshow" data-u="'+esc(x.u)+'">'+(R.showA[x.u]?'答えを閉じる':'答えを見る')+'</button></div>'+(R.showA[x.u]?myList(d,x.a.a):'');
       h+='</div>';});
     h+='</div>';
-    if(todo.length&&R.who==='todo')h+='<div class="trFxBtnRowV561"><button type="button" class="trFxSmallV557" data-l="rcopy">未回答の名前をコピー</button></div><p class="trFxNoteV561">通知での再通知は、通知サーバーを新しくしたあとに付けます。</p>';
+    var canRemind=st==='open'&&!!window.__TR_STAGE3_FORM_NOTIFY__;
+    if(todo.length&&R.who==='todo')h+='<div class="trFxBtnRowV561">'+(canRemind?'<button type="button" class="trFxSmallV557 go" data-l="rremind">未回答の'+todo.length+'件に通知する</button>':'')+'<button type="button" class="trFxSmallV557" data-l="rcopy">未回答の名前をコピー</button></div><p class="trFxNoteV561">'+(canRemind?'通知は、スマホの通知を登録している人だけに届きます。同じアンケートの通知は10分に1回までです。':'受付が終わったので通知はできません。')+(R.sent?'<br><b>'+esc(R.sent)+'</b>':'')+'</p>';
     h+='</div>';
     /* 集計 */
     var avail=GRP.filter(function(g){return g[0]==='all'||rows.some(function(x){return x.at[g[0]];});});
@@ -45293,6 +45355,16 @@ html body #modal #trFxBoxV557 .trFxResV561 p.trFxNoteV561,html body #modal .trFx
       if(k==='rflt'){R.flt=b.getAttribute('data-v');R.cmp=false;paintRes();return;}
       if(k==='rcmp'){R.cmp=!R.cmp;paintRes();return;}
       if(k==='rshow'){var u=b.getAttribute('data-u');R.showA[u]=!R.showA[u];paintRes();return;}
+      if(k==='rremind'||k==='rremind1'){
+        var tu=k==='rremind1'?[b.getAttribute('data-u')]:Object.keys(R.aud).filter(function(u){return !(R.ans[u]&&R.ans[u].a);});
+        var nm=k==='rremind1'?unitLabel(tu[0],R.aud[tu[0]]):tu.length+'件';
+        if(!window.confirm('「'+R.d.title+'」の回答のお願いを、未回答の '+nm+' に通知します。\n（スマホの通知を登録している人だけに届きます）'))return;
+        b.disabled=true;var bt=b.textContent;b.textContent='送っています…';
+        window.__TR_STAGE3_FORM_NOTIFY__(R.id,'remind',tu).then(function(r){
+          R.sent=r&&r.ok?(dueText(Date.now(),true)+' に通知しました：'+(r.accepted||0)+'台のスマホへ'+(r.accepted?'':'（この人たちは通知を登録していません）')):('通知できませんでした'+(r&&r.reason?'：'+r.reason:''));
+          paintRes();toast(r&&r.ok?'通知しました':'通知できませんでした',R.sent);
+        }).catch(function(){b.disabled=false;b.textContent=bt;});
+        return;}
       if(k==='rcopy'){var t=Object.keys(R.aud).filter(function(u){return !(R.ans[u]&&R.ans[u].a);}).map(function(u){return unitLabel(u,R.aud[u]);}).sort().join('\n');copyText(t);return;}
       if(k==='rpubm'){R.pub.m=b.getAttribute('data-v');rPush();paintRes();return;}
       if(k==='rundo'){if(RI>0){RI--;R.pub=JSON.parse(RH[RI]);paintRes();}return;}
