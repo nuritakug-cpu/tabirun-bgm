@@ -34,7 +34,7 @@ SEEDS = (
 ROOTS = json.loads(Path(__file__).with_name("municipalities.json").read_text("utf-8"))
 DISCOVERY = "https://www.runnersbible.info/DB/DB23.html"
 RACE = re.compile(r"マラソン|駅伝|EKIDEN|ロードレース|長距離走大会|健康ラン", re.I)
-NO = re.compile(r"結果|完走証|ボランティア|交通規制|協賛|選手選考|試走|反省会|終了しました|のお礼|中止|実施しません|開催しません")
+NO = re.compile(r"結果|完走証|ボランティア|交通規制|協賛|選手選考|試走|反省会|強化練習|練習会|講習会|ジョギング教室|陸上教室|終了しました|のお礼|中止|実施しません|開催しません")
 HUB = re.compile(r"イベント|カレンダー|スポーツ|大会情報|行事予定|広報|競技日程|大会案内")
 DATE = re.compile(r"(?<!\d)(?:(20\d\d)\s*[年./-]\s*|令和\s*(元|\d{1,2})\s*年\s*)?(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?(?!\d)")
 CONTEXT = re.compile(r"開催日(?:時|程)?|大会期日|期日|開催概要|開催予定|実施日|日時|開催します|に開催|に行います")
@@ -48,8 +48,17 @@ def norm(s):
 def tx(node):
     return norm(node.get_text(" ", strip=True))
 
+def clean_title(s):
+    s = norm(s)
+    segments = re.split(r"\s*[|｜]\s*",s)
+    s = next((x for x in segments if RACE.search(x)), "")
+    s = re.sub(r"^\s*[「『【]?\s*(?:20\d{2}年)?\d{1,2}月\d{1,2}日(?:[(（][^()（）]*[)）])?\s*","",s)
+    s = re.sub(r"[:：／]\s*(?:愛知県)?[ぁ-んァ-ヶ一-龠]{1,10}[市町村](?:公式(?:サイト|ホームページ)?)?\s*$","",s)
+    s = re.sub(r"(?:開催要項|参加者募集|を開催します|開催のご案内)[!！。]*\s*$","",s)
+    return s.strip(" 「」『』")
+
 def key(s):
-    s = norm(s).casefold()
+    s = clean_title(s).casefold()
     s = re.sub(r"令和(?:元|\d+)年|\(?20\d\d\)?年?|^交通安全|開催の?お知らせ.*|を開催します.*|開催のご案内.*|開催要項$", "", s)
     return re.sub(r"[\W_]+", "", s)
 
@@ -137,7 +146,7 @@ def discovered_links(doc, url, municipal=False):
 
 def record(name, when, place, url, confirmed):
     return {
-        "name":name[:150], "dates":[when.isoformat()], "venue":place,
+        "name":clean_title(name)[:150], "dates":[when.isoformat()], "venue":place,
         "source":"road_official" if confirmed else "road_discovery",
         "sourceUrl":url, "documents":[], "listingState":"active",
         "verification":"official" if confirmed else "candidate",
@@ -167,7 +176,7 @@ def extract(doc, url, place, today, hint=""):
     heading += [hint, tx(doc.title) if doc.title else ""]
     if hint and RACE.search(hint) and not any(RACE.search(x) and key(hint)[:7] in key(x) for x in heading[:-2]):
         heading.insert(0,hint)
-    name = next((re.split(r"[｜|／]", h)[0] for h in heading if 5 <= len(h) < 140 and RACE.search(h) and not NO.search(h)), "")
+    name = next((clean_title(h) for h in heading if 5 <= len(h) < 140 and RACE.search(clean_title(h)) and not NO.search(h)), "")
     # A city portal or generic index without a named race is not a detail page.
     if not name or re.fullmatch(r"(?:市民)?(?:大会情報|駅伝大会|マラソン大会|愛知駅伝)",name) and not hint:
         return out
@@ -269,5 +278,6 @@ def collect(today, fetch_page=soup, roots_override=None, seeds=SEEDS, discovery=
         except (OSError, ValueError) as ex:
             errors.append(f"road discovery: {type(ex).__name__}")
             status["road_discovery"] = {"ok":False,"url":DISCOVERY}
+    rows = [r for r in rows if RACE.search(r["name"]) and not NO.search(r["name"])]
     return rows, status, errors
 
