@@ -1,3 +1,6 @@
+<!-- TOP RUN PORTAL v577 | 2026-12-18 | Parent v576。REQUIRES Rules v577（v572＋「支払いました」のあとは注文を直せない・期限後も「支払いました」だけは押せる）。通知サーバー v6 のまま。集金に「品物を選んでもらう」（ネットショップの形）：品物（写真・説明・値段・頼める数）、選ぶ項目（デザイン・色・サイズなど。選択肢ごとに写真・値段の差）。答える人は品物を選んで注文→金額はその合計→支払ったら「支払いました」→運営が入金を確認。支払う前なら期限まで注文を直せ、運営に「変更あり」と前の注文が出る。運営の画面に品物ごとの数（業者への注文用・コピー）、CSVに注文内容・注文金額。見本（一覧・開いたとき・答える画面）を確認事項・集金の形で出す（今までは集金でもアンケートの形で、金額が出なかった）。答える人の一覧を区分ごとにたたみ、選手は学年ごと・名前は2列でそろえる（「答える人を選ぶ」の上の欄も同じ）。 -->
+<!-- TOP RUN PORTAL v576 | 2026-12-18 | Parent v575。Rules v572 のまま・通知サーバー v6 と組。管理画面の設定「会員の状態」に「日報のマスタ用に、IDつきの名簿を書き出す（CSV）」（PORTALのID＝profileId・名前・区分・学年・状態。退会の人は入れない）。日報が出欠を読む窓口は通知サーバー v6（/api/export/attendance・/api/export/people）。 -->
+<!-- TOP RUN PORTAL v575 | 2026-12-18 | Parent v574。Rules v572・通知サーバー v5 のまま。練習の予定の詳細に「日報用に参加予定者を書き出す（CSV）」（開発者・管理者だけ）。参加する・帯同の人を、出欠一覧と同じ順（選手→横線→代表・副代表・コーチ・役員・保護者）で、日付・練習・時間・場所・番号・名前・区分・学年・回答・代理で回答した人を書き出す。BOM付きUTF-8。 -->
 <!-- TOP RUN PORTAL v574 | 2026-12-18 | Parent v573。Rules v572・通知サーバー v5 のまま。アンケートの進捗・結果：(1) 集計を「大会・イベントの参加者」「回答した時期」でもしぼれる（選手・保護者・学年としぼりと組み合わせ）。(2) 前の年・前回のアンケートとくらべる（同じ文・同じ選択肢の質問だけ。写し元を先頭に出す）。(3) CSVで書き出す（全部の回答・集計・未回答の一覧・自由に書いた答え・回答/確認/入金の状況。BOM付きUTF-8でExcel・Googleスプレッドシートで文字化けしない）。 -->
 <!-- TOP RUN PORTAL v573 | 2026-12-18 | Parent v572。Rules v572 のまま・通知サーバー v5 と組。アンケート：(1) 締切前の自動の再通知（STEP 5。はじめは入れない。締切の当日〜7日前の時刻を3つまで。まだ答えていない人だけ。予定と相手はサーバーが正本から作り、毎分の見回りで送る）。(2) 答える人に「大会・イベントの参加者（参加する・帯同）」を選べる（基本は全員のまま）。(3) 公開後に足した人だけに通知を送れる（もう届いている人には送らない）。 -->
 <!-- TOP RUN PORTAL v572 | 2026-12-18 | Parent v571。Rules v572・通知サーバー v4 と組。会員の状態（在籍・継続・休会・退会）：管理画面の設定「会員の状態」で開発者・管理者が1人ずつ変える。退会は参加の承認（memberAccess の active）を false にするだけで、プロフィール・記録・家族のつながりは消さない（在籍に戻せばそのまま使える）。在籍・継続・休会は今までどおり使える。同じ人の別の端末もまとめて変える。変更の記録を残し、1つ戻すことができる。自分自身・開発者は変えられない。管理者を変えられるのは開発者だけで、退会にすると管理者の権限も外す。前からある「退会の処理（開発者）」は「登録を完全に消す（開発者）」に名前を変えた（中身は同じ）。 -->
@@ -7805,7 +7808,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v574</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v577</b></div>
   </div>
 </div>
 
@@ -8101,7 +8104,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v574</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v577</b></div>
   </div>
 </div>
 
@@ -10248,6 +10251,37 @@ if(prefix==='home'){
     if(x||y)return x?-1:1;
     return a.name.localeCompare(b.name,'ja');
   }
+  // v575: 日報用に、練習の参加予定者（参加する・帯同。コーチ・指導者・役員も含む）をCSVで書き出す。開発者・管理者だけ
+  const trDailyMetaV575={};
+  function trDailyCsvBtnV575(key,entry){
+    const g=window.__TR_PORTAL_SYNC__;if(!(g?.roleVerified===true&&['developer','admin'].includes(g.role)))return '';
+    trDailyMetaV575[key]={date:String(entry?.date||String(key).slice(0,10)),title:String(entry?.title||'練習'),start:String(entry?.start||''),end:String(entry?.end||''),place:String(entry?.place||'')};
+    return '<div class="trDailyCsvV575"><button type="button" data-tr-daily-csv="'+esc(key)+'">日報用に参加予定者を書き出す（CSV）</button><small>参加する・帯同の人を、選手→指導者・役員の順で書き出します</small></div>';
+  }
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest?.('[data-tr-daily-csv]');if(!b||b.disabled)return;
+    const key=b.getAttribute('data-tr-daily-csv'),meta=trDailyMetaV575[key]||{date:String(key).slice(0,10),title:'練習'},g=window.__TR_PORTAL_SYNC__;
+    const snap=portalAttendanceGroups('practice',key,true);
+    if(!snap.ready){alert('出欠の一覧を読み込み中です。少し待ってからもう一度押してください。');return;}
+    b.disabled=true;const bt=b.textContent;b.textContent='書き出しています…';
+    try{
+      const rows=[...(snap.groups.join||[]),...(snap.groups.support||[])].sort(trRosterCmpV475);
+      let roster={};try{if(g.loadClubRoster){await g.loadClubRoster(true);roster=g.clubRoster||{};}}catch(_){}
+      try{if(g.loadClubBasicProfiles)await g.loadClubBasicProfiles(rows.map(r=>({uid:r.uid})));}catch(_){}
+      const LAB={athlete:'選手',instructor:'指導者',coach:'コーチ',representative:'代表',vice:'副代表',officer:'役員',parent:'保護者'};
+      const ORD=['athlete','instructor','coach','representative','vice','officer','parent'];
+      const cell=v=>{v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+      const out=[['日付','練習','時間','場所','番号','名前','区分','学年','回答','代理で回答した人']];
+      rows.forEach((r,i)=>{
+        const codes=String(roster[r.uid]?.roleCodes||'').split(',').filter(Boolean).sort((a,c)=>ORD.indexOf(a)-ORD.indexOf(c));
+        const gr=codes.includes('athlete')?String(g.clubProfileCache?.[r.uid]?.grade||''):'';
+        out.push([meta.date,meta.title,[meta.start,meta.end].filter(Boolean).join('〜'),meta.place||'',i+1,r.name,codes.map(c=>LAB[c]||'').filter(Boolean).join('・')||'（未設定）',/^[1-9]$/.test(gr)?gr+'年':'',r.answer==='support'?'帯同・応援':'参加する',String(r.proxyByName||'')]);
+      });
+      const txt='\uFEFF'+out.map(r=>r.map(cell).join(',')).join('\r\n');
+      const blob=new Blob([txt],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='日報_参加予定者_'+meta.date.replace(/-/g,'')+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+      b.textContent='書き出しました（'+rows.length+'人）';setTimeout(()=>{b.textContent=bt;b.disabled=false;},2500);
+    }catch(err){b.textContent=bt;b.disabled=false;alert('書き出せませんでした：'+String(err?.message||err).slice(0,80));}
+  });
   function portalAttendanceRosterMarkup(kind,key,split=false){
     const snapshot=portalAttendanceGroups(kind,key,split);
     if(!snapshot.ready)return `<p class="portalAttendanceLoading" role="status">${snapshot.error?'回答一覧の読込が拒否されました。権限・接続を確認してください。':'回答一覧を読み込み中です。'}</p>`;
@@ -10370,7 +10404,7 @@ if(prefix==='home'){
     let action='';
     if(entry.kind==='practice'){
       const proxyChild=portalProxyChild(),answer=schedulePracticeResponse(entry.practiceId||entry.date,portalResponseActor());
-      const rosterMarkup=portalAttendanceRosterMarkup('practice',entry.practiceId||entry.date,true);
+      const rosterMarkup=portalAttendanceRosterMarkup('practice',entry.practiceId||entry.date,true)+trDailyCsvBtnV575(entry.practiceId||entry.date,entry); // v575: 日報用の書き出し
       const cancelledPractice=entry.noticeKind==='cancel'&&!!String(entry.noticeText||'').trim(); // v318
       const pastPractice=portalPracticeIsPast(entry.date)||cancelledPractice;
       action=`<div class="portalRsvpSection${pastPractice?' portalPastLocked':''}"><b class="portalRsvpTitle">練習への参加</b><p class="portalRsvpCurrent">${proxyChild?esc(proxyChild.name)+'さんの回答（代理）':'自分の回答'}：<strong>${esc(answer==='join'?'参加する':answer==='support'?'帯同・応援として参加':answer==='decline'?'参加しない':'未選択')}</strong>${!proxyChild&&portalOwnProxyName('practice',entry.practiceId||entry.date)?`<small class="trProxyByNote">（${esc(portalOwnProxyName('practice',entry.practiceId||entry.date))}さんが代理で回答）</small>`:''}</p>${pastPractice?(cancelledPractice?'<p class="portalHelp">この練習は中止になりました。回答はできません。</p>':'<p class="portalHelp">開催済みの練習は回答を変更できません。変更が必要な場合は管理者に連絡してください。</p>'):''}<div class="portalRsvpOptions portalPracticeResponseOptions" role="group" aria-label="練習への参加回答">${[['join','参加する'],['decline','参加しない'],['support','<span class="trRsvpTwo"><span>帯同・応援</span><span>として参加</span></span>']].map(([id,label])=>`<button type="button" data-practice-response="${id}" data-practice-date="${esc(entry.practiceId||entry.date)}" class="${answer===id?'chosen':''}" aria-pressed="${answer===id?'true':'false'}" ${pastPractice?`aria-disabled="true" data-rsvp-locked="${cancelledPractice?'この練習は中止になりました。':'開催済みの練習のため変更できません。'}"`:''}>${label}</button>`).join('')}</div>${pastPractice?'':'<p class="trRsvpUntap">再タップで解除できます</p>'}${rosterMarkup}</div>`;
@@ -45044,6 +45078,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   function unitName(u){return u==='family'?'1家族':u==='athlete'?'選手1人':'1人';}
   function stateOf(def,fid){
     var now0=Date.now(),a0=P.ans[fid],open0=def.st==='open'&&now0<=Number(def.due||0);
+    if(isShop(def))return shopState(def,fid);
     if(def.kind==='collect'){var py=P.pay&&P.pay[fid];
       if(py&&py.ok)return {k:'done',t:'入金確認済み',open:open0};
       if(a0)return {k:'wait',t:'支払い済み（確認待ち）',open:open0};
@@ -45082,7 +45117,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var el=document.createElement('article');el.className='portalNoticeItem trFxItemV557';el.setAttribute('role','button');el.setAttribute('tabindex','0');el.dataset.formId=item.id;
     var NV=window.trNoticeV556,pin=Number(d.pinUntil)>Date.now();
     el.innerHTML='<div class="portalNoticeItemTop trNTopV556"><small>'+esc(stamp(d.pubAt||d.createdAt||Date.now()))+'</small><span class="trFxKindV557">'+kindName(d)+'</span>'+(NV?NV.labelHtml(d):'')+(pin?'<span class="trNPinV556">固定</span>':'')+'</div><b>'+esc(d.title||'アンケート')+'</b>'+(d.body?'<p>'+esc(d.body)+'</p>':'')+
-      '<div class="trFxDueV557"><span>'+(d.res&&d.res.m?'結果を公開しました':dueName(d)+' '+esc(dueText(d.due))+(d.kind==='collect'&&d.amt?'・'+yen(d.amt):''))+'</span><span class="trFxStV557 '+s.k+'">'+esc(s.t)+'</span></div>';
+      '<div class="trFxDueV557"><span>'+(d.res&&d.res.m?'結果を公開しました':dueName(d)+' '+esc(dueText(d.due))+collectAmt(d,item.id))+'</span><span class="trFxStV557 '+s.k+'">'+esc(s.t)+'</span></div>';
     var go=function(){openDetail(item.id);};
     el.addEventListener('click',go);el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
     return el;
@@ -45137,6 +45172,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
 
   /* ---- v566 確認事項・集金を開いたとき（質問の画面は使わず、ボタン1つで済ませる） ---- */
   function paintKindDetail(fid,d,s,a,box,modal){
+    if(isShop(d)){shopDetail(fid,d,s,a,box,modal);return;}
     var h=attHtml(attOf(d)),py=P.pay&&P.pay[fid];
     if(d.kind==='confirm'){
       h+='<div class="trFxRowsV557"><div><span>確認期限</span><b>'+esc(dueText(d.due,true))+'</b></div><div><span>あなたの確認</span><b class="trFxStV557 '+s.k+'">'+esc(s.t)+'</b></div></div>';
@@ -45317,6 +45353,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   function openPreview(def){A={fid:'preview',def:def,vals:{},preview:true,view:'q',busy:false,err:''};MISS={};showLayer('見本');var k=document.querySelector('#trFxV557 .trFxHeadV557 small');if(k)k.textContent='PREVIEW';pvShow('list');}
   function pvShow(v){
     var d=A.def,sc=$('trFxScrollV557'),ft=$('trFxFootV557');if(!d)return;
+    if(d.kind==='collect'||d.kind==='confirm'){kindPv(v);return;}
     if(v==='answer'){renderQ();return;}
     var NV=window.trNoticeV556,lab=NV?NV.labelHtml(d):'',when=stamp(Date.now()),qn=itemsOf(d).filter(answerable).length;
     var h=pvTabs(v);
@@ -45362,7 +45399,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
 
   /* =================== 管理者：作る・下書き・公開・進捗の一覧 =================== */
   var B=null,BH=[],BI=-1,BSTEP=3,PEOPLE=null,FAM=null,GRADES={},BUSY=false;
-  function blank(){var due=Date.now()+7*DAY;return {fid:'',st:'',title:'',body:'',att:[],items:[],target:{all:true,athlete:false,parent:false,coach:false,grades:{},picks:{},excl:{},ev:''},unit:'person',dueDate:ymd(due),dueTime:'23:59',ed:true,req:true,level:'',pin:false,pinDate:ymd(Date.now()+7*DAY),answers:0,copiedFrom:'',kind:'survey',cl:'内容を確認しました',amt:'',pay:'',note:'',rel:'',ver:1,reask:false};}
+  function blank(){var due=Date.now()+7*DAY;return {fid:'',st:'',title:'',body:'',att:[],items:[],target:{all:true,athlete:false,parent:false,coach:false,grades:{},picks:{},excl:{},ev:''},unit:'person',dueDate:ymd(due),dueTime:'23:59',ed:true,req:true,level:'',pin:false,pinDate:ymd(Date.now()+7*DAY),answers:0,copiedFrom:'',kind:'survey',cl:'内容を確認しました',amt:'',cm:'fixed',shop:[],pay:'',note:'',rel:'',ver:1,reask:false};}
   function snap(){return JSON.stringify(B);}
   function push(){var sn=snap();if(BI>=0&&BH[BI]===sn)return;BH=BH.slice(0,BI+1);BH.push(sn);if(BH.length>80)BH.shift();BI=BH.length-1;}
   function restore(){B=JSON.parse(BH[BI]);render();}
@@ -45381,7 +45418,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var dropF=0,keepAtt=function(l){if(!copy)return l;return l.filter(function(a){if(a.k==='file'){dropF++;return false;}return true;});};b.att=keepAtt(attToB(d));b.items=itemsOf(d).map(function(q){var x={id:q.id,t:q.t,q:q.q||'',d:q.d||'',req:!!q.req,other:!!q.other,att:keepAtt(attToB(q))};if(CHOICE[q.t])x.opts=optsOf(q).map(function(o){var r={id:o.id,l:q.t==='dates'?'':o.l};if(o.img)r.img=o.img;if(o.d)r.d=o.d;if(o.tm)r.tm=o.tm;return r;});if(q.t==='scale'){x.max=q.max||5;x.lo=q.lo||'';x.hi=q.hi||'';}if(q.t==='check')x.cl=q.cl||'';if(GRID[q.t]){x.rows=rowsOf(q,'rows').map(function(r){return {id:r.id,l:r.l};});x.cols=rowsOf(q,'cols').map(function(r){return {id:r.id,l:r.l};});}if(q.t==='sec')x.nx=q.nx||'';if(BRANCH[q.t]&&q.go&&typeof q.go==='object'){x.goOn=true;x.go=Object.assign({},q.go);}return x;});
     var tg=d.tg||{};b.target={all:!!tg.all,athlete:!!tg.athlete,parent:!!tg.parent,coach:!!tg.coach,grades:Object.assign({},tg.grades||{}),picks:Object.assign({},tg.picks||{}),excl:Object.assign({},tg.excl||{})};
     b.unit=d.unit||'person';b.ed=d.ed===true;b.req=d.req!==false;
-    b.kind=d.kind||'survey';b.cl=d.cl||'内容を確認しました';b.amt=d.amt?String(d.amt):'';b.pay=d.pay||'';b.note=d.note||'';b.rel=d.rel||'';b.ver=copy?1:(Number(d.ver)||1);b.reask=false;
+    b.kind=d.kind||'survey';b.cl=d.cl||'内容を確認しました';b.amt=d.amt?String(d.amt):'';b.pay=d.pay||'';b.note=d.note||'';b.rel=d.rel||'';b.ver=copy?1:(Number(d.ver)||1);b.reask=false;b.cm=d.cm==='shop'?'shop':'fixed';b.shop=shopToB(d,copy);
     if(!copy&&d.due){b.dueDate=ymd(d.due);b.dueTime=hm(d.due);}
     if(!copy&&Number(d.pinUntil)>Date.now()){b.pin=true;b.pinDate=ymd(d.pinUntil);}
     if(copy){b.copiedFrom=fid;b.fileDropped=dropF;}
@@ -45485,7 +45522,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
         '</div>'+(published()?'':'<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>スマホに通知する</b><small>公開したとき、答える人の登録したスマホに知らせる</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="スマホに通知する" data-f="notify"'+(B.notify!==false?' checked':'')+'></div><p class="trFxHintV557">通知を登録していない人には届きません。一覧の「回答・確認」にはいつも出ます。</p></div>')+
         (published()?'':'<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>チャットにも投稿する</b><small>共通チャットに、このアンケートを開くカードを出す</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="チャットにも投稿する" data-f="chat"'+(B.chat?' checked':'')+'></div><p class="trFxHintV557">答える人でない人には、題名も内容も出しません（「対象の人だけが見られるお知らせです」と出ます）。</p></div>');
       h+=arCard();
-      h+='<div class="trFxCardV557"><b>確認</b><div style="font-size:13px;line-height:1.7;font-weight:700">'+esc(B.title||'（題名なし）')+'<br>'+(B.kind==='collect'?yen(String(B.amt||'').replace(/[^0-9.]/g,''))+'（'+unitName(B.unit)+'）':B.kind==='confirm'?'確認事項':'質問 '+B.items.filter(function(x){return x.t!=='h'&&x.t!=='sec';}).length+'つ')+'・期限 '+esc(dueText(toTime(B.dueDate,B.dueTime),true))+'<br><span id="trFxSumV557"></span></div><button type="button" class="trFxSmallV557" data-b="preview" style="margin-top:10px!important">答える画面の見本を見る</button></div>';
+      h+='<div class="trFxCardV557"><b>確認</b><div style="font-size:13px;line-height:1.7;font-weight:700">'+esc(B.title||'（題名なし）')+'<br>'+(B.kind==='collect'?(B.cm==='shop'?'品物 '+(B.shop||[]).length+'つ・金額は選んだ品で決まる（'+unitName(B.unit)+'ごと）':yen(String(B.amt||'').replace(/[^0-9.]/g,''))+'（'+unitName(B.unit)+'）'):B.kind==='confirm'?'確認事項':'質問 '+B.items.filter(function(x){return x.t!=='h'&&x.t!=='sec';}).length+'つ')+'・期限 '+esc(dueText(toTime(B.dueDate,B.dueTime),true))+'<br><span id="trFxSumV557"></span></div><button type="button" class="trFxSmallV557" data-b="preview" style="margin-top:10px!important">答える画面の見本を見る</button></div>';
     }
     h+=navHtml()+'</div>';
     box.innerHTML=h;hydrate(box);
@@ -45501,8 +45538,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       if(published())h+='<label class="trFxCheckRowV557"><input type="checkbox" data-f="reask"'+(B.reask?' checked':'')+'>大事な内容を変えたので、全員にもう一度確認してもらう</label><p class="trFxHintV557">今は '+(Number(B.ver)||1)+' 版目です。チェックして保存すると、前に確認した人も「もう一度確認してください」に戻ります。</p>';
       h+='</div>';
     }else{
-      h+='<div class="trFxCardV557"><span class="trFxLblV557" style="margin-top:0">金額（円）</span><div class="trFxRow2V557" style="align-items:center"><input type="text" inputmode="numeric" maxlength="9" data-f="amt" value="'+esc(B.amt||'')+'" placeholder="例：3000"><span style="flex:none;font-size:14px;font-weight:800">円 ／ 単位は STEP 4</span></div>'+
-        '<span class="trFxLblV557">支払方法</span><input type="text" maxlength="120" data-f="pay" value="'+esc(B.pay||'')+'" placeholder="例：練習のときに現金で（おつりのないように）">'+
+      h+=cmHtml()+'<div class="trFxCardV557"><span class="trFxLblV557" style="margin-top:0">支払方法</span><input type="text" maxlength="120" data-f="pay" value="'+esc(B.pay||'')+'" placeholder="例：練習のときに現金で（おつりのないように）">'+
         '<span class="trFxLblV557">注意事項（任意）</span><textarea maxlength="1000" data-f="note" placeholder="例：封筒に名前を書いてください">'+esc(B.note||'')+'</textarea>'+
         '<span class="trFxLblV557">関係する大会・行事（任意）</span><input type="text" maxlength="120" data-f="rel" value="'+esc(B.rel||'')+'" placeholder="例：冬合宿（12/26〜28）">'+
         '<p class="trFxHintV557">オンラインの支払いはありません。運営が入金を確かめて記録します。払った人が「支払いました」と知らせることもできますが、それだけでは確認済みになりません。</p></div>';
@@ -45575,12 +45611,6 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   function grpOf(p){return p.codes.athlete?'athlete':p.codes.parent?'parent':(p.codes.coach||p.codes.instructor)?'coach':'other';}
   function gradeTxt(p){var g=GRADES[p.key];return p.codes.athlete&&g?g+'年':'';}
   function sortP(a,b){var ga=Number(GRADES[a.key]||9),gb=Number(GRADES[b.key]||9);if(ga!==gb)return ga-gb;return a.name<b.name?-1:a.name>b.name?1:0;}
-  function whoHtml(list,removable){
-    if(!list.length)return '<p class="trFxWhoNoneV564">まだだれも選んでいません。</p>';
-    var h='';GORD.forEach(function(g){var ps=list.filter(function(p){return grpOf(p)===g[0];}).sort(sortP);if(!ps.length)return;
-      h+='<div class="trFxWhoGV564"><b>'+g[1]+' '+ps.length+'人</b><div class="tg">'+ps.map(function(p){return removable?'<button type="button" class="trFxTagV564 on" data-pw="del" data-k="'+esc(p.key)+'" aria-label="'+esc(p.name)+'を外す">'+esc(p.name)+(gradeTxt(p)?'<small>'+gradeTxt(p)+'</small>':'')+'<i aria-hidden="true">✕</i></button>':'<span class="trFxTagV564">'+esc(p.name)+(gradeTxt(p)?'<small>'+gradeTxt(p)+'</small>':'')+'</span>';}).join('')+'</div></div>';});
-    return h;
-  }
   /* ---- 人を選ぶ（別の画面）：上＝選んだ人（押すと外す）、下＝まだの人（押すと足す）。足しても外しても、下の位置は動かさない ---- */
   var PW={q:'',f:'all'};
   async function openPickWin(){
@@ -45660,7 +45690,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   /* ---- 資料（画像・ファイル・リンク） ---- */
   var MADE={imgs:[],files:[]},DELID='';
   function attSave(list){if(!list||!list.length)return null;var o={};list.forEach(function(a,i){var k='a'+i;if(a.k==='img'&&a.id)o[k]={o:i,k:'img',id:a.id,w:a.w||1,h:a.h||1};else if(a.k==='file'&&a.id)o[k]={o:i,k:'file',id:a.id,t:String(a.t||'').slice(0,80),ext:String(a.ext||'').slice(0,6),sz:Number(a.sz)||0};else if(a.k==='link')o[k]={o:i,k:'link',t:String(a.t||'').slice(0,80),u:String(a.u||'').trim().slice(0,600)};});return Object.keys(o).length?o:null;}
-  function refsOf(d){var r={imgs:{},files:{}};if(!d)return r;var add=function(x){attOf(x).forEach(function(a){if(a.k==='img'&&a.id)r.imgs[a.id]=1;if(a.k==='file'&&a.id)r.files[a.id]=1;});};add(d);itemsOf(d).forEach(function(q){add(q);optsOf(q).forEach(function(o){if(o.img&&o.img.id)r.imgs[o.img.id]=1;});});return r;}
+  function refsOf(d){var r={imgs:{},files:{}};if(!d)return r;var add=function(x){attOf(x).forEach(function(a){if(a.k==='img'&&a.id)r.imgs[a.id]=1;if(a.k==='file'&&a.id)r.files[a.id]=1;});};add(d);itemsOf(d).forEach(function(q){add(q);optsOf(q).forEach(function(o){if(o.img&&o.img.id)r.imgs[o.img.id]=1;});});shopList(d).forEach(function(it){if(it.img)r.imgs[it.img.id]=1;it.gs.forEach(function(g){g.opts.forEach(function(o){if(o.img)r.imgs[o.img.id]=1;});});});return r;}
   async function cleanupMedia(oldDef,newDef){
     try{var a=refsOf(oldDef),b=refsOf(newDef),g=G(),f=FX();
       // 写して作ったアンケートと同じ画像を使っていることがあるので、ほかのアンケートで使っている画像は消さない
@@ -45729,13 +45759,14 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var fa=attSave(B.att);if(fa)d.att=fa;
     var KD=B.kind||'survey';d.kind=KD;
     if(KD==='confirm'){var cl0=String(B.cl||'').trim().slice(0,40)||'内容を確認しました';d.items={iCONFIRM:{t:'check',o:0,q:'確認',cl:cl0,req:true}};d.cl=cl0;d.ver=(Number(B.ver)||1)+(B.reask&&published()?1:0);d.ed=true;d.req=true;}
-    if(KD==='collect'){d.items={iPAID:{t:'check',o:0,q:'支払い',cl:'支払いました',req:true}};d.amt=Math.max(0,Math.min(10000000,Math.round(Number(String(B.amt||'').replace(/[^0-9.]/g,''))||0)));d.pay=String(B.pay||'').trim().slice(0,120);d.note=String(B.note||'').trim().slice(0,1000);d.rel=String(B.rel||'').trim().slice(0,120);d.ed=true;d.req=true;}
+    if(KD==='collect'){d.items={iPAID:{t:'check',o:0,q:'支払い',cl:'支払いました',req:true}};d.amt=Math.max(0,Math.min(10000000,Math.round(Number(String(B.amt||'').replace(/[^0-9.]/g,''))||0)));d.pay=String(B.pay||'').trim().slice(0,120);d.note=String(B.note||'').trim().slice(0,1000);d.rel=String(B.rel||'').trim().slice(0,120);d.ed=true;d.req=true;if(B.cm==='shop')shopToDef(d);}
     return d;
   }
   function secOk(tg,fromIdx){if(tg==='end')return true;var j=B.items.findIndex(function(z){return z.id===tg&&z.t==='sec';});return j>fromIdx;}
   function check(forPublish){
     if(!String(B.title||'').trim())return '題名を入れてください';
     if(B.kind==='confirm'){if(!String(B.body||'').trim()&&!(B.att||[]).length)return '確認してもらう内容（説明か資料）を入れてください';return '';}
+    if(B.kind==='collect'&&B.cm==='shop')return shopCheck();
     if(B.kind==='collect'){var am=Number(String(B.amt||'').replace(/[^0-9.]/g,''));if(!(am>0))return '金額を入れてください';if(!String(B.pay||'').trim())return '支払方法を入れてください（例：練習のときに現金で）';return '';}
     if(!forPublish)return '';
     var qs=B.items.filter(function(q){return q.t!=='h'&&q.t!=='sec';});if(!qs.length)return '質問を1つ以上入れてください';
@@ -46168,11 +46199,11 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
         if(a[q.id+'_x'])tx=(tx?tx+'／':'')+'その他：'+a[q.id+'_x'];
         if(tx)out.push(['質問'+(i+1)+' '+String(q.q||''),tx,x.nm]);});});}
     else{
-      var stOf=function(u){var a=R.ans[u];if(d.kind==='collect'){var py=R.pay&&R.pay[u];return py&&py.ok?'入金確認済み':a&&a.a?'支払い済み（確認待ち）':'未入金';}if(d.kind==='confirm')return a&&a.a&&Number(a.a.iVER||1)>=Number(d.ver||1)?'確認済み':'未確認';return a&&a.a?'回答済み':'未回答';};
-      var tl=t==='todo';out.push(tl?['名前','立場','学年']:['名前','立場','学年','状況','日時','金額・メモ']);
+      var stOf=function(u){var a=R.ans[u];if(isShop(d)){var py0=R.pay&&R.pay[u],aa0=a&&a.a||{};return py0&&py0.ok?'入金確認済み':aa0.iPAID===true?'支払い済み（確認待ち）':aa0.iORD?'注文済み・未払い':'未注文';}if(d.kind==='collect'){var py=R.pay&&R.pay[u];return py&&py.ok?'入金確認済み':a&&a.a?'支払い済み（確認待ち）':'未入金';}if(d.kind==='confirm')return a&&a.a&&Number(a.a.iVER||1)>=Number(d.ver||1)?'確認済み':'未確認';return a&&a.a?'回答済み':'未回答';};
+      var tl=t==='todo';out.push(tl?['名前','立場','学年']:['名前','立場','学年','状況','日時','金額・メモ'].concat(isShop(d)?['注文内容','注文金額']:[]));
       units.map(function(u){var ps=unitPeople(R.aud[u]),at={};ps.forEach(function(p){Object.assign(at,personAttrs(p));});return {u:u,lab:unitLabel(u,R.aud[u]),at:at,st:stOf(u)};})
         .filter(function(x){return !tl||/^未/.test(x.st);}).sort(function(a,b){return a.lab<b.lab?-1:a.lab>b.lab?1:0;})
-        .forEach(function(x){var a=attTxt(x.at);if(tl)out.push([x.lab,a[0],a[1]]);else{var r0=R.ans[x.u],py=R.pay&&R.pay[x.u];out.push([x.lab,a[0],a[1],x.st,r0&&r0.at?dueText(Number(r0.at),true):'',py?[py.amt?py.amt+'円':'',py.memo||''].filter(Boolean).join(' '):''] );}});
+        .forEach(function(x){var a=attTxt(x.at);if(tl)out.push([x.lab,a[0],a[1]]);else{var r0=R.ans[x.u],py=R.pay&&R.pay[x.u];out.push([x.lab,a[0],a[1],x.st,r0&&r0.at?dueText(Number(r0.at),true):'',py?[py.amt?py.amt+'円':'',py.memo||''].filter(Boolean).join(' '):''].concat(isShop(d)?csvOrd(d,r0):[]));}});
     }
     csvDl(base+'_'+(CSVT.find(function(z){return z[0]===t;})||['',''])[1].replace(/[・\s]/g,'')+'_'+day+'.csv',out);
     toast('書き出しました',(out.length-1)+'行');
@@ -46252,6 +46283,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   }
   /* ---- v566 集金の管理（入金確認は運営だけ。払った人の「支払いました」とは分けて数える） ---- */
   function paintCollect(){
+    if(isShop(R.d)){paintShopAdmin();return;}
     var box=$('trFxListV557'),d=R.d,units=Object.keys(R.aud),n=units.length,amt=Number(d.amt)||0,pay=R.pay||{};
     var st=d.st==='open'&&Date.now()<=d.due?'open':'closed';
     var stOf=function(u){return pay[u]&&pay[u].ok?'ok':(R.ans[u]&&R.ans[u].a?'rep':'none');};
@@ -46283,9 +46315,9 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   async function setPay(u,on){
     var f=FX(),d=R.d,lab=unitLabel(u,R.aud[u]);
     if(on){
-      var v=window.prompt(lab+' の入金を記録します。\n受け取った金額（円）を入れてください。',String(Number(d.amt)||0));if(v===null)return;
+      var v=window.prompt(lab+' の入金を記録します。\n受け取った金額（円）を入れてください。',String(payPlan(u)));if(v===null)return;
       var amt=Math.round(Number(String(v).replace(/[^0-9.]/g,'')));if(!Number.isFinite(amt)||amt<0){toast('記録できません','金額を数字で入れてください');return;}
-      var rec={ok:true,at:Date.now(),by:f.uid(),amt:amt};if(amt!==Number(d.amt))rec.memo='予定と違う金額';
+      var rec={ok:true,at:Date.now(),by:f.uid(),amt:amt};if(amt!==payPlan(u))rec.memo=isShop(d)?'注文の金額と違う':'予定と違う金額';
       try{await f.set('formPay/'+R.id+'/'+u,rec);R.pay[u]=rec;toast('入金を記録しました',lab+'・'+yen(amt));}catch(e){toast('記録できませんでした',String(e&&e.message||e).slice(0,60));}
     }else{
       if(!window.confirm(lab+' の入金確認を取り消しますか？\n（間違えて記録したときに使います）'))return;
@@ -46397,6 +46429,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   }
   function tdCount(){return tdItems().filter(function(x){return (x.s.k==='todo'||x.s.k==='wait')&&x.req;}).length;}
   function tdLeft(x){
+    if(x.s.ord&&!x.s.open)return '<em class="late">支払いまだ</em>';
     if(x.s.k==='wait')return '<em>運営の入金確認待ち</em>';
     if(x.s.k==='late')return '<em class="late">'+(x.d.kind==='collect'?'期限を過ぎました（運営に相談してください）':'期限を過ぎました（答えられません）')+'</em>';
     if(x.s.k==='closed')return '<em class="late">受付は終わりました（答えられません）</em>';
@@ -46406,7 +46439,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
   function tdRow(x,done){
     var lv=x.d.level==='u'?'<span class="trNLvV556 u">緊急</span>':x.d.level==='i'?'<span class="trNLvV556 i">重要</span>':'';
     return '<button type="button" class="tdItem'+(x.s.k==='late'||x.s.k==='closed'?' over':'')+'" data-td="open" data-id="'+esc(x.fid)+'"><span class="k">'+esc(x.kind)+lv+(x.req?'':'<span class="opt">任意</span>')+'</span><b>'+esc(x.d.title||'アンケート')+'</b>'+
-      '<span class="dl">'+(done?(x.d.kind==='collect'?'入金確認済み':x.d.kind==='confirm'?'確認済み ':'回答済み ')+(x.d.kind==='collect'?'':esc(dueText(x.at,true))):'期限 '+esc(dueText(x.due,true))+(x.d.kind==='collect'&&x.d.amt?'・'+yen(x.d.amt):'')+' '+tdLeft(x))+'</span><i aria-hidden="true">›</i></button>';
+      '<span class="dl">'+(done?(x.d.kind==='collect'?'入金確認済み':x.d.kind==='confirm'?'確認済み ':'回答済み ')+(x.d.kind==='collect'?'':esc(dueText(x.at,true))):'期限 '+esc(dueText(x.due,true))+collectAmt(x.d,x.fid)+' '+tdLeft(x))+'</span><i aria-hidden="true">›</i></button>';
   }
   function tdCal(list){
     var now=Date.now(),cur=TD.ym||ymd(now).slice(0,7),y=+cur.slice(0,4),m=+cur.slice(5,7);
@@ -46487,11 +46520,458 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       if(k==='copy'){openList(true);}
     });}
   }
+  /* =================== v577 集金：品物を選んでもらう（ネットショップの形） ===================
+     forms/<id>.cm='shop' のとき。shop/<品物ID> {o,n:名前,p:値段,d:説明,img,q:1人が頼める数の上限,gs/<項目ID> {o,l:項目名,opts/<選択肢ID> {o,l,p:足す値段,img}}}
+     答え：formAnswers/<id>/<単位>/a = {iORD:'品物|選択肢,選択肢|数;…', iTOT:合計, iHIS:'時刻~合計~注文^…'（前の注文）, iPAID:true（支払いました）, iPAT:知らせた時刻}
+     支払いましたのあとは注文を直せない（Rules v577）。入金の確認は今までどおり formPay。 */
+  var SHOPMAXI=10,SHOPMAXG=3,SHOPMAXO=12;
+  function byO(a,b){return a.o-b.o;}
+  function isShop(d){return !!d&&d.kind==='collect'&&d.cm==='shop';}
+  function imgOk(x){return x&&x.id?{id:String(x.id),w:Number(x.w)||1,h:Number(x.h)||1}:null;}
+  function shopList(d){var o=d&&d.shop;if(!o||typeof o!=='object')return [];
+    return Object.keys(o).map(function(k){var x=o[k]||{};
+      var gs=x.gs&&typeof x.gs==='object'?Object.keys(x.gs).map(function(gk){var g=x.gs[gk]||{};
+        var ops=g.opts&&typeof g.opts==='object'?Object.keys(g.opts).map(function(ok){var y=g.opts[ok]||{};return {id:ok,l:String(y.l||''),p:Number(y.p)||0,img:imgOk(y.img),o:Number(y.o)||0};}).sort(byO):[];
+        return {id:gk,l:String(g.l||''),opts:ops,o:Number(g.o)||0};}).sort(byO):[];
+      return {id:k,n:String(x.n||''),p:Number(x.p)||0,d:String(x.d||''),img:imgOk(x.img),q:Math.max(1,Math.min(20,Number(x.q)||10)),gs:gs,o:Number(x.o)||0};}).sort(byO);}
+  function ordParse(s){return String(s||'').split(';').filter(Boolean).map(function(z){var p=z.split('|');return {it:p[0]||'',ops:(p[1]||'').split(',').filter(Boolean),q:Math.max(1,Math.min(99,parseInt(p[2],10)||1))};});}
+  function ordStr(lines){return lines.map(function(l){return l.it+'|'+l.ops.join(',')+'|'+l.q;}).join(';');}
+  function lineInfo(d,l,list){list=list||shopList(d);var it=list.find(function(x){return x.id===l.it;});if(!it)return null;var price=it.p,lab=[],ok=true,sk=[list.indexOf(it)];
+    it.gs.forEach(function(g){var k=-1;g.opts.forEach(function(y,ix){if(l.ops.indexOf(y.id)>=0)k=ix;});if(k<0){ok=false;sk.push(99);return;}var o=g.opts[k];price+=o.p;lab.push(o.l);sk.push(k);});
+    return {it:it,name:it.n,lab:lab.join('・'),unit:price,sum:price*l.q,q:l.q,ok:ok,sk:sk};}
+  function ordTotal(d,s){var list=shopList(d),t=0;ordParse(s).forEach(function(l){var x=lineInfo(d,l,list);if(x)t+=x.sum;});return t;}
+  function ordHtml(d,s,cls){var list=shopList(d),h='<div class="trShOrdV577 '+(cls||'')+'">';
+    ordParse(s).forEach(function(l){var x=lineInfo(d,l,list);if(!x){h+='<div class="ln"><span>（今はない品）× '+l.q+'</span><b>—</b></div>';return;}
+      h+='<div class="ln"><span>'+esc(x.name)+(x.lab?'　'+esc(x.lab):'')+' × '+x.q+'</span><b>'+yen(x.sum)+'</b></div>';});return h+'</div>';}
+  function ordText(d,s){var list=shopList(d);return ordParse(s).map(function(l){var x=lineInfo(d,l,list);return x?x.name+(x.lab?' '+x.lab:'')+' ×'+x.q:'（今はない品）×'+l.q;}).join('／');}
+  function priceFrom(it){var mn=it.p,mx=it.p;it.gs.forEach(function(g){var ps=g.opts.map(function(o){return o.p;});if(ps.length){mn+=Math.min.apply(null,ps);mx+=Math.max.apply(null,ps);}});return mn===mx?yen(mn):yen(mn)+'〜';}
+  function addTxt(p){return p?(p>0?'＋':'−')+String(Math.abs(p)).replace(/\B(?=(\d{3})+(?!\d))/g,',')+'円':'';}
+  function collectAmt(d,fid){if(!d||d.kind!=='collect')return '';if(isShop(d)){var a=P.ans[fid];return a&&a.a&&a.a.iORD?'・'+yen(Number(a.a.iTOT)||ordTotal(d,a.a.iORD)):'';}return d.amt?'・'+yen(d.amt):'';}
+  function shopState(def,fid){var now0=Date.now(),a0=P.ans[fid],aa=a0&&a0.a||{},open0=def.st==='open'&&now0<=Number(def.due||0),py=P.pay&&P.pay[fid];
+    if(py&&py.ok)return {k:'done',t:'入金確認済み',open:open0};
+    if(aa.iPAID===true)return {k:'wait',t:'支払い済み（確認待ち）',open:open0};
+    if(aa.iORD)return {k:'todo',t:'注文済み・支払いまだ',open:open0,ord:true};
+    if(def.st!=='open')return {k:'closed',t:'受付終了',open:false};
+    if(now0>Number(def.due||0))return {k:'late',t:'期限を過ぎました',open:false};
+    return {k:'todo',t:'未注文',open:true};}
+
+  /* ---- 開いたとき（お知らせの詳しい画面） ---- */
+  function shopDetail(fid,d,s,a,box,modal){
+    var aa=a&&a.a||{},h=attHtml(attOf(d));
+    h+='<div class="trFxRowsV557"><div><span>期限</span><b>'+esc(dueText(d.due,true))+'</b></div><div><span>支払方法</span><b>'+esc(d.pay||'')+'</b></div>'+(d.rel?'<div><span>関係する大会・行事</span><b>'+esc(d.rel)+'</b></div>':'')+'<div><span>いまの状況</span><b class="trFxStV557 '+s.k+'">'+esc(s.t)+'</b></div></div>';
+    if(d.note)h+='<div class="trFxNoteBoxV566"><span>注意事項</span><p>'+esc(d.note)+'</p></div>';
+    if(aa.iORD){
+      h+='<div class="trShMineV577"><span>あなたの注文</span>'+ordHtml(d,aa.iORD)+'<div class="tot"><span>お支払い金額</span><b>'+yen(Number(aa.iTOT)||ordTotal(d,aa.iORD))+'</b></div></div>';
+      if(s.k==='todo'){
+        h+='<p class="trFxKnV566"><b>支払ったら、下の「支払いました」を押してください。</b>運営が入金を確かめると「入金確認済み」になります。</p><button type="button" class="trFxGoV557" data-shg="paid">支払いました</button>';
+        if(s.open)h+='<button type="button" class="trShSubV577" data-shg="edit">注文を直す</button><p class="trFxKnV566">支払う前なら、期限まで注文を直せます。直すと運営に「変更あり」と出ます。</p>';
+      }else if(s.k==='wait')h+='<p class="trFxKnV566">'+esc(dueText(Number(aa.iPAT)||a.at,true))+' に「支払いました」と知らせました。運営が入金を確かめると「入金確認済み」になります。</p>';
+      else if(s.k==='done'){var py=P.pay&&P.pay[fid];h+='<p class="trFxKnV566 ok">✓ '+esc(dueText(py.at,true))+' に運営が入金を確認しました</p>';}
+    }else if(s.k==='todo')h+='<p class="trFxKnV566">品物を選んで注文してください。金額は選んだ品で決まります。</p><button type="button" class="trFxGoV557" data-shg="order">品物を選ぶ</button>';
+    else h+='<p class="trFxKnV566">'+(s.k==='late'?'期限を過ぎました。運営に相談してください。':'受付は終わりました。')+'</p>';
+    box.innerHTML=h;box.hidden=false;modal.classList.add('portalNoticeDetailOpen');hydrate(box);
+    box.querySelectorAll('[data-zoom]').forEach(function(z){z.addEventListener('click',function(){zoom(z.getAttribute('data-zoom'));});});
+    box.querySelectorAll('[data-shg]').forEach(function(b){b.addEventListener('click',function(){
+      var k=b.getAttribute('data-shg');
+      if(k==='order'||k==='edit'){modal.classList.add('hidden');openShop(fid,{edit:k==='edit'});return;}
+      if(k==='paid'){if(!window.confirm('「'+(d.title||'集金')+'」の '+yen(Number(aa.iTOT)||0)+' を支払ったことを運営に知らせます。\n知らせたあとは注文を直せません。入金の確認は運営が行います。'))return;
+        b.disabled=true;shopPaid(fid).then(function(ok){if(ok){toast('運営に知らせました',d.title||'');openDetail(fid);}else b.disabled=false;});}
+    });});
+  }
+  async function shopPaid(fid){
+    var f=FX(),u=myUnit(fid);if(!f||!u){toast('送れませんでした','開き直してください');return false;}
+    try{
+      var prev=await f.get('formAnswers/'+fid+'/'+u);
+      if(!prev||!prev.a||!prev.a.iORD){toast('知らせられません','先に注文してください');return false;}
+      var now=Date.now(),row={by:f.uid(),nm:f.name()||'',at:now,a:Object.assign({},prev.a,{iPAID:true,iPAT:now})};
+      if(prev.first!=null)row.first=prev.first;if(prev.n!=null)row.n=prev.n;
+      await f.set('formAnswers/'+fid+'/'+u,row);P.ans[fid]=row;paintTabs();redrawList();return true;
+    }catch(e){toast('送れませんでした','通信を確認してください');return false;}
+  }
+
+  /* ---- 注文する画面（答える画面の窓を使う） ---- */
+  var SH=null;
+  function openShop(fid,opt){opt=opt||{};var def=opt.def||P.forms[fid];if(!def)return;
+    SH={fid:fid,def:def,lines:[],cur:{},preview:!!opt.preview,view:'pick',busy:false};
+    if(!SH.preview&&opt.edit){var a=P.ans[fid];if(a&&a.a&&a.a.iORD)SH.lines=ordParse(a.a.iORD).filter(function(l){var x=lineInfo(def,l);return x&&x.ok;});}
+    if(!SH.preview)showLayer(def.title);
+    paintShop();}
+  function shopCnt(it){return SH.lines.filter(function(l){return l.it===it.id;}).reduce(function(s,l){return s+l.q;},0);}
+  function cartTot(){return ordTotal(SH.def,ordStr(SH.lines));}
+  function itemHtml(it){
+    var c=SH.cur[it.id]||(SH.cur[it.id]={sel:{},q:1}),left=it.q-shopCnt(it);
+    var h='<div class="trShItV577"><div class="hd">'+(it.img?'<button type="button" class="im" data-zoom="'+esc(it.img.id)+'" aria-label="画像を大きく見る"><img data-img="'+esc(it.img.id)+'" alt=""></button>':'')+'<div><b>'+esc(it.n)+'</b><span class="pr">'+priceFrom(it)+'</span></div></div>'+(it.d?'<p class="ds">'+esc(it.d)+'</p>':'');
+    it.gs.forEach(function(g){var hasImg=g.opts.some(function(o){return o.img;});
+      h+='<div class="gl">'+esc(g.l)+'</div><div class="ops'+(hasImg?' im2':'')+'">';
+      g.opts.forEach(function(o){var on=c.sel[g.id]===o.id;
+        h+='<button type="button" class="op'+(on?' on':'')+'" aria-pressed="'+on+'" data-shp="sel" data-it="'+esc(it.id)+'" data-g="'+esc(g.id)+'" data-o="'+esc(o.id)+'">'+(o.img?'<span class="oi"><img data-img="'+esc(o.img.id)+'" alt=""></span>':'')+'<span class="ol">'+esc(o.l)+'</span>'+(o.p?'<small>'+addTxt(o.p)+'</small>':'')+'</button>';});
+      h+='</div>';});
+    var miss=it.gs.filter(function(g){return !c.sel[g.id];}),unit=it.p+it.gs.reduce(function(s,g){var o=g.opts.find(function(y){return y.id===c.sel[g.id];});return s+(o?o.p:0);},0),q=it.q>1?c.q:1;
+    if(it.q>1&&left>0)h+='<div class="gl">数</div><div class="qt"><button type="button" data-shp="q" data-it="'+esc(it.id)+'" data-v="-1" aria-label="1つ減らす">−</button><b>'+c.q+'</b><button type="button" data-shp="q" data-it="'+esc(it.id)+'" data-v="1" aria-label="1つ増やす">＋</button><span class="sm">'+(miss.length?'':yen(unit*q))+'</span></div>';
+    if(left<=0)h+='<p class="full">'+(it.q>1?it.q+'つまで':'1つだけ')+'の品です。注文の内容に入っています。</p>';
+    else h+='<button type="button" class="add'+(miss.length?' off':'')+'" data-shp="add" data-it="'+esc(it.id)+'">'+(miss.length?esc(miss.map(function(g){return g.l;}).join('・'))+' を選んでください':'注文に入れる（'+yen(unit*q)+'）')+'</button>';
+    return h+'</div>';
+  }
+  function cartHtml(edit){
+    var d=SH.def,list=shopList(d);if(!SH.lines.length)return '<p class="emp">まだ何も入っていません。上で選んで「注文に入れる」を押してください。</p>';
+    var h='';SH.lines.forEach(function(l,i){var x=lineInfo(d,l,list);if(!x)return;
+      h+='<div class="cl"><div class="t">'+esc(x.name)+(x.lab?'　'+esc(x.lab):'')+'<small>1つ '+yen(x.unit)+(edit?'':' × '+l.q)+'</small></div><div class="r">'+(edit?'<button type="button" data-shp="lq" data-j="'+i+'" data-v="-1" aria-label="1つ減らす">−</button><span class="n">'+l.q+'</span><button type="button" data-shp="lq" data-j="'+i+'" data-v="1" aria-label="1つ増やす">＋</button>':'')+'<b class="sm">'+yen(x.sum)+'</b>'+(edit?'<button type="button" class="x" data-shp="ldel" data-j="'+i+'" aria-label="この品を外す">✕</button>':'')+'</div></div>';});
+    return h+'<div class="tot"><span>お支払い金額</span><b>'+yen(cartTot())+'</b></div>';
+  }
+  function paintShop(keep){
+    var d=SH.def,sc=$('trFxScrollV557'),st=sc.scrollTop,list=shopList(d),h=SH.preview?pvTabs('answer'):'';
+    if(SH.view==='check'){
+      h+='<div class="trFxMetaV557">'+esc(d.title||'')+'</div><div class="trShCartV577"><b>この内容で注文します</b>'+cartHtml(false)+'</div>';
+      h+='<div class="trShInfoV577"><div><span>支払方法</span><b>'+esc(d.pay||'')+'</b></div><div><span>期限</span><b>'+esc(dueText(d.due,true))+'</b></div></div>';
+      h+='<p class="trShKnV577">注文したあと、支払ったら「支払いました」を押してください。運営が入金を確かめると「入金確認済み」になります。支払う前なら、期限まで注文を直せます。</p>';
+    }else{
+      h+='<div class="trFxMetaV557">'+esc(d.title||'')+'</div>'+(d.body?'<p class="trShBodyV577">'+esc(d.body)+'</p>':'')+attHtml(attOf(d));
+      list.forEach(function(it){h+=itemHtml(it);});
+      h+='<div class="trShCartV577"><b>注文の内容</b>'+cartHtml(true)+'</div>';
+    }
+    sc.innerHTML=h;hydrate(sc);sc.scrollTop=keep?st:0;
+    shopFoot();
+  }
+  function shopFoot(){var ft=$('trFxFootV557');if(!ft||!SH)return;ft.className='trFxFootV557';
+    if(SH.view==='check'){ft.innerHTML='<button type="button" data-shp="back">戻る</button><button type="button" class="go" data-shp="send"'+(SH.busy?' disabled':'')+'>'+(SH.busy?'送っています…':'この内容で注文する')+'</button>';return;}
+    ft.innerHTML=(SH.preview?'<button type="button" data-fxx="close">作る画面へ</button>':'<button type="button" data-shp="close">やめる</button>')+'<button type="button" class="go" data-shp="check">'+(SH.lines.length?'確かめる（'+yen(cartTot())+'）':'確かめる')+'</button>';}
+  async function shopSave(){
+    var f=FX(),fid=SH.fid,u=myUnit(fid),d=SH.def;if(!f||!u){toast('送れませんでした','開き直してください');return;}
+    var s=ordStr(SH.lines);if(s.length>1900){toast('注文が多すぎます','品の数を減らしてください');return;}
+    SH.busy=true;shopFoot();
+    try{
+      var prev=null;try{prev=await f.get('formAnswers/'+fid+'/'+u);}catch(_){}
+      var pa=prev&&prev.a||{};
+      if(pa.iPAID===true){toast('直せません','「支払いました」と知らせたあとは注文を直せません');SH.busy=false;shopFoot();return;}
+      var now=Date.now(),a={iORD:s,iTOT:ordTotal(d,s)};
+      if(pa.iORD&&pa.iORD!==s){var ent=(Number(prev.at)||0)+'~'+(Number(pa.iTOT)||0)+'~'+pa.iORD,hs=pa.iHIS?String(pa.iHIS)+'^'+ent:ent;while(hs.length>1990&&hs.indexOf('^')>=0)hs=hs.slice(hs.indexOf('^')+1);if(hs.length<=1990)a.iHIS=hs;}
+      else if(pa.iHIS)a.iHIS=String(pa.iHIS);
+      var row={by:f.uid(),nm:f.name()||'',at:now,first:prev&&Number(prev.first)?Number(prev.first):now,n:Math.min(1000,(prev&&Number(prev.n)||0)+1),a:a};
+      await f.set('formAnswers/'+fid+'/'+u,row);P.ans[fid]=row;paintTabs();redrawList();
+      if(window.__TR_FORM_ANSWERED__&&d.ar)window.__TR_FORM_ANSWERED__(fid,u).catch(function(){});
+      var was=!!pa.iORD;SH=null;hideLayer();toast(was?'注文を直しました':'注文しました','お支払い金額 '+yen(a.iTOT));openDetail(fid);
+    }catch(e){if(SH){SH.busy=false;shopFoot();}toast('送れませんでした',/permission/i.test(String(e&&e.message||e))?'期限が過ぎたか、受付が終わった可能性があります':'通信を確認してください');}
+  }
+
+  /* ---- 見本（一覧・開いたとき・答える画面）：確認事項・集金も、その形で見せる ---- */
+  function kindPv(v){
+    var d=A.def,sc=$('trFxScrollV557'),ft=$('trFxFootV557'),shop=isShop(d);
+    if(v==='answer'&&shop){openShop('preview',{def:d,preview:true});return;}
+    var NV=window.trNoticeV556,lab=NV?NV.labelHtml(d):'',when=stamp(Date.now()),h=pvTabs(v);
+    if(v==='list'){
+      h+='<div class="trFxPvCardV557"><div class="pvTop"><small>'+esc(when)+'</small><span class="trFxKindV557">'+esc(kindName(d))+'</span>'+lab+(Number(d.pinUntil)>Date.now()?'<span class="pin">固定</span>':'')+'</div><b>'+esc(d.title||'（題名）')+'</b>'+(d.body?'<p>'+esc(d.body)+'</p>':'')+
+        '<div class="due"><span>'+dueName(d)+' '+esc(dueText(d.due))+(d.kind==='collect'&&!shop&&d.amt?'・'+yen(d.amt):'')+'</span><span class="trFxStV557 todo">'+(d.kind==='confirm'?'未確認':shop?'未注文':'未入金')+'</span></div></div><p class="trFxMetaV557">「すべて」と「回答・確認」にこの形で並びます。</p>';
+    }else{
+      h+='<div class="trFxPvModalV557"><small>'+esc(kindName(d))+'</small><b>'+esc(d.title||'（題名）')+'</b><div class="dt">'+esc(when)+' '+lab+'</div>'+(d.body?'<p>'+esc(d.body)+'</p>':'')+attHtml(attOf(d))+'<div class="rows">';
+      if(d.kind==='confirm')h+='<div><span>確認期限</span><b>'+esc(dueText(d.due,true))+'</b></div><div><span>あなたの確認</span><b class="trFxStV557 todo">未確認</b></div></div><button type="button" class="go" data-pvx="1">'+esc(d.cl||'内容を確認しました')+'</button>';
+      else{
+        h+='<div><span>金額</span><b>'+(shop?'選んだ品で決まります':esc(yen(d.amt))+'（'+unitName(d.unit)+'）')+'</b></div><div><span>'+(shop?'期限':'支払期限')+'</span><b>'+esc(dueText(d.due,true))+'</b></div><div><span>支払方法</span><b>'+esc(d.pay||'')+'</b></div>'+(d.rel?'<div><span>関係する大会・行事</span><b>'+esc(d.rel)+'</b></div>':'')+'<div><span>いまの状況</span><b class="trFxStV557 todo">'+(shop?'未注文':'未入金')+'</b></div></div>'+(d.note?'<p>注意事項：'+esc(d.note)+'</p>':'');
+        h+=shop?'<button type="button" class="go" data-pv="answer">品物を選ぶ</button>':'<button type="button" class="go" data-pvx="1">支払いました</button>';
+      }
+      h+='<p class="qn">見本なので、押しても送られません</p></div>';
+    }
+    sc.innerHTML=h;sc.scrollTop=0;hydrate(sc);
+    ft.className='trFxFootV557 one';ft.innerHTML='<button type="button" class="go" data-fxx="close">作る画面へ戻る</button>';
+  }
+
+  /* ---- 作る画面：金額の決め方・品物の登録 ---- */
+  function shNum(v){var n=Math.round(Number(String(v==null?'':v).replace(/[^0-9.\-]/g,'')));return Number.isFinite(n)?n:NaN;}
+  function newShopItem(){return {id:rid('p',6),n:'',p:'',d:'',img:null,q:10,gs:[]};}
+  function newGroup(kind){
+    if(kind==='size')return {id:rid('g',4),l:'サイズ',opts:['S','M','L','XL'].map(function(x){return {id:rid('o',6),l:x,p:''};})};
+    if(kind==='design')return {id:rid('g',4),l:'デザイン',opts:['A','B'].map(function(x){return {id:rid('o',6),l:x,p:''};})};
+    return {id:rid('g',4),l:'',opts:[{id:rid('o',6),l:'',p:''}]};
+  }
+  function cmHtml(){
+    var shop=B.cm==='shop',lk=lockedQ()&&published();
+    var h='<div class="trFxCardV557"><b>金額の決め方</b>'+(lk?'<p class="trFxHintV557">回答があるため、決め方は変えられません。</p>':seg('cm',[['fixed','全員同じ金額'],['shop','品物を選んでもらう']],shop?'shop':'fixed'))+
+      '<p class="trFxHintV557">'+(shop?'Tシャツなど。品物・デザイン・サイズ・数を選んでもらい、金額はその合計になります。':'全員から同じ金額を集めます。')+'</p>';
+    if(!shop)h+='<span class="trFxLblV557">金額（円）</span><div class="trFxRow2V557" style="align-items:center"><input type="text" inputmode="numeric" maxlength="9" data-f="amt" value="'+esc(B.amt||'')+'" placeholder="例：3000"><span style="flex:none;font-size:14px;font-weight:800">円 ／ 単位は STEP 4</span></div>';
+    h+='</div>';
+    if(shop)h+=shopEd();
+    return h;
+  }
+  function shopEd(){
+    B.shop=B.shop||[];var lk=lockedQ(),h='';
+    B.shop.forEach(function(it,i){
+      var dis=lk&&it.saved?' disabled':'';
+      h+='<div class="trFxCardV557 trShEdV577"><div class="eh"><b>品物 '+(i+1)+'</b>'+(dis?'<small>注文があるため直せません</small>':'<button type="button" class="trFxXV557" data-b="shdel" data-i="'+i+'" aria-label="この品物を消す">✕</button>')+'</div>';
+      h+='<span class="trFxLblV557">品物の名前</span><input type="text" maxlength="60" data-sh="n" data-i="'+i+'" value="'+esc(it.n)+'" placeholder="例：クラブTシャツ"'+dis+'>';
+      h+='<span class="trFxLblV557">値段（1つ）</span><div class="yr"><input type="text" inputmode="numeric" maxlength="7" data-sh="p" data-i="'+i+'" value="'+esc(it.p)+'" placeholder="例：2500"'+dis+'><span>円</span></div>';
+      h+='<span class="trFxLblV557">説明（任意）</span><textarea maxlength="500" data-sh="d" data-i="'+i+'" placeholder="例：綿100％。名前入れはありません"'+dis+'>'+esc(it.d)+'</textarea>';
+      h+='<span class="trFxLblV557">写真（任意）</span>'+(it.img?'<div class="trFxOthumbV557"><img data-img="'+esc(it.img.id)+'" alt="">'+(dis?'':'<button type="button" class="trFxXV557" data-b="shimgdel" data-i="'+i+'" aria-label="写真を外す">✕</button>')+'</div>':(dis?'':'<button type="button" class="trFxSmallV557" data-b="shimg" data-i="'+i+'">写真を入れる</button>'));
+      h+='<span class="trFxLblV557">1人（1つの単位）が頼める数</span><select data-sh="q" data-i="'+i+'"'+dis+'>'+[[1,'1つだけ'],[2,'2つまで'],[3,'3つまで'],[5,'5つまで'],[10,'10こまで'],[20,'20こまで']].map(function(o){return '<option value="'+o[0]+'"'+(Number(it.q)===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';
+      (it.gs||[]).forEach(function(g,gi){
+        h+='<div class="gg"><div class="gh"><span class="trFxLblV557" style="margin:0">選ぶ項目</span>'+(dis?'':'<button type="button" class="trFxXV557" data-b="shgdel" data-i="'+i+'" data-g="'+gi+'" aria-label="この項目を消す">✕</button>')+'</div>'+
+          '<input type="text" maxlength="30" data-sh="gl" data-i="'+i+'" data-g="'+gi+'" value="'+esc(g.l)+'" placeholder="例：サイズ"'+dis+'>'+
+          '';
+        g.opts.forEach(function(o,j){
+          h+='<div class="orow"><div class="o1"><span class="on">'+(j+1)+'</span><input type="text" maxlength="40" data-sh="ol" data-i="'+i+'" data-g="'+gi+'" data-j="'+j+'" value="'+esc(o.l)+'" placeholder="選択肢の名前（例：M）"'+dis+'>'+(dis||g.opts.length<=1?'':'<button type="button" class="trFxXV557" data-b="shodel" data-i="'+i+'" data-g="'+gi+'" data-j="'+j+'" aria-label="この選択肢を消す">✕</button>')+'</div>'+
+            '<div class="o2"><span class="pl">値段の差</span><input type="text" inputmode="numeric" maxlength="7" data-sh="op" data-i="'+i+'" data-g="'+gi+'" data-j="'+j+'" value="'+esc(o.p)+'" placeholder="0"'+dis+'><span class="pl">円</span>'+(dis?'':'<button type="button" class="trFxSmallV557 im" data-b="shoimg" data-i="'+i+'" data-g="'+gi+'" data-j="'+j+'">'+(o.img?'変える':'写真')+'</button>')+'</div>'+
+            (o.img?'<div class="trFxOthumbV557"><img data-img="'+esc(o.img.id)+'" alt="">'+(dis?'':'<button type="button" class="trFxXV557" data-b="shoimgdel" data-i="'+i+'" data-g="'+gi+'" data-j="'+j+'" aria-label="写真を外す">✕</button>')+'</div>':'')+'</div>';});
+        if(!dis&&g.opts.length<SHOPMAXO)h+='<button type="button" class="trFxAddOptV557" data-b="shoadd" data-i="'+i+'" data-g="'+gi+'">＋ 選択肢を足す</button>';
+        h+='</div>';});
+      if(!dis&&(it.gs||[]).length<SHOPMAXG)h+='<div class="ga"><span>選んでもらう項目を足す</span><div><button type="button" class="trFxSmallV557" data-b="shgadd" data-v="design" data-i="'+i+'">＋ デザイン・色</button><button type="button" class="trFxSmallV557" data-b="shgadd" data-v="size" data-i="'+i+'">＋ サイズ</button><button type="button" class="trFxSmallV557" data-b="shgadd" data-v="other" data-i="'+i+'">＋ そのほか</button></div></div>';
+      h+='<p class="trFxHintV557" data-up="sh'+i+'"></p></div>';
+    });
+    if(lk)h+='<p class="trFxHintV557">注文が入っているため、前からある品物は直せません。新しい品物は足せます。</p>';
+    if(B.shop.length<SHOPMAXI)h+='<button type="button" class="trFxAddOptV557 trShAddV577" data-b="shadd">＋ 品物を足す</button>';
+    return h;
+  }
+  function shopCheck(){
+    var L0=B.shop||[];if(!L0.length)return '品物を1つ以上入れてください';
+    for(var i=0;i<L0.length;i++){var it=L0[i],nm='品物'+(i+1);
+      if(!String(it.n||'').trim())return nm+'の名前を入れてください';
+      var p=shNum(it.p);if(String(it.p==null?'':it.p).trim()===''||!(p>=0))return nm+'の値段を入れてください（0円もできます）';
+      for(var g=0;g<(it.gs||[]).length;g++){var gg=it.gs[g];if(!String(gg.l||'').trim())return nm+'の選ぶ項目に名前（例：サイズ）を入れてください';
+        for(var j=0;j<gg.opts.length;j++){var o=gg.opts[j];if(!String(o.l||'').trim())return nm+'「'+gg.l+'」の選択肢'+(j+1)+'の名前を入れてください';if(String(o.p==null?'':o.p).trim()!==''&&!Number.isFinite(shNum(o.p)))return nm+'「'+gg.l+'」の値段の差は数字で入れてください';}}}
+    if(!String(B.pay||'').trim())return '支払方法を入れてください（例：練習のときに現金で）';
+    return '';
+  }
+  function shopToDef(d){
+    d.cm='shop';d.items={iORD:{t:'check',o:0,q:'注文',cl:'注文',req:true}};delete d.amt;var so={};
+    (B.shop||[]).forEach(function(it,i){var x={o:i,n:String(it.n||'').trim().slice(0,60),p:Math.max(0,shNum(it.p)||0),q:Math.max(1,Math.min(20,Number(it.q)||10))};
+      if(String(it.d||'').trim())x.d=String(it.d).trim().slice(0,500);if(it.img&&it.img.id)x.img={id:it.img.id,w:it.img.w||1,h:it.img.h||1};
+      var gs={};(it.gs||[]).forEach(function(g,gi){var ops={};g.opts.forEach(function(o,oi){var y={o:oi,l:String(o.l||'').trim().slice(0,40),p:Number.isFinite(shNum(o.p))?shNum(o.p):0};if(o.img&&o.img.id)y.img={id:o.img.id,w:o.img.w||1,h:o.img.h||1};ops[o.id]=y;});gs[g.id]={o:gi,l:String(g.l||'').trim().slice(0,30),opts:ops};});
+      if(Object.keys(gs).length)x.gs=gs;so[it.id]=x;});
+    d.shop=so;return d;
+  }
+  function shopToB(d,copy){return shopList(d).map(function(it){return {id:it.id,n:it.n,p:String(it.p),d:it.d,img:it.img,q:it.q,saved:!copy,gs:it.gs.map(function(g){return {id:g.id,l:g.l,opts:g.opts.map(function(o){return {id:o.id,l:o.l,p:o.p?String(o.p):'',img:o.img};})};})};});}
+
+  /* ---- 運営：集金の管理（品物を選ぶ集金） ---- */
+  function payPlan(u){if(isShop(R.d)){var a=R.ans[u];return a&&a.a?Number(a.a.iTOT)||0:0;}return Number(R.d.amt)||0;}
+  function csvOrd(d,r0){var aa=r0&&r0.a||{};return aa.iORD?[ordText(d,aa.iORD),String(Number(aa.iTOT)||0)]:['',''];}
+  function shopTally(d){var list=shopList(d),m={};
+    Object.keys(R.aud).forEach(function(u){var a=R.ans[u];if(!a||!a.a||!a.a.iORD)return;ordParse(a.a.iORD).forEach(function(l){var x=lineInfo(d,l,list);if(!x)return;var k=x.it.id+'|'+l.ops.join(',');if(!m[k])m[k]={n:x.name,lab:x.lab,q:0,sk:x.sk};m[k].q+=l.q;});});
+    return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){for(var i=0;i<Math.max(a.sk.length,b.sk.length);i++){var x=a.sk[i]||0,y=b.sk[i]||0;if(x!==y)return x-y;}return 0;});}
+  function hisHtml(d,s){return String(s||'').split('^').filter(Boolean).reverse().map(function(e){var p=e.split('~');return '<div class="hx"><small>'+esc(dueText(Number(p[0])||0,true))+' までの注文（'+yen(Number(p[1])||0)+'）</small>'+ordHtml(d,p.slice(2).join('~'),'old')+'</div>';}).join('');}
+  function paintShopAdmin(){
+    var box=$('trFxListV557'),d=R.d,units=Object.keys(R.aud),n=units.length,pay=R.pay||{};
+    var st=d.st==='open'&&Date.now()<=d.due?'open':'closed';
+    var all=units.map(function(u){var a=R.ans[u],aa=a&&a.a||{},p=pay[u];return {u:u,lab:unitLabel(u,R.aud[u]),s:p&&p.ok?'ok':aa.iPAID===true?'rep':aa.iORD?'ord':'none',a:a,aa:aa,p:p,tot:aa.iORD?(Number(aa.iTOT)||0):0,calc:aa.iORD?ordTotal(d,aa.iORD):0};})
+      .sort(function(x,y){return x.lab<y.lab?-1:x.lab>y.lab?1:0;});
+    var cnt={none:0,ord:0,rep:0,ok:0};all.forEach(function(x){cnt[x.s]++;});
+    var ordN=cnt.ord+cnt.rep+cnt.ok,ordSum=all.reduce(function(s,x){return s+x.tot;},0),okSum=all.reduce(function(s,x){return s+(x.s==='ok'?(Number(x.p.amt)||0):0);},0);
+    var h='<div class="portalWorkflowTop"><button type="button" data-l="resback">← 一覧へ戻る</button><strong>集金の管理</strong></div>';
+    h+='<div class="trFxResHeadV561"><div class="t"><span class="trFxTagV557 '+st+'">'+(st==='open'?'受付中':'期限を過ぎました')+'</span><span class="trFxTagV557">集金・品物を選ぶ</span></div><b>'+esc(d.title||'')+'</b><small>'+unitName(d.unit)+'ごと・期限 '+esc(dueText(d.due,true))+'</small></div>';
+    h+='<div class="trFxCardV557"><div class="trFxKpiV561"><div><span>対象</span><b>'+n+'</b></div><div><span>注文</span><b>'+ordN+'</b></div><div><span>入金確認済み</span><b>'+cnt.ok+'</b></div><div><span>未注文</span><b class="'+(cnt.none?'red':'')+'">'+cnt.none+'</b></div></div><div class="trFxBarV561"><i style="width:'+pc(cnt.ok,n)+'%"></i></div>'+
+      '<div class="trFxMoneyV566"><div><span>注文の合計</span><b>'+yen(ordSum)+'</b></div><div><span>確認済み</span><b>'+yen(okSum)+'</b></div><div><span>まだ</span><b>'+yen(Math.max(0,ordSum-okSum))+'</b></div></div>'+
+      (cnt.rep?'<p class="trFxNoteV561">「支払いました」と知らせてきた人が '+cnt.rep+'件あります。入金を確かめたら「入金を確認した」を押してください。</p>':'')+'</div>';
+    var tl=shopTally(d);
+    if(tl.length)h+='<div class="trFxCardV557"><b class="trFxCtV561">品物ごとの数（業者への注文用）</b><div class="trShTalV577">'+tl.map(function(x){return '<div><span>'+esc(x.n)+(x.lab?'　'+esc(x.lab):'')+'</span><b>'+x.q+'</b></div>';}).join('')+'</div><div class="trFxBtnRowV561"><button type="button" class="trFxSmallV557" data-shl="tally">数をコピー</button></div><p class="trFxNoteV561">支払いがまだの注文も入っています。</p></div>';
+    var who=R.who==='todo'?'none':R.who;if(['none','ord','rep','ok','all'].indexOf(who)<0)who='none';
+    var show=who==='all'?all:all.filter(function(x){return x.s===who;});
+    h+='<div class="trFxCardV557"><b class="trFxCtV561">注文と入金</b>'+segL('rwho',[['none','未注文 '+cnt.none],['ord','未払い '+cnt.ord],['rep','知らせあり '+cnt.rep],['ok','確認済み '+cnt.ok],['all','全員 '+n]],who).replace('--n:5','--n:3');
+    if(!show.length)h+='<p class="trFxNoteV561">いません。</p>';
+    h+='<div class="trFxPplV561">';show.forEach(function(x){
+      var tag=x.s==='ok'?'<span class="ok">入金確認済み</span>':x.s==='rep'?'<span class="rep">支払いました（知らせ）</span>':x.s==='ord'?'<span class="od">注文済み・未払い</span>':'<span class="ng">未注文</span>';
+      h+='<div class="p"><div class="nm">'+esc(x.lab)+'</div><div class="tgs">'+tag+(x.aa.iHIS?'<span class="chg">変更あり</span>':'')+'</div>';
+      if(x.aa.iORD){h+=ordHtml(d,x.aa.iORD,'adm')+'<div class="s"><b>合計 '+yen(x.tot)+'</b>'+(x.calc!==x.tot?'（今の値段で数えると '+yen(x.calc)+'）':'')+'・'+esc(dueText(Number(x.a.at)||0,true))+(x.aa.iHIS?' に直した注文':' の注文')+'</div>';
+        if(x.aa.iHIS)h+='<details class="trShHisV577"><summary>前の注文を見る</summary>'+hisHtml(d,x.aa.iHIS)+'</details>';}
+      if(x.s==='rep')h+='<div class="s">'+esc(dueText(Number(x.aa.iPAT)||Number(x.a.at)||0,true))+' に「支払いました」と知らせ</div>';
+      if(x.s==='ok')h+='<div class="s">'+esc(dueText(x.p.at,true))+' 確認・'+yen(x.p.amt)+(x.p.memo?'・'+esc(x.p.memo):'')+'</div>';
+      if(x.s!=='none')h+='<div class="trFxBtnRowV561" style="margin-top:6px">'+(x.s==='ok'?'<button type="button" class="trFxSmallV557" data-l="rpayx" data-u="'+esc(x.u)+'">確認を取り消す</button>':'<button type="button" class="trFxSmallV557 go" data-l="rpay" data-u="'+esc(x.u)+'">入金を確認した</button>')+'</div>';
+      h+='</div>';});
+    h+='</div>';
+    var canRemind=st==='open'&&!!window.__TR_STAGE3_FORM_NOTIFY__;
+    if(cnt.none&&who==='none')h+='<div class="trFxBtnRowV561">'+(canRemind?'<button type="button" class="trFxSmallV557 go" data-l="rremind">未注文の'+cnt.none+'件に通知する</button>':'')+'<button type="button" class="trFxSmallV557" data-l="rcopy">未注文の名前をコピー</button></div><p class="trFxNoteV561">通知は、スマホの通知を登録している人だけに届きます。'+(R.sent?'<br><b>'+esc(R.sent)+'</b>':'')+'</p>';
+    h+='</div>';
+    h+='<div class="trFxCardV557"><b class="trFxCtV561">チャットへの共有</b><p class="trFxNoteV561" id="trFxShLogV563">'+(R.shLog?window.trShareV563.logText(R.shLog):'読み込んでいます…')+'</p><div class="trFxBtnRowV561"><button type="button" class="trFxSmallV557" data-l="rshare">今すぐチャットに共有する</button></div><p class="trFxNoteV561">だれが何を注文したか・払ったかはチャットに出しません。</p></div>';
+    box.innerHTML=h;
+  }
+
+  /* ---- v577 答える人の一覧：区分ごとにたたむ・選手は学年ごと・2列でそろえる ---- */
+  var WHO_OPEN={};
+  function whoCell(p,removable){return removable?'<button type="button" class="wc on" data-pw="del" data-k="'+esc(p.key)+'" aria-label="'+esc(p.name)+'を外す"><span>'+esc(p.name)+'</span><i aria-hidden="true">✕</i></button>':'<span class="wc"><span>'+esc(p.name)+'</span></span>';}
+  function whoHtml(list,removable){
+    if(!list.length)return '<p class="trFxWhoNoneV564">まだだれも選んでいません。</p>';
+    var h='',ctx=removable?'pw':'sm';
+    GORD.forEach(function(g){var ps=list.filter(function(p){return grpOf(p)===g[0];}).sort(sortP);if(!ps.length)return;
+      var key=ctx+g[0],op=!!WHO_OPEN[key],gr=[],cur=null;
+      if(g[0]==='athlete')ps.forEach(function(p){var t=gradeTxt(p)||'学年なし';if(!cur||cur[0]!==t){cur=[t,[]];gr.push(cur);}cur[1].push(p);});else gr=[['',ps]];
+      h+='<div class="trWhoGV577"><button type="button" class="wh" data-whog="'+key+'" aria-expanded="'+op+'"><b>'+g[1]+' '+ps.length+'人</b><span>'+(op?'閉じる ▴':'名前を見る ▾')+'</span></button>';
+      if(g[0]==='athlete')h+='<div class="ws">'+gr.map(function(x){return esc(x[0])+' '+x[1].length;}).join('・')+'</div>';
+      if(op)gr.forEach(function(x){if(x[0])h+='<div class="wy">'+esc(x[0])+'</div>';h+='<div class="wg">'+x[1].map(function(p){return whoCell(p,removable);}).join('')+'</div>';});
+      h+='</div>';});
+    return h;
+  }
+
+  function wireShop(){
+    var L=$('trFxV557');
+    if(L&&!L.__sh){L.__sh=1;L.addEventListener('click',function(e){
+      var b=e.target.closest('[data-shp]');if(!b||!SH||b.disabled)return;
+      var k=b.getAttribute('data-shp'),d=SH.def,list=shopList(d),it=list.find(function(x){return x.id===b.getAttribute('data-it');}),j=+b.getAttribute('data-j');
+      if(k==='sel'&&it){var c=SH.cur[it.id]||(SH.cur[it.id]={sel:{},q:1}),g=b.getAttribute('data-g'),o=b.getAttribute('data-o');c.sel[g]=c.sel[g]===o?'':o;paintShop(true);return;}
+      if(k==='q'&&it){var c2=SH.cur[it.id]||(SH.cur[it.id]={sel:{},q:1}),left=Math.max(1,it.q-shopCnt(it));c2.q=Math.max(1,Math.min(left,c2.q+Number(b.getAttribute('data-v'))));paintShop(true);return;}
+      if(k==='add'&&it){var c3=SH.cur[it.id]||(SH.cur[it.id]={sel:{},q:1}),miss=it.gs.filter(function(g){return !c3.sel[g.id];});
+        if(miss.length){toast('選んでください',miss.map(function(g){return g.l;}).join('・')+' を選んでから押してください');return;}
+        var left2=it.q-shopCnt(it);if(left2<=0){toast('これ以上入れられません',it.n+' は '+(it.q>1?it.q+'つまで':'1つだけ')+'です');return;}
+        var ops=it.gs.map(function(g){return c3.sel[g.id];}),q=Math.min(it.q>1?c3.q:1,left2),ex=SH.lines.find(function(l){return l.it===it.id&&l.ops.join(',')===ops.join(',');});
+        if(ex)ex.q+=q;else SH.lines.push({it:it.id,ops:ops,q:q});
+        var li=lineInfo(d,{it:it.id,ops:ops,q:q},list);c3.sel={};c3.q=1;toast('注文に入れました',it.n+(li&&li.lab?'（'+li.lab+'）':'')+' × '+q);paintShop(true);return;}
+      if(k==='lq'){var l=SH.lines[j];if(!l)return;var it2=list.find(function(x){return x.id===l.it;}),nv=l.q+Number(b.getAttribute('data-v'));if(nv<1)return;
+        if(it2&&nv>l.q&&shopCnt(it2)>=it2.q){toast('これ以上入れられません',it2.n+' は '+(it2.q>1?it2.q+'つまで':'1つだけ')+'です');return;}l.q=nv;paintShop(true);return;}
+      if(k==='ldel'){SH.lines.splice(j,1);paintShop(true);return;}
+      if(k==='close'){if(SH.lines.length&&!window.confirm('選んだ内容はまだ送られていません。やめますか？'))return;SH=null;hideLayer();return;}
+      if(k==='check'){if(!SH.lines.length){toast('まだ何も入っていません','品物を選んで「注文に入れる」を押してください');return;}SH.view='check';paintShop();return;}
+      if(k==='back'){SH.view='pick';paintShop();return;}
+      if(k==='send'){if(SH.preview){toast('見本です','見本なので注文は送られません');return;}shopSave();return;}
+    });}
+    var box=$('trFxBuildV557');
+    if(box&&!box.__sh){box.__sh=1;
+      var ur=function(){var u=box.querySelector('[data-b="undo"]');if(u)u.disabled=BI<=0;var rd=box.querySelector('[data-b="redo"]');if(rd)rd.disabled=BI>=BH.length-1;};
+      box.addEventListener('click',function(e){
+        var b=e.target.closest('button[data-b]');if(!b||b.disabled||!B)return;var k=b.getAttribute('data-b');if(k!=='cm'&&k.indexOf('sh')!==0)return;
+        B.shop=B.shop||[];var i=+b.getAttribute('data-i'),gi=+b.getAttribute('data-g'),j=+b.getAttribute('data-j'),it=B.shop[i],g=it&&it.gs?it.gs[gi]:null;
+        if(k==='cm'){B.cm=b.getAttribute('data-v')==='shop'?'shop':'fixed';if(B.cm==='shop'&&!B.shop.length)B.shop.push(newShopItem());push();render();return;}
+        if(k==='shadd'){if(B.shop.length>=SHOPMAXI){say('品物は'+SHOPMAXI+'つまでです',true);return;}B.shop.push(newShopItem());push();render();setTimeout(function(){var c=box.querySelectorAll('.trShEdV577');var l=c[c.length-1];if(l)l.scrollIntoView({block:'start'});},30);return;}
+        if(!it)return;
+        if(k==='shdel'){if(!window.confirm('「'+(it.n||'品物'+(i+1))+'」を消しますか？'))return;B.shop.splice(i,1);push();render();return;}
+        if(k==='shimg'){pickFile('image/*',async function(file){upSay('sh'+i,'写真を入れています…');try{var a=await addImage(file);B.shop[i].img={id:a.id,w:a.w,h:a.h};push();render();}catch(er){upSay('sh'+i,String(er&&er.message||er),true);}});return;}
+        if(k==='shimgdel'){it.img=null;push();render();return;}
+        if(k==='shgadd'){it.gs=it.gs||[];if(it.gs.length>=SHOPMAXG)return;it.gs.push(newGroup(b.getAttribute('data-v')));push();render();return;}
+        if(!g)return;
+        if(k==='shgdel'){if(!window.confirm('「'+(g.l||'この項目')+'」を消しますか？'))return;it.gs.splice(gi,1);push();render();return;}
+        if(k==='shoadd'){if(g.opts.length>=SHOPMAXO)return;g.opts.push({id:rid('o',6),l:'',p:''});push();render();return;}
+        if(k==='shodel'){if(g.opts.length<=1)return;g.opts.splice(j,1);push();render();return;}
+        if(k==='shoimg'){pickFile('image/*',async function(file){upSay('sh'+i,'写真を入れています…');try{var a=await addImage(file);B.shop[i].gs[gi].opts[j].img={id:a.id,w:a.w,h:a.h};push();render();}catch(er){upSay('sh'+i,String(er&&er.message||er),true);}});return;}
+        if(k==='shoimgdel'){if(g.opts[j])g.opts[j].img=null;push();render();return;}
+      });
+      var shIn=function(t){var f=t.getAttribute&&t.getAttribute('data-sh');if(!f||!B||!B.shop)return false;var it=B.shop[+t.getAttribute('data-i')];if(!it)return false;var g=it.gs&&it.gs[+t.getAttribute('data-g')],o=g&&g.opts[+t.getAttribute('data-j')];
+        if(f==='n')it.n=t.value;else if(f==='p')it.p=t.value;else if(f==='d')it.d=t.value;else if(f==='q')it.q=Number(t.value)||10;else if(f==='gl'&&g)g.l=t.value;else if(f==='ol'&&o)o.l=t.value;else if(f==='op'&&o)o.p=t.value;else return false;return true;};
+      var tm2=0;
+      box.addEventListener('input',function(e){if(!shIn(e.target))return;clearTimeout(tm2);tm2=setTimeout(function(){push();ur();},500);});
+      box.addEventListener('change',function(e){if(!shIn(e.target))return;clearTimeout(tm2);push();ur();});
+    }
+    if(!document.__trSh577){document.__trSh577=1;document.addEventListener('click',function(e){
+      var w=e.target.closest('[data-whog]');
+      if(w){var key=w.getAttribute('data-whog');WHO_OPEN[key]=!WHO_OPEN[key];
+        if(key.indexOf('pw')===0)paintPw();else{var el=$('trFxWhoV564');if(el&&B)el.innerHTML=whoHtml(targeted(),false);}return;}
+      var t=e.target.closest('[data-shl]');
+      if(t&&R&&R.d&&t.getAttribute('data-shl')==='tally'){copyText('「'+(R.d.title||'')+'」品物ごとの数\n'+shopTally(R.d).map(function(x){return x.n+(x.lab?' '+x.lab:'')+'：'+x.q;}).join('\n'));}
+    });}
+  }
+
   window.trFxV557={entries:entries,needs:needs,card:card,tab:function(){return P.tab;},open:openDetail,state:function(fid,d){d=d||P.forms[fid];return d?stateOf(d,fid):null;},_P:P,_build:function(){return B;}};
-  function init(){wireTabs();wireLayer();wireBuild();wireList();wireRes();wireMenu();paintTabs();setTimeout(paintTdBtn,1500);}
+  function init(){wireTabs();wireLayer();wireShop();wireBuild();wireList();wireRes();wireMenu();paintTabs();setTimeout(paintTdBtn,1500);}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
+<style id="tr-v577-shop">
+/* v577 集金：品物を選ぶ（答える画面） */
+#trFxV557 .trShBodyV577{font-size:15px;line-height:1.65;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#trFxV557 .trShItV577{background:#fff;color:#252b2b;border:1px solid #d9d2bf;border-radius:14px;padding:14px 13px;margin-bottom:12px}
+#trFxV557 .trShItV577 .hd{display:flex;gap:12px;align-items:center}
+#trFxV557 .trShItV577 .hd .im{flex:none;width:88px;height:88px;padding:0;border:1px solid #d9d2bf;border-radius:10px;overflow:hidden;background:#f4f1e8}
+#trFxV557 .trShItV577 .hd .im img,#trFxV557 .trShItV577 .op .oi img{width:100%;height:100%;object-fit:cover;display:block}
+#trFxV557 .trShItV577 .hd b{display:block;font-size:18px;font-weight:900;line-height:1.35;overflow-wrap:anywhere}
+#trFxV557 .trShItV577 .pr{display:block;font-size:17px;font-weight:900;margin-top:3px}
+#trFxV557 .trShItV577 .ds{font-size:15px;line-height:1.6;margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#trFxV557 .trShItV577 .gl{font-size:15px;font-weight:900;margin:14px 0 7px}
+#trFxV557 .trShItV577 .ops{display:flex;flex-wrap:wrap;gap:8px}
+#trFxV557 .trShItV577 .ops.im2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#trFxV557 .trShItV577 .op{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:60px;min-height:50px;margin:0;padding:6px 14px;border:1.5px solid #a9a28f;border-radius:10px;background:#fff;color:#252b2b;-webkit-text-fill-color:#252b2b;font-size:17px;font-weight:800;line-height:1.25}
+#trFxV557 .trShItV577 .ops.im2 .op{padding:8px}
+#trFxV557 .trShItV577 .op.on{border:3px solid #252b2b;background:#f7e9b5}
+#trFxV557 .trShItV577 .op .oi{display:block;width:100%;aspect-ratio:4/3;border-radius:7px;overflow:hidden;background:#f4f1e8}
+#trFxV557 .trShItV577 .op small{font-size:13px;font-weight:800}
+#trFxV557 .trShItV577 .qt{display:flex;align-items:center;gap:12px}
+#trFxV557 .trShItV577 .qt button{width:50px;height:50px;margin:0;padding:0;border-radius:10px;border:1.5px solid #a9a28f;background:#fff;color:#252b2b;-webkit-text-fill-color:#252b2b;font-size:24px;font-weight:900}
+#trFxV557 .trShItV577 .qt b{font-size:21px;min-width:30px;text-align:center}
+#trFxV557 .trShItV577 .qt .sm{margin-left:auto;font-size:18px;font-weight:900}
+#trFxV557 .trShItV577 .add{display:block;width:100%;min-height:52px;margin:14px 0 0;padding:6px 10px;border-radius:12px;border:0;background:#303936;color:#fff;-webkit-text-fill-color:#fff;font-size:16px;font-weight:900}
+#trFxV557 .trShItV577 .add.off{background:#ebe7dc;color:#4d4b44;-webkit-text-fill-color:#4d4b44;border:1px dashed #a9a28f;font-size:15px}
+#trFxV557 .trShItV577 .full{margin:12px 0 0;font-size:14px;font-weight:800}
+#trFxV557 .trShCartV577{background:#fff;color:#252b2b;border:2px solid #303936;border-radius:14px;padding:12px 13px;margin-bottom:12px}
+#trFxV557 .trShCartV577>b{display:block;font-size:17px;font-weight:900;margin-bottom:4px}
+#trFxV557 .trShCartV577 .cl{padding:10px 0;border-top:1px solid #e2dccb}
+#trFxV557 .trShCartV577 .cl .t{font-size:16px;font-weight:900;line-height:1.45;overflow-wrap:anywhere}
+#trFxV557 .trShCartV577 .cl .t small{display:block;font-size:14px;font-weight:700;margin-top:1px}
+#trFxV557 .trShCartV577 .cl .r{display:flex;align-items:center;gap:8px;margin-top:6px}
+#trFxV557 .trShCartV577 .cl .r .sm{margin-left:auto;font-size:18px;font-weight:900;white-space:nowrap}
+#trFxV557 .trShCartV577 .cl button{flex:none;width:44px;height:44px;margin:0;padding:0;border-radius:9px;border:1.5px solid #a9a28f;background:#fff;color:#252b2b;-webkit-text-fill-color:#252b2b;font-size:20px;font-weight:900}
+#trFxV557 .trShCartV577 .cl button.x{font-size:15px;margin-left:4px}
+#trFxV557 .trShCartV577 .cl .n{flex:none;min-width:24px;text-align:center;font-weight:900;font-size:18px}
+#trFxV557 .trShCartV577 .tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-top:10px;margin-top:2px;border-top:2px solid #303936}
+#trFxV557 .trShCartV577 .tot span{font-size:15px;font-weight:800}
+#trFxV557 .trShCartV577 .tot b{font-size:26px;font-weight:900}
+#trFxV557 .trShCartV577 .emp{font-size:15px;line-height:1.6;margin:6px 0 2px}
+#trFxV557 .trShInfoV577{background:#fff;color:#252b2b;border:1px solid #d9d2bf;border-radius:14px;padding:2px 13px;margin-bottom:12px}
+#trFxV557 .trShInfoV577 div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #e2dccb;font-size:15px}
+#trFxV557 .trShInfoV577 div:first-child{border-top:0}
+#trFxV557 .trShInfoV577 span{font-weight:700;white-space:nowrap}
+#trFxV557 .trShInfoV577 b{font-weight:900;text-align:right;overflow-wrap:anywhere}
+#trFxV557 .trShKnV577{font-size:15px;line-height:1.65;font-weight:700;margin:0 2px 12px}
+/* 注文の行（開いたとき・運営の画面） */
+html body .trShOrdV577 .ln{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(127,127,127,.25);font-size:15px;font-weight:700;line-height:1.45}
+html body .trShOrdV577 .ln:first-child{border-top:0}
+html body .trShOrdV577 .ln span{min-width:0;overflow-wrap:anywhere}
+html body .trShOrdV577 .ln b{flex:none;white-space:nowrap;font-weight:900}
+html body .trShOrdV577.adm{margin:8px 0 2px;border:1px solid rgba(127,127,127,.35);border-radius:10px;padding:0 10px}
+html body .trShOrdV577.old .ln{font-size:14px;opacity:.85}
+#modal .trShMineV577{border:2px solid currentColor;border-radius:13px;padding:10px 13px;margin:6px 0 12px}
+#modal .trShMineV577>span{display:block;font-size:14px;font-weight:900;margin-bottom:2px}
+#modal .trShMineV577 .tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-top:9px;margin-top:2px;border-top:2px solid currentColor}
+#modal .trShMineV577 .tot span{font-size:14px;font-weight:800}
+#modal .trShMineV577 .tot b{font-size:26px;font-weight:900}
+html body #modal .modalCard .trFxBoxV557 .trShSubV577{display:block;width:100%;min-height:50px;margin:10px 0 0;border-radius:13px;border:2px solid currentColor;background:transparent;color:inherit;-webkit-text-fill-color:currentColor;font-size:16px;font-weight:900}
+/* 作る画面：品物の登録 */
+html body #screen-management #manage-pane-notice .trShEdV577 .eh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+html body #screen-management #manage-pane-notice .trShEdV577 .eh b{font-size:16px;font-weight:900}
+html body #screen-management #manage-pane-notice .trShEdV577 .eh small{font-size:12px;font-weight:800;opacity:.75}
+html body #screen-management #manage-pane-notice .trShEdV577 input,html body #screen-management #manage-pane-notice .trShEdV577 textarea,html body #screen-management #manage-pane-notice .trShEdV577 select{width:100%!important;box-sizing:border-box!important;font-size:16px!important}
+html body #screen-management #manage-pane-notice .trShEdV577 .yr{display:flex;align-items:center;gap:8px}
+html body #screen-management #manage-pane-notice .trShEdV577 .yr input{flex:0 0 150px!important;width:150px!important}
+html body #screen-management #manage-pane-notice .trShEdV577 .yr span{font-size:15px;font-weight:800}
+html body #screen-management #manage-pane-notice .trShEdV577 .gg{border:1.5px dashed rgba(127,127,127,.55);border-radius:12px;padding:10px;margin-top:12px}
+html body #screen-management #manage-pane-notice .trShEdV577 .gh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow{margin-top:8px;padding:8px 0 0;border-top:1px solid rgba(127,127,127,.25)}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow:first-of-type{border-top:0}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o1{display:flex;align-items:center;gap:6px}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o1 .on{flex:none;width:20px;font-size:14px;font-weight:900;text-align:center}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o1 input{flex:1 1 0!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o1 .trFxXV557{flex:none;margin:0!important}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o2{display:flex;align-items:center;gap:6px;margin:6px 0 0 26px}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o2 .pl{flex:none;font-size:13px;font-weight:800}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o2 input{flex:0 0 84px!important;width:84px!important;min-width:0!important;margin:0!important;text-align:right}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .o2 .im{flex:none;width:auto!important;min-height:40px!important;margin:0 0 0 auto!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap}
+html body #screen-management #manage-pane-notice .trShEdV577 .orow .trFxOthumbV557{margin:6px 0 0 26px}
+html body #screen-management #manage-pane-notice .trShEdV577 .ga{margin-top:12px}
+html body #screen-management #manage-pane-notice .trShEdV577 .ga>span{display:block;font-size:13px;font-weight:900;margin-bottom:6px}
+html body #screen-management #manage-pane-notice .trShEdV577 .ga>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}
+html body #screen-management #manage-pane-notice .trShEdV577 .ga button{width:100%!important;margin:0!important;padding:0 4px!important;min-height:44px!important;font-size:14px!important;white-space:nowrap}
+html body #screen-management #manage-pane-notice .trShAddV577{margin-bottom:10px!important}
+/* 運営：集金の管理 */
+html body #screen-management #manage-pane-notice .trFxPplV561 .tgs{display:flex;gap:4px;flex:none}
+html body #screen-management #manage-pane-notice .trFxPplV561 .od{flex:none;font-size:11px;font-weight:800;padding:1px 7px;border-radius:5px;background:#f7e9b5;color:#5a4508}
+html body #screen-management #manage-pane-notice .trFxPplV561 .chg{flex:none;font-size:11px;font-weight:800;padding:1px 7px;border-radius:5px;background:#303936;color:#fff}
+html body #screen-management #manage-pane-notice .trShHisV577{margin-top:6px;font-size:13px}
+html body #screen-management #manage-pane-notice .trShHisV577 summary{font-weight:800;text-decoration:underline;cursor:pointer;padding:4px 0}
+html body #screen-management #manage-pane-notice .trShHisV577 .hx{margin-top:6px}
+html body #screen-management #manage-pane-notice .trShHisV577 .hx small{display:block;font-size:12px;font-weight:800;opacity:.8}
+html body #screen-management #manage-pane-notice .trShTalV577 div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid rgba(127,127,127,.22);font-size:15px;font-weight:800}
+html body #screen-management #manage-pane-notice .trShTalV577 div:first-child{border-top:0}
+html body #screen-management #manage-pane-notice .trShTalV577 b{font-size:17px;font-weight:900}
+/* v577 答える人の一覧 */
+html body #screen-management #manage-pane-notice .trWhoGV577,#trFxPwV564 .trWhoGV577{border-top:1px solid rgba(127,127,127,.28);padding:4px 0 8px}
+html body #screen-management #manage-pane-notice .trWhoGV577:first-child,#trFxPwV564 .trWhoGV577:first-child{border-top:0}
+html body #screen-management #manage-pane-notice .trWhoGV577 button.wh,#trFxPwV564 .trWhoGV577 button.wh{display:flex!important;justify-content:space-between!important;align-items:center!important;width:100%!important;min-height:46px!important;margin:0!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;box-shadow:none!important;text-align:left!important}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wh b,#trFxPwV564 .trWhoGV577 .wh b{font-size:16px!important;font-weight:900!important}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wh span,#trFxPwV564 .trWhoGV577 .wh span{font-size:14px!important;font-weight:800!important;text-decoration:underline}
+html body #screen-management #manage-pane-notice .trWhoGV577 .ws,#trFxPwV564 .trWhoGV577 .ws{font-size:14px;font-weight:700;opacity:.85;margin:-6px 2px 4px}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wy,#trFxPwV564 .trWhoGV577 .wy{font-size:13px;font-weight:900;margin:10px 2px 5px}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wg,#trFxPwV564 .trWhoGV577 .wg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wc,#trFxPwV564 .trWhoGV577 .wc{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:4px!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:42px!important;margin:0!important;padding:0 10px!important;border:1px solid var(--pc-choice-border,#cfc8b4)!important;border-radius:9px!important;background:var(--pc-choice-bg,#fff)!important;color:var(--pc-choice-text,#252b2b)!important;-webkit-text-fill-color:var(--pc-choice-text,#252b2b)!important;font-size:15px!important;font-weight:800!important;line-height:1.2!important;box-shadow:none!important;text-align:left!important}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wc>span,#trFxPwV564 .trWhoGV577 .wc>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #screen-management #manage-pane-notice .trWhoGV577 .wc i,#trFxPwV564 .trWhoGV577 .wc i{flex:none;font-style:normal;font-size:13px;opacity:.65}
+
+#trFxV557 .trFxPvModalV557 .rows span{white-space:nowrap}
+html body #screen-management #manage-pane-notice .trFxPplV561 .p>.nm{display:block;font-size:15px;font-weight:900;overflow-wrap:anywhere}
+html body #screen-management #manage-pane-notice .trFxPplV561 .p>.tgs{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+html body #screen-management #manage-pane-notice .trFxPplV561 .p>.tgs>span{font-size:12px!important;padding:2px 8px!important}
+html body #screen-management #manage-pane-notice .trShOrdV577.adm .ln{font-size:14px}
+
+</style>
 <style id="tr-home-v568">
 /* v568 ホーム画面の整理：上の知らせを1行に・余白を詰める・カレンダーを上へ。ホーム（#trHomeScrollV485）だけに効かせる */
 #trHomeScrollV485>.shell>main{padding-top:10px!important}
@@ -46609,7 +47089,8 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
         '<details class="portalManageAccessDisclosure" id="trMsDetails"><summary>在籍・継続・休会・退会を変える</summary><div class="portalIdentityLinkBody">'+
         '<div class="trMsChips" id="trMsFilter"></div>'+
         '<div class="trMsBar"><input type="search" id="trMsSearch" placeholder="名前で探す" autocomplete="off"><select id="trMsGrade" aria-label="学年"><option value="">学年すべて</option><option value="3">3年</option><option value="2">2年</option><option value="1">1年</option><option value="x">学年なし</option></select></div>'+
-        '<div id="trMsList"></div><p id="trMsState" role="status" aria-live="polite"></p></div></details>';
+        '<div id="trMsList"></div><p id="trMsState" role="status" aria-live="polite"></p>'+
+        '<div class="trMsIdCsv"><button type="button" data-ms-idcsv="1">日報のマスタ用に、IDつきの名簿を書き出す（CSV）</button><small>PORTALのID・名前・区分・学年。退会の人は入れません。IDは名前を変えても変わりません。</small></div></div></details>';
       const wd=$('trWdSection');if(wd&&wd.parentNode===body)body.insertBefore(sec,wd);else body.appendChild(sec);
       $('trMsDetails').addEventListener('toggle',()=>{if($('trMsDetails').open)void load();});
       $('trMsSearch').addEventListener('input',()=>{F.q=$('trMsSearch').value;render();});
@@ -46680,7 +47161,18 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
     const st=$('trMsState');if(!st||!last)return;
     const b=document.createElement('button');b.type='button';b.className='trMsUndo';b.textContent='1つ戻す（「'+ST[last.from]+'」に戻す）';b.dataset.msUndo='1';st.appendChild(document.createTextNode(' '));st.appendChild(b);
   }
+  function idCsv(){
+    if(!D){say('先に一覧を読み込んでください');return;}
+    const rows=D.list.filter(p=>p.st!=='left').map(p=>[p.profileId,p.name,p.roles.split(',').filter(Boolean).map(x=>LAB[x]||'').filter(Boolean).join('・'),/^[123]$/.test(p.grade)?p.grade+'年':'',ST[p.st]])
+      .sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'ja'));
+    const cell=v=>{v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+    const txt='\uFEFF'+[['PORTALのID','名前','区分','学年','状態']].concat(rows).map(r=>r.map(cell).join(',')).join('\r\n');
+    const d=new Date(),ymd=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download='PORTAL_名簿_ID_'+ymd+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+    say('✓ IDつきの名簿を書き出しました（'+rows.length+'人）');
+  }
   async function onClick(e){
+    if(e.target.closest('[data-ms-idcsv]')){idCsv();return;}
     const f=e.target.closest('[data-ms-f]');if(f){F.st=f.dataset.msF;render();return;}
     const r=e.target.closest('[data-ms-pid]');if(r){const p=D?.list.find(x=>x.profileId===r.dataset.msPid);if(p){if(!D.statusReadable){alert('Rules v572 を公開してから使えます。');return;}openSheet(p);}return;}
     if(e.target.closest('[data-ms-undo]')&&last){
@@ -46726,6 +47218,9 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
 .trMsLog{margin-top:12px;border-top:1px solid #e2ddd0;padding-top:10px;font-size:13px}
 .trMsLogRow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid #eee}
 .trMsLogRow small{display:block;color:#777}
+.trMsIdCsv{margin-top:14px;padding-top:12px;border-top:1px solid #e2ddd0}
+.trMsIdCsv button{display:block;width:100%;min-height:48px;border-radius:12px;border:1.5px solid #2f3534;background:#fff;color:#222;font-weight:900;font-size:14px}
+.trMsIdCsv small{display:block;margin-top:6px;font-size:12px;color:#666;font-weight:700;line-height:1.5}
 </style>
 <style id="tr-forms-v573">
 #trFxBuildV557 .trFxEvRowV573{display:block;margin:12px 0 4px;padding:12px;border:1px solid #e2ddd0;border-radius:12px;background:#fff}
@@ -46754,6 +47249,13 @@ html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573 small,ht
 .trFxCsvOptV574{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 2px;border-bottom:1px solid #f1eee6}
 .trFxCsvOptV574 input{width:20px;height:20px;margin-top:2px;flex:none}.trFxCsvOptV574 b{display:block;font-size:14px}.trFxCsvOptV574 small{display:block;font-size:12px;color:#666;font-weight:600}
 html[data-portal-personal-color="winter"] .trFxXtrV574 label,html[data-portal-personal-color="matte"] .trFxXtrV574 label,html[data-portal-personal-color="winter"] .trFxPastQV574 small,html[data-portal-personal-color="matte"] .trFxPastQV574 small,html[data-portal-personal-color="winter"] .trFxCsvOptV574 small,html[data-portal-personal-color="matte"] .trFxCsvOptV574 small{color:#cfd3d2}
+</style>
+<style id="tr-daily-v575">
+.trDailyCsvV575{margin:12px 0 2px}
+.trDailyCsvV575 button{display:block;width:100%;min-height:48px;border-radius:14px;border:1.5px solid #2f3534;background:#fff;color:#222;font-weight:900;font-size:15px}
+.trDailyCsvV575 small{display:block;margin-top:6px;font-size:12px;color:#666;font-weight:700;line-height:1.5}
+html[data-portal-personal-color="winter"] .trDailyCsvV575 button,html[data-portal-personal-color="matte"] .trDailyCsvV575 button{background:rgba(255,255,255,.08);color:#f2f2f2;border-color:rgba(255,255,255,.4)}
+html[data-portal-personal-color="winter"] .trDailyCsvV575 small,html[data-portal-personal-color="matte"] .trDailyCsvV575 small{color:#cfd3d2}
 </style>
 </body>
 </html>
