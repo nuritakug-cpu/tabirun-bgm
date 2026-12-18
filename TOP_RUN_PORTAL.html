@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v574 | 2026-12-18 | Parent v573。Rules v572・通知サーバー v5 のまま。アンケートの進捗・結果：(1) 集計を「大会・イベントの参加者」「回答した時期」でもしぼれる（選手・保護者・学年としぼりと組み合わせ）。(2) 前の年・前回のアンケートとくらべる（同じ文・同じ選択肢の質問だけ。写し元を先頭に出す）。(3) CSVで書き出す（全部の回答・集計・未回答の一覧・自由に書いた答え・回答/確認/入金の状況。BOM付きUTF-8でExcel・Googleスプレッドシートで文字化けしない）。 -->
 <!-- TOP RUN PORTAL v573 | 2026-12-18 | Parent v572。Rules v572 のまま・通知サーバー v5 と組。アンケート：(1) 締切前の自動の再通知（STEP 5。はじめは入れない。締切の当日〜7日前の時刻を3つまで。まだ答えていない人だけ。予定と相手はサーバーが正本から作り、毎分の見回りで送る）。(2) 答える人に「大会・イベントの参加者（参加する・帯同）」を選べる（基本は全員のまま）。(3) 公開後に足した人だけに通知を送れる（もう届いている人には送らない）。 -->
 <!-- TOP RUN PORTAL v572 | 2026-12-18 | Parent v571。Rules v572・通知サーバー v4 と組。会員の状態（在籍・継続・休会・退会）：管理画面の設定「会員の状態」で開発者・管理者が1人ずつ変える。退会は参加の承認（memberAccess の active）を false にするだけで、プロフィール・記録・家族のつながりは消さない（在籍に戻せばそのまま使える）。在籍・継続・休会は今までどおり使える。同じ人の別の端末もまとめて変える。変更の記録を残し、1つ戻すことができる。自分自身・開発者は変えられない。管理者を変えられるのは開発者だけで、退会にすると管理者の権限も外す。前からある「退会の処理（開発者）」は「登録を完全に消す（開発者）」に名前を変えた（中身は同じ）。 -->
 <!-- TOP RUN PORTAL v571 | 2026-12-17 | Parent v570。Rules v571 と組。プロフィールの写真とカバーをくっきりさせる：写真を設定・変更したときに、プロフィールを開いたとき用の大きい丸（720px）と、カバーの大きい版（1600×640）を保存する。一覧の小さいアイコンは今までどおり（通信量は増やさない）。大きい版はプロフィールを開いたときだけ読み、端末に保存。前の版で設定した写真は、設定し直すとくっきりする。 -->
@@ -7804,7 +7805,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v573</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v574</b></div>
   </div>
 </div>
 
@@ -8100,7 +8101,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v573</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v574</b></div>
   </div>
 </div>
 
@@ -46075,8 +46076,110 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       paintRes();loadShLog();try{box.scrollIntoView({block:'start'});}catch(_){}
     }catch(e){var s=box.querySelector('.trFxStateV557');if(s)s.textContent='読み込めませんでした：'+String(e&&e.message||e).slice(0,80);}
   }
+
+  /* ---- v574：もっとしぼる（大会・イベントの参加者・回答した時期）・前回とくらべる・CSV ---- */
+  var TMS={'':'すべての時期',early:'公開から3日以内',late:'公開から4日目以降',last:'締切前の3日間'};
+  function extraOk(x){
+    if(R.xev){var set=R.xevSet;if(!set)return false;var m=R.aud[x.u]||{};if(!Object.keys(m).some(function(u){return set[u];}))return false;}
+    if(R.xtm){var at=Number(x.r.first||x.r.at)||0,pub=Number(R.d.pubAt)||0,due=Number(R.d.due)||0;
+      if(R.xtm==='early'&&!(at-pub<=3*DAY))return false;if(R.xtm==='late'&&!(at-pub>3*DAY))return false;if(R.xtm==='last'&&!(due-at<=3*DAY))return false;}
+    return true;
+  }
+  function extraHtml(){
+    var ev=(R.evList||[]);
+    return '<div class="trFxXtrV574"><label><span>大会・イベント</span><select data-rxev="1"><option value="">しぼらない</option>'+ev.map(function(e){return '<option value="'+esc(e.id)+'"'+(R.xev===e.id?' selected':'')+'>'+esc(e.date.slice(5).replace('-','/')+' '+e.title)+'</option>';}).join('')+'</select></label>'+
+      '<label><span>回答した時期</span><select data-rxtm="1">'+Object.keys(TMS).map(function(k){return '<option value="'+k+'"'+((R.xtm||'')===k?' selected':'')+'>'+TMS[k]+'</option>';}).join('')+'</select></label></div>';
+  }
+  async function setXev(id){
+    R.xev=id;R.xevSet=null;if(!id){paintRes();return;}
+    try{var r=(await FX().get('eventResponses/'+id))||{},set={};Object.keys(r).forEach(function(k){var a=r[k]&&r[k].answer;if(a==='join'||a==='support')set[k]=true;});R.xevSet=set;}catch(_){R.xevSet={};}
+    paintRes();
+  }
+  function nk(t){return String(t||'').normalize('NFKC').replace(/[\s\u3000]/g,'');}
+  function pastList(){var me=R.d;return Object.keys(L.forms||{}).filter(function(id){var d=L.forms[id];return id!==R.id&&d&&d.st!=='draft'&&(d.kind||'survey')==='survey';}).map(function(id){var d=L.forms[id];return {id:id,d:d,src:me.copiedFrom===id||d.copiedFrom===R.id};}).sort(function(a,b){return (b.src-a.src)||(Number(b.d.pubAt||0)-Number(a.d.pubAt||0));}).slice(0,40);}
+  function pastHtml(){
+    if((R.d.kind||'survey')!=='survey')return '';
+    var pl=pastList();if(!pl.length)return '';
+    var h='<div class="trFxCardV557"><b class="trFxCtV561">前の年・前回のアンケートとくらべる</b><select class="trFxPastSelV574" data-rpast="1"><option value="">くらべるアンケートを選ぶ</option>'+pl.map(function(o){var fy=o.d.fy?o.d.fy+'年度 ':'';return '<option value="'+esc(o.id)+'"'+(R.past&&R.past.id===o.id?' selected':'')+'>'+esc(fy+String(o.d.title||'').slice(0,30))+(o.src?'（写し元・写し先）':'')+'</option>';}).join('')+'</select>';
+    if(R.past&&R.past.err)h+='<p class="trFxNoteV561">'+esc(R.past.err)+'</p>';
+    else if(R.past&&R.past.rows){h+=pastBody();}
+    else h+='<p class="trFxNoteV561">同じ文の質問だけを、同じ選択肢どうしでくらべます。文や選択肢を変えた質問は、くらべません。</p>';
+    return h+'</div>';
+  }
+  function qMatch(q,pq){
+    if(nk(q.q)!==nk(pq.q))return false;var ch=function(t){return t==='one'||t==='drop'||t==='yesno'?'one':t;};
+    if(ch(q.t)!==ch(pq.t))return false;if(q.t==='scale'&&(Number(q.max)||5)!==(Number(pq.max)||5))return false;return true;
+  }
+  function pastBody(){
+    var P0=R.past,cur=validRows().filter(extraOk),h='<p class="trFxNoteV561">今回 '+cur.length+'件・前回 '+P0.rows.length+'件の回答でくらべています。</p>',any=0;
+    itemsOf(R.d).filter(answerable).forEach(function(q){
+      var pq=itemsOf(P0.d).filter(answerable).find(function(x){return qMatch(q,x);});
+      h+='<div class="trFxPastQV574"><b>'+esc(q.q||'')+'</b>';
+      if(!pq){h+='<small>前回に同じ質問がありません</small></div>';return;}
+      var A=summ(q,cur),B=summ(pq,P0.rows);
+      if(!A.n||!B.n){h+='<small>'+(!B.n?'前回はこの質問の答えがありません':'今回はこの質問の答えがまだありません')+'</small></div>';return;}
+      if(A.o&&B.o&&!GRID[q.t]){any++;
+        var labs=[];A.o.concat(B.o).forEach(function(o){if(labs.indexOf(nk(o.l))<0)labs.push(nk(o.l));});
+        var la=function(S,k){var o=S.o.find(function(x){return nk(x.l)===k;});return o?o.c:null;};
+        h+='<table class="trFxPastTV574"><tr><th></th><th>今回</th><th>前回</th></tr>'+labs.map(function(k){var a=la(A,k),b=la(B,k),lab=(A.o.find(function(x){return nk(x.l)===k;})||B.o.find(function(x){return nk(x.l)===k;})).l;
+          var pa=a==null?'—':pc(a,A.n)+'%',pb=b==null?'—':pc(b,B.n)+'%',df=a!=null&&b!=null?pc(a,A.n)-pc(b,B.n):null;
+          return '<tr><td>'+esc(lab)+'</td><td>'+pa+(df?'<em class="'+(df>0?'up':'dn')+'">'+(df>0?'＋':'−')+Math.abs(df)+'</em>':'')+'</td><td>'+pb+'</td></tr>';}).join('')+'</table>';
+        if(q.t==='scale')h+='<small>平均 '+A.avg+'（前回 '+B.avg+'）</small>';
+      }else if(q.t==='num'&&A.avg!=null&&B.avg!=null){any++;h+='<small>平均 '+A.avg+'（前回 '+B.avg+'）</small>';}
+      else h+='<small>'+(GRID[q.t]?'表の形の質問':'文章で答える質問')+'は、くらべません（CSVで両方を書き出して見られます）</small>';
+      h+='</div>';
+    });
+    return h;
+  }
+  async function setPast(id){
+    if(!id){R.past=null;paintRes();return;}
+    R.past={id:id,err:'読み込んでいます…'};paintRes();
+    try{var f=FX(),d=(L.forms&&L.forms[id])||(await f.get('forms/'+id)),aud=(await f.get('formAud/'+id))||{},ans=(await f.get('formAnswers/'+id))||{},bu=byUid();
+      var rows=Object.keys(ans).filter(function(u){return aud[u]&&ans[u]&&ans[u].a;}).map(function(u){var row=ans[u],p=bu[row.by];return {u:u,r:row,nm:p?p.name:(row.nm||''),at:p?personAttrs(p):{}};});
+      R.past={id:id,d:d,rows:rows};}
+    catch(e){R.past={id:id,err:'読めませんでした：'+String(e&&e.message||e).slice(0,60)};}
+    paintRes();
+  }
+  var CSVT=[['all','全部の回答','1行に1件。質問ごとの答え・答えた人・選手/保護者・学年・日時'],['sum','集計','質問ごと・選択肢ごとの件数と割合'],['todo','未回答の一覧','まだ答えていない人の名前'],['text','自由に書いた答え','文章で答えた質問だけ'],['status','回答・確認・入金の状況','全員の状況（集金・確認事項にも使えます）']];
+  function csvHtml(){
+    var cur=R.csvT||'all',kd=R.d.kind||'survey',list=CSVT.filter(function(t){return kd==='survey'||t[0]==='todo'||t[0]==='status';});if(!list.some(function(t){return t[0]===cur;}))cur=list[0][0];
+    return '<div class="trFxCardV557"><b class="trFxCtV561">CSVで書き出す</b>'+list.map(function(t){return '<label class="trFxCsvOptV574"><input type="radio" name="trFxCsvV574" data-rcsvt="'+t[0]+'"'+(cur===t[0]?' checked':'')+'><span><b>'+t[1]+'</b><small>'+t[2]+'</small></span></label>';}).join('')+
+      '<div class="trFxBtnRowV561"><button type="button" class="trFxSmallV557 go" data-l="rcsv">書き出す</button></div><p class="trFxNoteV561">Excel・Googleスプレッドシートでそのまま開けます（文字化けしない形）。名前が入るので、扱いに気を付けてください。'+(R.xev||R.xtm||R.flt!=='all'?'「全部の回答」「集計」「自由に書いた答え」は、上でしぼった条件で書き出します。':'')+'</p></div>';
+  }
+  function csvCell(v){v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+  function csvDl(name,rows){
+    var txt='\uFEFF'+rows.map(function(r){return r.map(csvCell).join(',');}).join('\r\n');
+    var blob=new Blob([txt],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);
+  }
+  function attTxt(at){var r=[];if(at.athlete)r.push('選手');if(at.parent)r.push('保護者');if(at.coach)r.push('コーチ');var g=['g1','g2','g3'].filter(function(k){return at[k];}).map(function(k){return k.slice(1)+'年';});return [r.join('・'),g.join('・')];}
+  function doCsv(){
+    var t=R.csvT||'all',d=R.d,qs=itemsOf(d).filter(answerable),units=Object.keys(R.aud),base=String(d.title||'アンケート').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,30),day=ymd(Date.now()).replace(/-/g,'');
+    var rows=validRows(),rf=(R.flt==='all'?rows:rows.filter(function(x){return x.at[R.flt];})).filter(extraOk),out=[];
+    if(t==='all'){out.push(['回答の単位','答えた人','立場','学年','最初に答えた日時','最後に直した日時'].concat(qs.map(function(q,i){return '質問'+(i+1)+' '+String(q.q||'').slice(0,60);})));
+      rf.forEach(function(x){var a=attTxt(x.at);out.push([unitLabel(x.u,R.aud[x.u]),x.nm,a[0],a[1],dueText(Number(x.r.first||x.r.at),true),dueText(Number(x.r.at),true)].concat(qs.map(function(q){return showText(q,(x.r.a||{})[q.id],x.r.a||{});})));});}
+    else if(t==='sum'){out.push(['質問','選択肢・項目','件数','割合(%)','答えた件数']);
+      qs.forEach(function(q,i){var S=summ(q,rf),qq='質問'+(i+1)+' '+String(q.q||'');
+        if(S.o)S.o.forEach(function(o){out.push([qq,o.l,o.c,pc(o.c,S.n),S.n]);});
+        if(S.avg!=null)out.push([qq,'平均',S.avg,'',S.n]);
+        if(!S.o&&S.avg==null)out.push([qq,'（文章の答え）',S.n,'',S.n]);});}
+    else if(t==='text'){out.push(['質問','答え','答えた人']);
+      qs.forEach(function(q,i){rf.forEach(function(x){var a=x.r.a||{},v=a[q.id],tx='';
+        if(q.t==='text'||q.t==='long'||q.t==='para'||(typeof v==='string'&&!(q.t==='one'||q.t==='drop'||q.t==='yesno'||q.t==='date'||q.t==='time')))tx=v;
+        if(a[q.id+'_x'])tx=(tx?tx+'／':'')+'その他：'+a[q.id+'_x'];
+        if(tx)out.push(['質問'+(i+1)+' '+String(q.q||''),tx,x.nm]);});});}
+    else{
+      var stOf=function(u){var a=R.ans[u];if(d.kind==='collect'){var py=R.pay&&R.pay[u];return py&&py.ok?'入金確認済み':a&&a.a?'支払い済み（確認待ち）':'未入金';}if(d.kind==='confirm')return a&&a.a&&Number(a.a.iVER||1)>=Number(d.ver||1)?'確認済み':'未確認';return a&&a.a?'回答済み':'未回答';};
+      var tl=t==='todo';out.push(tl?['名前','立場','学年']:['名前','立場','学年','状況','日時','金額・メモ']);
+      units.map(function(u){var ps=unitPeople(R.aud[u]),at={};ps.forEach(function(p){Object.assign(at,personAttrs(p));});return {u:u,lab:unitLabel(u,R.aud[u]),at:at,st:stOf(u)};})
+        .filter(function(x){return !tl||/^未/.test(x.st);}).sort(function(a,b){return a.lab<b.lab?-1:a.lab>b.lab?1:0;})
+        .forEach(function(x){var a=attTxt(x.at);if(tl)out.push([x.lab,a[0],a[1]]);else{var r0=R.ans[x.u],py=R.pay&&R.pay[x.u];out.push([x.lab,a[0],a[1],x.st,r0&&r0.at?dueText(Number(r0.at),true):'',py?[py.amt?py.amt+'円':'',py.memo||''].filter(Boolean).join(' '):''] );}});
+    }
+    csvDl(base+'_'+(CSVT.find(function(z){return z[0]===t;})||['',''])[1].replace(/[・\s]/g,'')+'_'+day+'.csv',out);
+    toast('書き出しました',(out.length-1)+'行');
+  }
   function paintRes(){
-    if(R.d.kind==='collect'){paintCollect();return;}
+    if(!R.evList&&!R.evLoading){R.evLoading=true;loadEvents().then(function(l){R.evList=l;if(L.mode==='res'&&R)paintRes();}).catch(function(){R.evList=[];});}
+    if(R.d.kind==='collect'){paintCollect();var bx=$('trFxListV557');if(bx&&!bx.querySelector('[data-l="rcsv"]'))bx.insertAdjacentHTML('beforeend',csvHtml());return;}
     var box=$('trFxListV557'),d=R.d,units=Object.keys(R.aud),n=units.length,rows=validRows(),c=rows.length,w=unitWord(d);
     var st=d.st==='open'&&Date.now()<=d.due?'open':'closed',left=Math.ceil((Number(d.due)-Date.now())/DAY);
     var h='<div class="portalWorkflowTop"><button type="button" data-l="resback">← 一覧へ戻る</button><strong>進捗・結果</strong></div>';
@@ -46104,15 +46207,18 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var canRemind=st==='open'&&!!window.__TR_STAGE3_FORM_NOTIFY__;
     if(todo.length&&R.who==='todo')h+='<div class="trFxBtnRowV561">'+(canRemind?'<button type="button" class="trFxSmallV557 go" data-l="rremind">未回答の'+todo.length+'件に通知する</button>':'')+'<button type="button" class="trFxSmallV557" data-l="rcopy">未回答の名前をコピー</button></div><p class="trFxNoteV561">'+(canRemind?'通知は、スマホの通知を登録している人だけに届きます。同じアンケートの通知は10分に1回までです。':'受付が終わったので通知はできません。')+(R.sent?'<br><b>'+esc(R.sent)+'</b>':'')+'</p>';
     h+='</div>';
+    h+=csvHtml();
     h+='<!--S-->';
     /* 集計 */
     var avail=GRP.filter(function(g){return g[0]==='all'||rows.some(function(x){return x.at[g[0]];});});
     if(!avail.some(function(g){return g[0]===R.flt;}))R.flt='all';
     var rf=R.flt==='all'?rows:rows.filter(function(x){return x.at[R.flt];});
+    rf=rf.filter(extraOk); // v574: 大会・イベントの参加者・回答した時期でもしぼる
     var canCmp=rows.filter(function(x){return x.at.athlete;}).length&&rows.filter(function(x){return x.at.parent;}).length;
     h+='<div class="trFxSumHeadV561"><b>質問ごとの集計</b><div class="trFxChipsV557">'+avail.map(function(g){return '<button type="button" data-l="rflt" data-v="'+g[0]+'" aria-pressed="'+(!R.cmp&&R.flt===g[0])+'">'+g[1]+'</button>';}).join('')+(canCmp?'<button type="button" data-l="rcmp" aria-pressed="'+R.cmp+'">選手と保護者をくらべる</button>':'')+'</div>'+
+      extraHtml()+
       '<label class="trFxCheckRowV557"><input type="checkbox" data-rnames="1"'+(R.names?' checked':'')+'>自由に書いた答えに名前を出す（管理者だけ）</label>'+
-      (!R.cmp&&R.flt!=='all'?'<p class="trFxNoteV561">'+esc((avail.find(function(g){return g[0]===R.flt;})||[0,''])[1])+'の回答 '+rf.length+'件で集計しています。'+(rf.length&&rf.length<3?'件数が少ないので、だれの答えか分かりやすくなります。外に出すときは気を付けてください。':'')+'</p>':'')+'</div>';
+      (!R.cmp&&(R.flt!=='all'||R.xev||R.xtm)?'<p class="trFxNoteV561">'+esc([R.flt!=='all'?(avail.find(function(g){return g[0]===R.flt;})||[0,''])[1]:'',R.xev?'大会・イベントの参加者':'',R.xtm?TMS[R.xtm]:''].filter(Boolean).join('・'))+'の回答 '+rf.length+'件で集計しています。'+(rf.length&&rf.length<3?'件数が少ないので、だれの答えか分かりやすくなります。外に出すときは気を付けてください。':'')+'</p>':'')+'</div>';
     var qn=0;
     itemsOf(d).forEach(function(q){
       if(q.t==='sec'){h+='<div class="trFxSecLineV561">'+esc(q.q||'セクション')+'</div>';return;}
@@ -46122,6 +46228,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       var body=R.cmp?cmpHtml(q,rows):'';
       h+=(body||sumHtml(S,{admin:true,names:R.names,qid:q.id,pick:on&&(S.tx&&S.tx.length)?(R.pub.tx[q.id]||{}):null}))+'</div>';
     });
+    h+=pastHtml();
     h+='<!--E-->';
     /* チャットへの共有 */
     h+='<div class="trFxCardV557"><b class="trFxCtV561">チャットへの共有</b><p class="trFxNoteV561" id="trFxShLogV563">'+(R.shLog?window.trShareV563.logText(R.shLog):'読み込んでいます…')+'</p><div class="trFxBtnRowV561"><button type="button" class="trFxSmallV557" data-l="rshare">今すぐチャットに共有する</button></div><p class="trFxNoteV561">期限が近いとき・内容を変えたときなどに、もう一度知らせられます。修正して保存するだけでは、チャットには出しません。</p></div>';
@@ -46247,6 +46354,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
           paintRes();toast(r&&r.ok?'通知しました':'通知できませんでした',R.sent);
         }).catch(function(){b.disabled=false;b.textContent=bt;});
         return;}
+      if(k==='rcsv'){try{doCsv();}catch(err){toast('書き出せませんでした',String(err&&err.message||err).slice(0,60));}return;}
       if(k==='rcopy'){var t=Object.keys(R.aud).filter(function(u){return !(R.ans[u]&&R.ans[u].a)&&!(R.pay&&R.pay[u]&&R.pay[u].ok);}).map(function(u){return unitLabel(u,R.aud[u]);}).sort().join('\n');copyText(t);return;}
       if(k==='rpubm'){R.pub.m=b.getAttribute('data-v');rPush();paintRes();return;}
       if(k==='rundo'){if(RI>0){RI--;R.pub=JSON.parse(RH[RI]);paintRes();}return;}
@@ -46260,6 +46368,10 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     box.addEventListener('input',function(e){var t=e.target;if(!R||L.mode!=='res')return;if(t.getAttribute('data-rcm')){R.pub.cm=t.value;clearTimeout(tm);tm=setTimeout(function(){rPush();var u=box.querySelector('[data-l="rundo"]');if(u)u.disabled=RI<=0;var r=box.querySelector('[data-l="rredo"]');if(r)r.disabled=true;},500);}});
     box.addEventListener('change',function(e){var t=e.target;if(!R||L.mode!=='res')return;
       if(t.getAttribute('data-rnames')){R.names=t.checked;paintRes();return;}
+      if(t.getAttribute('data-rxev')){setXev(t.value);return;}
+      if(t.getAttribute('data-rxtm')){R.xtm=t.value;paintRes();return;}
+      if(t.getAttribute('data-rpast')){setPast(t.value);return;}
+      if(t.getAttribute('data-rcsvt')){R.csvT=t.getAttribute('data-rcsvt');return;}
       if(t.getAttribute('data-rchat')){R.pub.chat=t.checked;rPush();paintRes();return;}
       var q=t.getAttribute('data-rq');if(q){if(t.checked)R.pub.qs[q]=true;else delete R.pub.qs[q];rPush();paintRes();return;}
       q=t.getAttribute('data-rtx');if(q){var u=t.getAttribute('data-ru');R.pub.tx[q]=R.pub.tx[q]||{};if(t.checked)R.pub.tx[q][u]=true;else delete R.pub.tx[q][u];rPush();var ud=box.querySelector('[data-l="rundo"]');if(ud)ud.disabled=RI<=0;return;}
@@ -46630,6 +46742,18 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
 html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18)}
 html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573>span,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573>span,html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxArRowV573,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxArRowV573{color:#f2f2f2}
 html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573 small,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573 small,html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxArRowV573 .w,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxArRowV573 .w{color:#cfd3d2}
+</style>
+<style id="tr-forms-v574">
+.trFxXtrV574{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
+.trFxXtrV574 label{display:block;font-size:12px;font-weight:800;color:#555}
+.trFxXtrV574 select,.trFxPastSelV574{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 8px;font-size:14px;font-weight:700;background:#fff;color:#222}
+.trFxPastQV574{border-top:1px solid #eee;padding:10px 0}.trFxPastQV574>b{display:block;font-size:14px;margin-bottom:6px}.trFxPastQV574 small{display:block;font-size:12px;color:#666;font-weight:700}
+.trFxPastTV574{width:100%;border-collapse:collapse;font-size:13px}.trFxPastTV574 th{font-size:11px;color:#777;text-align:right;padding:2px 4px}.trFxPastTV574 th:first-child{text-align:left}
+.trFxPastTV574 td{padding:5px 4px;border-bottom:1px solid #f1eee6;text-align:right;font-weight:800;white-space:nowrap}.trFxPastTV574 td:first-child{text-align:left;font-weight:700;white-space:normal}
+.trFxPastTV574 em{font-style:normal;font-size:11px;margin-left:4px}.trFxPastTV574 em.up{color:#1f6b3a}.trFxPastTV574 em.dn{color:#b3412e}
+.trFxCsvOptV574{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 2px;border-bottom:1px solid #f1eee6}
+.trFxCsvOptV574 input{width:20px;height:20px;margin-top:2px;flex:none}.trFxCsvOptV574 b{display:block;font-size:14px}.trFxCsvOptV574 small{display:block;font-size:12px;color:#666;font-weight:600}
+html[data-portal-personal-color="winter"] .trFxXtrV574 label,html[data-portal-personal-color="matte"] .trFxXtrV574 label,html[data-portal-personal-color="winter"] .trFxPastQV574 small,html[data-portal-personal-color="matte"] .trFxPastQV574 small,html[data-portal-personal-color="winter"] .trFxCsvOptV574 small,html[data-portal-personal-color="matte"] .trFxCsvOptV574 small{color:#cfd3d2}
 </style>
 </body>
 </html>
