@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v573 | 2026-12-18 | Parent v572。Rules v572 のまま・通知サーバー v5 と組。アンケート：(1) 締切前の自動の再通知（STEP 5。はじめは入れない。締切の当日〜7日前の時刻を3つまで。まだ答えていない人だけ。予定と相手はサーバーが正本から作り、毎分の見回りで送る）。(2) 答える人に「大会・イベントの参加者（参加する・帯同）」を選べる（基本は全員のまま）。(3) 公開後に足した人だけに通知を送れる（もう届いている人には送らない）。 -->
 <!-- TOP RUN PORTAL v572 | 2026-12-18 | Parent v571。Rules v572・通知サーバー v4 と組。会員の状態（在籍・継続・休会・退会）：管理画面の設定「会員の状態」で開発者・管理者が1人ずつ変える。退会は参加の承認（memberAccess の active）を false にするだけで、プロフィール・記録・家族のつながりは消さない（在籍に戻せばそのまま使える）。在籍・継続・休会は今までどおり使える。同じ人の別の端末もまとめて変える。変更の記録を残し、1つ戻すことができる。自分自身・開発者は変えられない。管理者を変えられるのは開発者だけで、退会にすると管理者の権限も外す。前からある「退会の処理（開発者）」は「登録を完全に消す（開発者）」に名前を変えた（中身は同じ）。 -->
 <!-- TOP RUN PORTAL v571 | 2026-12-17 | Parent v570。Rules v571 と組。プロフィールの写真とカバーをくっきりさせる：写真を設定・変更したときに、プロフィールを開いたとき用の大きい丸（720px）と、カバーの大きい版（1600×640）を保存する。一覧の小さいアイコンは今までどおり（通信量は増やさない）。大きい版はプロフィールを開いたときだけ読み、端末に保存。前の版で設定した写真は、設定し直すとくっきりする。 -->
 <!-- TOP RUN PORTAL v570 | 2026-12-17 | Parent v569。Rules v570 と組。練習日誌：メニューを1行ずつ「種目と距離」にして全員同じ形で記録（読めなかった書き方も距離の行にする）。メニューの結果（全部できた／ペースや変化を変えた／途中でやめた／別のメニュー）・設定タイム（速かった／設定どおり／遅れた）と実際のタイム（任意）・合計距離（メニュー＋メニュー以外＋自主練の1つの数字）・体調の質問を追加。前の日の入れ忘れを、まだ入れていない選手だけにホームで知らせる。 -->
@@ -7803,7 +7804,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v572</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v573</b></div>
   </div>
 </div>
 
@@ -8099,7 +8100,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v572</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v573</b></div>
   </div>
 </div>
 
@@ -24493,7 +24494,7 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
     // v557: アンケート（TOP RUN FORMS）の読み書き。決まった場所（forms・formAud・formMine・formAnswers）だけ。権限は Rules が最終判断。
     {
       const okPath=p=>/^(forms|formAud|formMine|formAnswers|formPay)(\/[A-Za-z0-9_-]{1,140}){0,3}$/.test(String(p||''));
-      const okRead=p=>okPath(p)||/^familyOf(\/[A-Za-z0-9_-]{6,128})?$/.test(String(p||''));
+      const okRead=p=>okPath(p)||/^familyOf(\/[A-Za-z0-9_-]{6,128})?$/.test(String(p||''))||/^eventItems$/.test(String(p||''))||/^eventResponses\/[A-Za-z0-9_-]{1,140}$/.test(String(p||'')); // v573: 大会・イベントの参加者を答える人にする
       const me=()=>{if(!gate.uid||auth.currentUser?.uid!==gate.uid)throw Error('本人を確認できません');return gate.uid;};
       gate.fxV557={
         uid:()=>gate.uid,
@@ -26997,17 +26998,29 @@ try{
  }
  window.__TR_STAGE3_FORM_NOTIFY__=async(fid,sub,units)=>{
    if(!eligible()||!onSite())return {ok:false,reason:'このページからは送れません'};
-   if(!/^f[A-Za-z0-9_]{6,60}$/.test(String(fid||''))||!['pub','remind'].includes(sub))return {ok:false,reason:'送り先が不正です'};
+   if(!/^f[A-Za-z0-9_]{6,60}$/.test(String(fid||''))||!['pub','remind','add'].includes(sub))return {ok:false,reason:'送り先が不正です'};
    try{
      const config=await notifyConfigV562();
      if(config?.stage3Enabled!==true||config?.notify2!==true)return {ok:false,reason:'通知サーバーが古いままです（v2 を入れてください）'};
      const g=await gate().stage3NotificationToken();if(!checkSame(g))return {ok:false,reason:'本人確認が変わりました'};
      const body={kind:'form',id:fid,sub};if(sub==='remind'){body.stamp=Date.now();if(Array.isArray(units))body.units=units.slice(0,400);}
+     if(sub==='add'){if(!Array.isArray(units)||!units.length)return {ok:true,accepted:0,attempted:0};if(!(Number(config?.notifyVersion)>=5))return {ok:false,reason:'通知サーバーが古いままです（v5 を入れてください）'};body.units=units.slice(0,400);}
      const r=await notify2Pages(body,g);
      if(!r.ok)return {ok:false,reason:r.status===429?'同じアンケートの通知は10分に1回までです':r.status===409?'受付中ではありません':'通知サーバーが受け付けませんでした（'+r.status+'）'};
      return {ok:true,accepted:r.accepted,attempted:r.attempted};
    }catch(e){return {ok:false,reason:'通信できませんでした'};}
  };
+ // v573: 締切前の自動の再通知。予定とまだ答えていない人は、サーバーが正本から作る（ここは「作り直して」と頼むだけ）
+ async function formAutoPost(path,body){
+   if(!eligible()||!onSite())return {ok:false,reason:'このページからは送れません'};
+   try{const config=await notifyConfigV562();if(!(Number(config?.notifyVersion)>=5))return {ok:false,reason:'通知サーバーが古いままです（v5 を入れてください）'};
+     const g=await gate().stage3NotificationToken();if(!checkSame(g))return {ok:false,reason:'本人確認が変わりました'};
+     const r=await fetch(BASE+path,{method:'POST',mode:'cors',cache:'no-store',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+g.token},body:JSON.stringify(body)});
+     const j=await r.json().catch(()=>({}));return r.ok&&j.ok?Object.assign({ok:true},j):{ok:false,reason:'通知サーバーが受け付けませんでした（'+r.status+'）'};
+   }catch(_){return {ok:false,reason:'通信できませんでした'};}
+ }
+ window.__TR_FORM_AUTO__=fid=>/^f[A-Za-z0-9_]{6,60}$/.test(String(fid||''))?formAutoPost('/api/stage3/form-auto',{fid}):Promise.resolve({ok:false});
+ window.__TR_FORM_ANSWERED__=(fid,unit)=>/^f[A-Za-z0-9_]{6,60}$/.test(String(fid||''))&&/^[paf]_[A-Za-z0-9_-]{6,128}$/.test(String(unit||''))?formAutoPost('/api/stage3/form-answered',{fid,unit}):Promise.resolve({ok:false});
  window.__TR_STAGE3_NOTIFY__=async(kind,id)=>{
    if(!eligible()||!onSite())return;
    try{
@@ -45149,7 +45162,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     try{
       var prev=null;try{prev=await f.get('formAnswers/'+fid+'/'+u);}catch(_){}
       var now=Date.now(),row={by:f.uid(),nm:f.name()||'',at:now,first:prev&&Number(prev.first)?Number(prev.first):now,n:(prev&&Number(prev.n)||0)+1,a:av};
-      await f.set('formAnswers/'+fid+'/'+u,row);P.ans[fid]=row;paintTabs();redrawList();return true;
+      await f.set('formAnswers/'+fid+'/'+u,row);P.ans[fid]=row;paintTabs();redrawList();if(window.__TR_FORM_ANSWERED__&&P.forms[fid]&&P.forms[fid].ar)window.__TR_FORM_ANSWERED__(fid,u).catch(function(){});return true;
     }catch(e){toast('送れませんでした',/permission/i.test(String(e&&e.message||e))?'期限が過ぎたか、受付が終わった可能性があります':'通信を確認してください');return false;}
   }
   /* ---- 答える画面 ---- */
@@ -45281,7 +45294,8 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       var av=cleanVals();if(!Object.keys(av).length)throw Error('1つ以上答えてから送ってください');
       var now=Date.now(),row={by:f.uid(),nm:f.name()||'',at:now,first:prev&&Number(prev.first)?Number(prev.first):now,n:(prev&&Number(prev.n)||0)+1,a:av};
       await f.set('formAnswers/'+fid+'/'+u,row);
-      P.ans[fid]=row;clearDraft(fid);A.busy=false;paintTabs();redrawList();showDone(fid,true);
+       if(window.__TR_FORM_ANSWERED__&&A.def&&A.def.ar)window.__TR_FORM_ANSWERED__(fid,u).catch(function(){}); // v573: 自動の再通知の相手から外す
+       P.ans[fid]=row;clearDraft(fid);A.busy=false;paintTabs();redrawList();showDone(fid,true);
     }catch(e){
       A.busy=false;var m=String(e&&e.message||e);
       A.err=/1つ以上/.test(m)?m:/permission|PERMISSION/i.test(m)?'送れませんでした。期限が過ぎたか、受付が終わった可能性があります。入力した内容はこの端末に残っています。':/すでに/.test(m)?m:'送れませんでした（通信を確認してください）。入力した内容はこの端末に残っています。';
@@ -45347,7 +45361,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
 
   /* =================== 管理者：作る・下書き・公開・進捗の一覧 =================== */
   var B=null,BH=[],BI=-1,BSTEP=3,PEOPLE=null,FAM=null,GRADES={},BUSY=false;
-  function blank(){var due=Date.now()+7*DAY;return {fid:'',st:'',title:'',body:'',att:[],items:[],target:{all:false,athlete:false,parent:false,coach:false,grades:{},picks:{},excl:{}},unit:'person',dueDate:ymd(due),dueTime:'23:59',ed:true,req:true,level:'',pin:false,pinDate:ymd(Date.now()+7*DAY),answers:0,copiedFrom:'',kind:'survey',cl:'内容を確認しました',amt:'',pay:'',note:'',rel:'',ver:1,reask:false};}
+  function blank(){var due=Date.now()+7*DAY;return {fid:'',st:'',title:'',body:'',att:[],items:[],target:{all:true,athlete:false,parent:false,coach:false,grades:{},picks:{},excl:{},ev:''},unit:'person',dueDate:ymd(due),dueTime:'23:59',ed:true,req:true,level:'',pin:false,pinDate:ymd(Date.now()+7*DAY),answers:0,copiedFrom:'',kind:'survey',cl:'内容を確認しました',amt:'',pay:'',note:'',rel:'',ver:1,reask:false};}
   function snap(){return JSON.stringify(B);}
   function push(){var sn=snap();if(BI>=0&&BH[BI]===sn)return;BH=BH.slice(0,BI+1);BH.push(sn);if(BH.length>80)BH.shift();BI=BH.length-1;}
   function restore(){B=JSON.parse(BH[BI]);render();}
@@ -45370,11 +45384,28 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     if(!copy&&d.due){b.dueDate=ymd(d.due);b.dueTime=hm(d.due);}
     if(!copy&&Number(d.pinUntil)>Date.now()){b.pin=true;b.pinDate=ymd(d.pinUntil);}
     if(copy){b.copiedFrom=fid;b.fileDropped=dropF;}
+    // v573: 締切前の自動の再通知・大会イベントの参加者
+    var ar0=Array.isArray(d.ar)?d.ar:(d.ar&&typeof d.ar==='object'?Object.values(d.ar):[]);b.arOn=ar0.length>0;b.ar=ar0.length?ar0.map(function(x){return {d:Number(x.d)||0,t:String(x.t||'19:00')};}):[{d:1,t:'19:00'}];
+    b.target.ev=String(tg.ev||'');
     return b;
   }
   function startBuild(b,step){if(!b.fid)b.fid=rid('f',12);MADE={imgs:[],files:[]};B=b;BH=[];BI=-1;push();BSTEP=step||3;setView('fxBuild');render();}
   function lockedQ(){return !!(B&&B.fid&&B.st&&B.st!=='draft'&&B.answers>0);}
   function published(){return !!(B&&B.st&&B.st!=='draft');}
+  // v573: 締切前の自動の再通知（はじめは入れない）。締切の何日前の何時かを、3つまで選べる
+  var ARD=[[0,'当日'],[1,'1日前'],[2,'2日前'],[3,'3日前'],[5,'5日前'],[7,'7日前']];
+  function arWhen(x){var due=toTime(B.dueDate,B.dueTime);if(!due)return '';var j=new Date(due+9*3600000),m=String(x.t||'').match(/^(\d\d):(\d\d)$/);if(!m)return '';var ts=Date.UTC(j.getUTCFullYear(),j.getUTCMonth(),j.getUTCDate()-Number(x.d),Number(m[1])-9,Number(m[2]));
+    if(ts>=due)return '<em class="ng">締切より後なので送りません</em>';if(ts<Date.now())return '<em class="ng">'+esc(dueText(ts,true))+'（もう過ぎています）</em>';return '→ '+esc(dueText(ts,true));}
+  function arCard(){
+    if(!B.ar||!B.ar.length)B.ar=[{d:1,t:'19:00'}];
+    var h='<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>締切前に自動で再通知する</b><small>まだ答えていない人のスマホに、決めた時刻に知らせる</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="締切前に自動で再通知する" data-f="arOn"'+(B.arOn?' checked':'')+'></div>';
+    if(B.arOn){
+      h+='<div class="trFxArV573">'+B.ar.map(function(x,i){return '<div class="trFxArRowV573"><span>締切の</span><select data-ard="'+i+'" aria-label="何日前">'+ARD.map(function(o){return '<option value="'+o[0]+'"'+(Number(x.d)===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select><input type="time" data-art="'+i+'" value="'+esc(x.t)+'" aria-label="時刻">'+(B.ar.length>1?'<button type="button" class="trFxXV557" data-b="ardel" data-v="'+i+'" aria-label="この時刻を外す">✕</button>':'')+'<small class="w">'+arWhen(x)+'</small></div>';}).join('')+'</div>'+
+        (B.ar.length<3?'<button type="button" class="trFxAddV573" data-b="aradd">＋ 時刻を足す</button>':'')+
+        '<p class="trFxHintV557">時刻を過ぎてから、数分のうちに順に届きます。答えた人・通知を登録していない人には届きません。</p>';
+    }
+    return h+'</div>';
+  }
   function seg(name,opts,cur,n){return '<div class="trFxSegV557" style="--n:'+(n||opts.length)+'" role="radiogroup">'+opts.map(function(o){return '<button type="button" role="radio" aria-checked="'+(String(cur)===String(o[0]))+'" data-b="'+name+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>';}).join('')+'</div>';}
   function navHtml(){
     var last=BSTEP===5;
@@ -45437,7 +45468,8 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       h+='<div class="trFxCardV557"><b>答える人</b><div class="trFxChipsV557">'+
         [['all','全員'],['athlete','選手'],['parent','保護者'],['coach','コーチ']].map(function(o){return '<button type="button" data-b="tg" data-v="'+o[0]+'" aria-pressed="'+!!t[o[0]]+'"'+dis4+'>'+o[1]+'</button>';}).join('')+
         [1,2,3].map(function(g){return '<button type="button" data-b="tgg" data-v="'+g+'" aria-pressed="'+!!t.grades[g]+'"'+dis4+'>'+g+'年</button>';}).join('')+
-        '</div><div class="trFxCntV557" id="trFxCntV557">対象を数えています…</div><div id="trFxWhoV564"></div>'+
+        '</div><div class="trFxEvRowV573"><span>大会・イベントの参加者<small>「参加する」「帯同」と答えた人</small></span><select id="trFxEvV573" aria-label="大会・イベント"><option value="">大会・イベントを選ぶ</option></select></div>'+
+        '<div class="trFxCntV557" id="trFxCntV557">対象を数えています…</div><div id="trFxWhoV564"></div>'+
         '<button type="button" class="trFxPwOpenV564" data-b="pickwin">人を選ぶ・外す</button><p class="trFxHintV557">上の区分で足したあと、足りない人を足したり、いらない人を外したりできます。学年は登録の学年です。</p></div>';
       var KS=B.kind==='collect'?[['person','1人ずつ集める','1人分ずつ'],['athlete','選手ごとに集める','選手1人分（保護者が払ってもよい）'],['family','家族ごとに集める','1家族分']]:B.kind==='confirm'?[['person','1人ずつ確認する','父・母も別々に確認する'],['athlete','選手ごとに1回','選手か保護者の、どちらかが確認する'],['family','家族ごとに1回','家族のだれか1人が確認する']]:null;
       h+='<div class="trFxCardV557"><b>'+(B.kind==='collect'?'集める単位':B.kind==='confirm'?'確認のしかた':'答え方')+'</b>'+(KS||[['person','1人ずつ答える','父・母も別々に答える'],['athlete','選手ごとに1回','選手か保護者の、どちらかが答える'],['family','家族ごとに1回','家族のだれか1人が答える']]).map(function(o){return '<button type="button" class="trFxRadV557" role="radio" aria-checked="'+(B.unit===o[0])+'" data-b="unit" data-v="'+o[0]+'"'+disU+'><i></i><span><b>'+o[1]+'</b><small>'+o[2]+'</small></span></button>';}).join('')+'<div id="trFxFamV557"></div></div>';
@@ -45451,6 +45483,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       h+='<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>上に固定する</b><small>一覧のいちばん上に出す</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="上に固定する" data-f="pin"'+(B.pin?' checked':'')+'></div>'+(B.pin?'<div class="trFxRow2V557" style="margin-top:8px;align-items:center"><span style="flex:none;font-size:13px;font-weight:800">固定する期限</span><input type="date" data-f="pinDate" value="'+esc(B.pinDate)+'"></div>':'')+
         '</div>'+(published()?'':'<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>スマホに通知する</b><small>公開したとき、答える人の登録したスマホに知らせる</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="スマホに通知する" data-f="notify"'+(B.notify!==false?' checked':'')+'></div><p class="trFxHintV557">通知を登録していない人には届きません。一覧の「回答・確認」にはいつも出ます。</p></div>')+
         (published()?'':'<div class="trFxCardV557"><div class="trFxSwRowV557"><span><b>チャットにも投稿する</b><small>共通チャットに、このアンケートを開くカードを出す</small></span><input type="checkbox" class="trFxSwV557" role="switch" aria-label="チャットにも投稿する" data-f="chat"'+(B.chat?' checked':'')+'></div><p class="trFxHintV557">答える人でない人には、題名も内容も出しません（「対象の人だけが見られるお知らせです」と出ます）。</p></div>');
+      h+=arCard();
       h+='<div class="trFxCardV557"><b>確認</b><div style="font-size:13px;line-height:1.7;font-weight:700">'+esc(B.title||'（題名なし）')+'<br>'+(B.kind==='collect'?yen(String(B.amt||'').replace(/[^0-9.]/g,''))+'（'+unitName(B.unit)+'）':B.kind==='confirm'?'確認事項':'質問 '+B.items.filter(function(x){return x.t!=='h'&&x.t!=='sec';}).length+'つ')+'・期限 '+esc(dueText(toTime(B.dueDate,B.dueTime),true))+'<br><span id="trFxSumV557"></span></div><button type="button" class="trFxSmallV557" data-b="preview" style="margin-top:10px!important">答える画面の見本を見る</button></div>';
     }
     h+=navHtml()+'</div>';
@@ -45489,7 +45522,21 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var f=FX(),need=PEOPLE.filter(function(p){return !(p.key in GRADES);});
     await Promise.all(need.map(async function(p){var bp=null;for(var i=0;i<p.uids.length&&!bp;i++)bp=await f.grade(p.uids[i]);var e=bp&&window.trGradeV444?window.trGradeV444.effective(bp):bp;GRADES[p.key]=e&&e.grade!=null?String(e.grade):'';}));
   }
-  function byGroup(p){var t=B.target;return t.all||(t.athlete&&p.codes.athlete)||(t.parent&&p.codes.parent)||(t.coach&&(p.codes.coach||p.codes.instructor))||(Object.keys(t.grades).some(function(g){return t.grades[g]&&GRADES[p.key]===String(g);}));}
+  var EVP={id:'',set:null,loading:''},EVS=null;
+  function evIn(p){var t=B.target;if(!t.ev||EVP.id!==t.ev||!EVP.set)return false;return p.uids.some(function(u){return EVP.set.u[u];})||!!EVP.set.p[p.key];}
+  async function loadEv(id){
+    if(!id){EVP={id:'',set:null,loading:''};return;}if(EVP.id===id&&EVP.set)return;
+    var r=(await FX().get('eventResponses/'+id))||{},u={},pp={};
+    Object.keys(r).forEach(function(k){var x=r[k]||{};if(x.answer==='join'||x.answer==='support'){u[k]=true;if(x.profileId)pp[x.profileId]=true;}});
+    EVP={id:id,set:{u:u,p:pp},loading:''};
+  }
+  async function loadEvents(){
+    if(EVS)return EVS;var all={};try{all=(await FX().get('eventItems'))||{};}catch(_){all={};}
+    var lim=ymd(Date.now()-30*86400000);
+    EVS=Object.keys(all).map(function(id){var e=all[id]||{};return {id:id,date:String(e.date||''),title:String(e.title||'').slice(0,40),on:e.enabled!==false};}).filter(function(e){return e.on&&e.title&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&e.date>=lim;}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;}).slice(0,40);
+    return EVS;
+  }
+  function byGroup(p){var t=B.target;return t.all||evIn(p)||(t.athlete&&p.codes.athlete)||(t.parent&&p.codes.parent)||(t.coach&&(p.codes.coach||p.codes.instructor))||(Object.keys(t.grades).some(function(g){return t.grades[g]&&GRADES[p.key]===String(g);}));}
   function isIn(p){var t=B.target;if(t.picks[p.key])return true;if(t.excl&&t.excl[p.key])return false;return !!byGroup(p);}
   function setIn(p,on){var t=B.target;t.excl=t.excl||{};if(on){delete t.excl[p.key];if(!byGroup(p))t.picks[p.key]=true;}else{delete t.picks[p.key];if(byGroup(p))t.excl[p.key]=true;}}
   function targeted(){
@@ -45581,11 +45628,16 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var tm=0;w.addEventListener('input',function(e){if(e.target.id!=='trFxPwQV564')return;clearTimeout(tm);tm=setTimeout(function(){PW.q=e.target.value.trim().slice(0,30);paintPw(true);},150);});
     w.addEventListener('keydown',function(e){if(e.key==='Escape')closePickWin();});
   }
+  document.addEventListener('change',function(e){var t=e.target;if(!t||t.id!=='trFxEvV573'||!B)return;B.target.ev=t.value;if(t.value)B.target.all=false;push();
+    loadEv(t.value).then(function(){render();}).catch(function(){say('大会・イベントの出欠を読めませんでした',true);});});
   async function paintTargets(summaryOnly){
     var cnt=$(summaryOnly?'trFxSumV557':'trFxCntV557');
     try{
       await loadPeople();
       if(Object.keys(B.target.grades).some(function(g){return B.target.grades[g];}))await loadGrades();
+      if(B.target.ev){try{await loadEv(B.target.ev);}catch(_){}}
+      if(!summaryOnly){var es=$('trFxEvV573');if(es&&!es.__f){es.__f=1;loadEvents().then(function(list){var cur=B.target.ev;var has=list.some(function(e){return e.id===cur;});
+        es.innerHTML='<option value="">大会・イベントを選ぶ</option>'+list.map(function(e){return '<option value="'+esc(e.id)+'"'+(e.id===cur?' selected':'')+'>'+esc(e.date.slice(5).replace('-','/')+' '+e.title)+'</option>';}).join('')+(cur&&!has?'<option value="'+esc(cur)+'" selected>（前に選んだ大会・イベント）</option>':'');}).catch(function(){es.innerHTML='<option value="">読めませんでした</option>';});}}
       var tg=targeted(),u=units(),un=Object.keys(u.units).length;
       var word=B.unit==='person'?'人':B.unit==='athlete'?'回答（選手ごと）':'回答（家族ごと）';
       if(cnt)cnt.innerHTML='対象 <b>'+tg.length+'</b> 人'+(B.unit==='person'?'':'・<b>'+un+'</b> '+word);
@@ -45667,9 +45719,10 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       items[q.id]=x;});
     var f=FX(),now=Date.now();
     var d={v:1,kind:'survey',title:String(B.title||'').trim().slice(0,120),body:String(B.body||'').trim().slice(0,3000),items:items,
-      tg:{all:!!B.target.all,athlete:!!B.target.athlete,parent:!!B.target.parent,coach:!!B.target.coach,grades:B.target.grades,picks:B.target.picks,excl:B.target.excl||{}},
+      tg:Object.assign({all:!!B.target.all,athlete:!!B.target.athlete,parent:!!B.target.parent,coach:!!B.target.coach,grades:B.target.grades,picks:B.target.picks,excl:B.target.excl||{}},B.target.ev?{ev:B.target.ev}:{}),
       unit:B.unit,due:toTime(B.dueDate,B.dueTime),ed:!!B.ed,req:!!B.req,st:st,updatedAt:now,fy:(function(){var d0=jst(now);return d0.getUTCMonth()>=3?d0.getUTCFullYear():d0.getUTCFullYear()-1;})()};
     if(B.level==='i'||B.level==='u')d.level=B.level;
+    if(B.arOn&&Array.isArray(B.ar)){var arv=B.ar.filter(function(x){return Number.isInteger(Number(x.d))&&Number(x.d)>=0&&Number(x.d)<=14&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(x.t||''));}).slice(0,3).map(function(x){return {d:Number(x.d),t:String(x.t)};});if(arv.length)d.ar=arv;}
     if(B.pin&&B.pinDate){var pu=toTime(B.pinDate,'23:59');if(pu>now)d.pinUntil=pu;}
     if(B.copiedFrom)d.copiedFrom=B.copiedFrom;
     var fa=attSave(B.att);if(fa)d.att=fa;
@@ -45719,6 +45772,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
         if(old.tgLog)d.tgLog=old.tgLog;
         // 答える人が変わったか：今の名簿で組み直して、前の対象（formAud）と比べる
         await loadPeople();if(Object.keys(B.target.grades).some(function(g){return B.target.grades[g];}))await loadGrades();
+        if(B.target.ev)await loadEv(B.target.ev);
         var nu=units().units,oldAud=(await f.get('formAud/'+B.fid))||{},up={};
         if(!Object.keys(nu).length){BUSY=false;say('答える人がいません。STEP 4 で選んでください',true);return;}
         var oldUid={},newUid={};Object.keys(oldAud).forEach(function(u){Object.keys(oldAud[u]||{}).forEach(function(x){oldUid[x]=u;});});
@@ -45738,9 +45792,13 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
         }else{d.tg=old.tg;}
         up['forms/'+B.fid]=d;
         await f.update(up);await cleanupMedia(old,d);B.answers=Object.keys(ansNow).length;
+        if(window.__TR_FORM_AUTO__&&(d.ar||old.ar))window.__TR_FORM_AUTO__(B.fid).catch(function(){});
+        if(changed&&addU.length&&B.notify!==false&&window.__TR_STAGE3_FORM_NOTIFY__&&d.st==='open'&&window.confirm('足した '+addU.length+'件分の人に、スマホの通知を送りますか？\n（もう届いている人には送りません）')){
+          window.__TR_STAGE3_FORM_NOTIFY__(B.fid,'add',addU).then(function(r){toast(r&&r.ok?'足した人に通知しました':'通知は送れませんでした',r&&r.ok?(r.accepted||0)+'台のスマホへ':(r&&r.reason||''));}).catch(function(){});}
         say(changed?'変更を保存しました（答える人：'+d.n+'件分）':'変更を保存しました');BUSY=false;return;
       }
       await loadPeople();if(Object.keys(B.target.grades).some(function(g){return B.target.grades[g];}))await loadGrades();
+      if(B.target.ev)await loadEv(B.target.ev);
       var u=units(),ids=Object.keys(u.units);
       if(!ids.length){say('答える人がいません。STEP 4 で選んでください',true);return;}
       if(!window.confirm('「'+B.title+'」を公開します。\n答える人：'+targeted().length+'人（回答 '+ids.length+'件分）\n公開した後も答える人は変えられます。'))return;
@@ -45752,6 +45810,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       ids.forEach(function(id){Object.keys(u.units[id]).forEach(function(uid){up['formAud/'+B.fid+'/'+id+'/'+uid]=true;up['formMine/'+uid+'/'+B.fid]=id;});});
       await f.update(up);await cleanupMedia(old2,d2);
       B.st='open';say('公開しました');toast('公開しました',B.title);
+      if(d2.ar&&window.__TR_FORM_AUTO__)window.__TR_FORM_AUTO__(B.fid).then(function(r){if(r&&!r.ok&&r.reason)toast('自動の再通知を予約できませんでした',r.reason);}).catch(function(){});
       if(B.notify!==false&&window.__TR_STAGE3_FORM_NOTIFY__){var pubFid=B.fid,pubTitle=B.title;window.__TR_STAGE3_FORM_NOTIFY__(pubFid,'pub').then(function(r){if(r&&r.ok)toast('通知を送りました',(r.accepted||0)+'台のスマホへ（登録している人だけ）');else if(r&&r.reason)toast('通知は送れませんでした',r.reason);}).catch(function(){});}
       if(B.chat){var shFid=B.fid,shN=B.notify!==false,gS=window.__TR_PORTAL_SYNC__;
         if(gS&&gS.shareChatV563)gS.shareChatV563('f',shFid,'pub',{notify:!shN}).then(function(){toast('チャットにも投稿しました',B.title);},function(){toast('チャットへの投稿だけできませんでした','一覧の「チャットに共有」でやり直せます');});}
@@ -45760,7 +45819,9 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     finally{BUSY=false;}
   }
   function readField(t){
-    var f=t.getAttribute('data-f');if(f){if(f==='reask'){B.reask=t.checked;return true;}if(f==='pin')B.pin=t.checked;else if(f==='notify')B.notify=t.checked;else if(f==='chat')B.chat=t.checked;else B[f]=t.value;return true;}
+    var f=t.getAttribute('data-f');if(f==='arOn'){B.arOn=t.checked;return 'render';}
+    var ai;if((ai=t.getAttribute('data-ard'))!==null){B.ar[+ai].d=Number(t.value)||0;return 'render';}if((ai=t.getAttribute('data-art'))!==null){B.ar[+ai].t=t.value||'19:00';return 'render';}
+    if(f){if(f==='reask'){B.reask=t.checked;return true;}if(f==='pin')B.pin=t.checked;else if(f==='notify')B.notify=t.checked;else if(f==='chat')B.chat=t.checked;else B[f]=t.value;return true;}
     var i;
     if((i=t.getAttribute('data-qq'))!==null){B.items[+i].q=t.value;return true;}
     if((i=t.getAttribute('data-qd'))!==null){B.items[+i].d=t.value;return true;}
@@ -45820,6 +45881,8 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
       if(k==='optadd'){var qq=B.items[i];if(qq.t==='dates'){var last=qq.opts[qq.opts.length-1];qq.opts.push(newDate(last&&last.d||''));}else qq.opts.push({id:rid('o',6),l:''});push();render();return;}
       if(k==='optdel'){B.items[i].opts.splice(+b.getAttribute('data-j'),1);push();render();return;}
       if(k==='tg'){var v=b.getAttribute('data-v');B.target[v]=!B.target[v];if(v==='all'&&B.target.all){B.target.athlete=B.target.parent=B.target.coach=false;B.target.grades={};B.target.picks={};B.target.excl={};B.pickOpen=false;}else if(B.target[v])B.target.all=false;push();render();return;}
+      if(k==='aradd'){if(!B.ar)B.ar=[];if(B.ar.length<3)B.ar.push({d:0,t:'07:00'});push();render();return;}
+      if(k==='ardel'){var ri=+b.getAttribute('data-v');if(B.ar&&B.ar.length>1)B.ar.splice(ri,1);push();render();return;}
       if(k==='tgg'){var g=b.getAttribute('data-v');if(B.target.grades[g])delete B.target.grades[g];else{B.target.grades[g]=true;B.target.all=false;}push();render();return;}
       if(k==='tgp'||k==='pickwin'){openPickWin().catch(function(err){say('名簿を読めませんでした：'+String(err&&err.message||err).slice(0,60),true);});return;}
       if(k==='unit'){B.unit=b.getAttribute('data-v');push();render();return;}
@@ -45836,6 +45899,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
     var f=FX();
     try{
       var all=(await f.get('forms'))||{};L.forms=all;
+      try{Object.keys(all).forEach(function(id){var d0=all[id];if(!d0||d0.st!=='open'||!d0.ar||!(Number(d0.due)>Date.now())||!window.__TR_FORM_AUTO__)return;var lk='trFxArSyncV573:'+id,la=0;try{la=Number(localStorage.getItem(lk))||0;}catch(_){}if(Date.now()-la<30*60000)return;try{localStorage.setItem(lk,String(Date.now()));}catch(_){}window.__TR_FORM_AUTO__(id).catch(function(){});});}catch(_){} // v573
       var ids=Object.keys(all);L.counts={};
       if(!pickForCopy)await Promise.all(ids.map(async function(id){if(all[id].st==='draft')return;try{var a=(await f.get('formAnswers/'+id))||{},au=(await f.get('formAud/'+id))||{};L.counts[id]=Object.keys(a).filter(function(u){return au[u];}).length;L.ansAll=L.ansAll||{};L.ansAll[id]=Object.keys(a).length;}catch(_){L.counts[id]=0;}}));
       paintList();
@@ -45896,6 +45960,7 @@ html body #screen-management #manage-pane-notice .trFxPplV561 .rep{flex:none;fon
         if(k==='close'){if(!window.confirm('「'+d.title+'」を今すぐ締め切りますか？\n締め切ると、まだの人は答えられなくなります（あとで再開できます）。'))return;await f.set('forms/'+id+'/st','closed');await f.set('forms/'+id+'/updatedAt',Date.now());}
         if(k==='reopen'){if(Date.now()>d.due){window.alert('期限が過ぎています。先に「修正」で期限を延ばしてください。');return;}await f.set('forms/'+id+'/st','open');await f.set('forms/'+id+'/updatedAt',Date.now());}
         if(k==='delete'){await deleteForm(id,d);}
+        if((k==='close'||k==='reopen'||k==='delete')&&d&&d.ar&&window.__TR_FORM_AUTO__)window.__TR_FORM_AUTO__(id).catch(function(){}); // v573: 締め切り・再開・削除で予約を直す
         openList();
       }catch(err){window.alert('できませんでした：'+String(err&&err.message||err).slice(0,80));}
     });
@@ -46549,6 +46614,22 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
 .trMsLog{margin-top:12px;border-top:1px solid #e2ddd0;padding-top:10px;font-size:13px}
 .trMsLogRow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid #eee}
 .trMsLogRow small{display:block;color:#777}
+</style>
+<style id="tr-forms-v573">
+#trFxBuildV557 .trFxEvRowV573{display:block;margin:12px 0 4px;padding:12px;border:1px solid #e2ddd0;border-radius:12px;background:#fff}
+#trFxBuildV557 .trFxEvRowV573>span{display:block;font-weight:800;font-size:14px;color:#222;writing-mode:horizontal-tb;margin-bottom:8px}
+#trFxBuildV557 .trFxEvRowV573 small{display:block;font-size:12px;color:#666;font-weight:600}
+#trFxBuildV557 .trFxEvRowV573 select{display:block;width:100%!important;max-width:none;min-height:44px;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 10px;font-size:15px;font-weight:700;background:#fff;color:#222}
+#trFxBuildV557 .trFxArV573{display:grid;gap:10px;margin-top:10px}
+#trFxBuildV557 .trFxArRowV573{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr) 44px;align-items:center;gap:6px;font-weight:800;font-size:14px;color:#222}
+#trFxBuildV557 .trFxArRowV573 select,#trFxBuildV557 .trFxArRowV573 input[type=time]{width:100%!important;min-width:0;min-height:44px;margin:0;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 6px;font-size:15px;font-weight:800;background:#fff;color:#222;box-sizing:border-box}
+#trFxBuildV557 .trFxArRowV573 .trFxXV557{width:44px;height:44px;margin:0}
+#trFxBuildV557 .trFxArRowV573 .w{grid-column:1/-1;font-size:13px;color:#444;font-weight:800}
+#trFxBuildV557 .trFxArRowV573 .w .ng{font-style:normal;color:#b3412e}
+#trFxBuildV557 .trFxAddV573{margin-top:10px;min-height:44px;padding:0 14px;border-radius:12px;border:1.5px dashed #b8a24a;background:#fffdf5;color:#6b5a10;font-weight:900}
+html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18)}
+html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573>span,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573>span,html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxArRowV573,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxArRowV573{color:#f2f2f2}
+html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxEvRowV573 small,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxEvRowV573 small,html[data-portal-personal-color="winter"] #trFxBuildV557 .trFxArRowV573 .w,html[data-portal-personal-color="matte"] #trFxBuildV557 .trFxArRowV573 .w{color:#cfd3d2}
 </style>
 </body>
 </html>
