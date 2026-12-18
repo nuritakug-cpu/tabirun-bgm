@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 from bs4 import BeautifulSoup
-from road_races import ROOTS, collect, extract, public_url, yr_dates
+from road_races import ROOTS, collect, extract, public_url, yr_dates, key
 from watch_aichi import merge_road_catalog, parse
 
 TODAY=date(2026,12,18)
@@ -48,6 +48,11 @@ class RoadTests(unittest.TestCase):
         <tr><td>10（日）</td><td>第3回ラグーナ蒲郡駅伝</td><td>蒲郡</td><td></td><td></td><td></td><td></td></tr>
         </table>'''.encode()
         self.assertEqual(parse(html_data.decode(),"nishimikawa",URL,2026)[0]["dates"],["2027-01-10"])
+    def test_canonical_municipal_titles(self):
+        self.assertEqual(key("12月17日 交通安全 第78回岡崎市民駅伝競走大会"),key("第78回岡崎市民駅伝競走大会"))
+        self.assertEqual(key("第48回新城マラソン大会:新城市"),key("第48回新城マラソン大会"))
+        pages={"https://www.inuyamahalf.com/":html('<title>開催概要 | 第46回読売犬山ハーフマラソン</title><h2>開催日</h2><p>2027年2月28日</p>')}
+        self.assertEqual(extract(next(iter(pages.values())), next(iter(pages)), "犬山市", TODAY)[0]["name"],"第46回読売犬山ハーフマラソン")
     def test_navigation_is_public(self):
         for target in ("http://127.0.0.1","http://host.jp:1234","https://user@host.jp","file:///secret","https://host.jp/a.pdf","https://host.jp:nope"):
             self.assertIsNone(public_url(URL,target))
