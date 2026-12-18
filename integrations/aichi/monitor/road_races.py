@@ -13,11 +13,11 @@ from bs4 import BeautifulSoup
 DIRECTORY = "https://www.pref.aichi.jp/site/userguide/link-citytown.html"
 SEEDS = (
  ("岡崎市", "https://www.city.okazaki.lg.jp/kanko/event/1009572/1014705.html"),
- ("大府市", "https://obuenyspoac.jimdofree.com/%E5%A4%A7%E4%BC%9A%E6%A1%88%E5%86%85/"),
- ("安城市", "https://www.city.anjo.aichi.jp/tanoshimu/sports/sportsshinkoukanrenjigyou/marasonekiden.html"),
+ ("大府市", "https://obusportsrikujo.jimdofree.com/"),
+ ("安城市", "https://www.city.anjo.aichi.jp/tanoshimu/sports/dennparkekidenn/42thdenparkekiden.html"),
  ("美浜町", "https://mihama-town-marathon.com/outline/"),
  ("名古屋市", "https://nagos-sports.city.nagoya.jp/event/15850/"),
- ("東浦町", "https://www.town.aichi-higashiura.lg.jp/kanko_bunka/event/15417.html"),
+ ("東浦町", "https://higarunwalk.com/"),
  ("蒲郡市", "https://gamariku.cloudfree.jp/"),
  ("武豊町", "https://www.town.taketoyo.lg.jp/kosodate/1001520/1002041/1002043/1004559.html"),
  ("知立市", "https://www.city.chiryu.aichi.jp/event/1573526538428.html"),
@@ -38,7 +38,7 @@ NO = re.compile(r"結果|完走証|ボランティア|交通規制|協賛|選手
 HUB = re.compile(r"イベント|カレンダー|スポーツ|大会情報|行事予定|広報|競技日程|大会案内")
 DATE = re.compile(r"(?<!\d)(?:(20\d\d)\s*[年./-]\s*|令和\s*(元|\d{1,2})\s*年\s*)?(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?(?!\d)")
 CONTEXT = re.compile(r"開催日(?:時|程)?|大会期日|期日|開催概要|開催予定|実施日|日時|開催します|に開催|に行います")
-REJECT_DATE = re.compile(r"締切|受付期間|募集期間|申込期間|エントリー期間|更新日|投稿日|会議|予備日|報道発表")
+REJECT_DATE = re.compile(r"締切|受付期間|募集期間|申込(?:み)?期間|エントリー期間|更新日|投稿日|会議|予備日|報道発表|放送|受付終了|から.*まで")
 PLACE = re.compile(r"(?:愛知県[^\s]{1,8}郡)?([ぁ-んァ-ヶ一-龠]{1,10}[市町村])")
 MUNICIPAL = re.compile(r"^[ぁ-んァ-ヶ一-龠]{1,9}[市町村]$")
 
@@ -50,7 +50,7 @@ def tx(node):
 
 def key(s):
     s = norm(s).casefold()
-    s = re.sub(r"令和(?:元|\d+)年|\(?20\d\d\)?年?|^交通安全|開催の?お知らせ.*|を開催します.*|開催のご案内.*", "", s)
+    s = re.sub(r"令和(?:元|\d+)年|\(?20\d\d\)?年?|^交通安全|開催の?お知らせ.*|を開催します.*|開催のご案内.*|開催要項$", "", s)
     return re.sub(r"[\W_]+", "", s)
 
 def yr_dates(s, today, allow_yearless=False):
@@ -165,23 +165,46 @@ def extract(doc, url, place, today, hint=""):
                 break
     heading = [tx(x) for x in area.select("h1, h2")[:14]]
     heading += [hint, tx(doc.title) if doc.title else ""]
+    if hint and RACE.search(hint) and not any(RACE.search(x) and key(hint)[:7] in key(x) for x in heading[:-2]):
+        heading.insert(0,hint)
     name = next((re.split(r"[｜|／]", h)[0] for h in heading if 5 <= len(h) < 140 and RACE.search(h) and not NO.search(h)), "")
     # A city portal or generic index without a named race is not a detail page.
     if not name or re.fullmatch(r"(?:市民)?(?:大会情報|駅伝大会|マラソン大会|愛知駅伝)",name) and not hint:
         return out
-    values = []
+    exact, nearby = set(), set()
     for node in area.select("p, li, div, dd, td, h2, h3, time"):
         line = tx(node)
-        if len(line) < 6 or len(line) > 160 or REJECT_DATE.search(line):
+        if len(line) < 5 or len(line) > 320 or REJECT_DATE.search(line):
             continue
         prev = node.find_previous_sibling()
         label = tx(prev) if prev else ""
-        if REJECT_DATE.search(label) and not CONTEXT.search(line):
+        field = re.sub(r"[\s▼■※:：]", "", label)
+        explicit_label = re.fullmatch(r"(?:大会)?(?:開催日|開催日時|開催日程|期日|日時|実施日)",field)
+        explicit_line = re.match(r"^[\s▼■]*(?:大会)?(?:開催日(?:時|程)?|期日|日時|実施日)[\s:：]",line)
+        if REJECT_DATE.search(label) and not explicit_line:
             continue
-        if CONTEXT.search(line) or (len(label) <= 22 and CONTEXT.search(label)):
-            values.extend(yr_dates(line, today))
-    if len(set(values)) == 1:
-        out.append(record(name, values[0], place, url, True))
+        if explicit_line or explicit_label:
+            exact.update(yr_dates(line, today))
+        elif CONTEXT.search(line) and (key(name)[:8] in key(line) or line.startswith(("開催","大会期日"))):
+            nearby.update(yr_dates(line, today))
+            # An explicit edition year elsewhere on this same sentence may precede the date.
+            current_year = re.search(r"(?:本年|今年|令和|西暦)(20\d{2})年",line)
+            if current_year and not list(yr_dates(line,today)):
+                for m in DATE.finditer(line):
+                    if not m[1] and not m[2]:
+                        nearby.update(yr_dates(current_year[1]+"年"+m[0],today))
+    values = exact or nearby
+    if len(values) == 1:
+        out.append(record(name, next(iter(values)), place, url, True))
+    # Assocation fixture: an explicit shortened year immediately after an event
+    # name on one line. Do not infer a year from a bare month/day in an archive.
+    for node in area.select("p, li, tr, h2, h3"):
+        line=tx(node)
+        m=re.match(r"^(.{5,70}?(?:駅伝(?:大会)?|マラソン(?:大会)?))\s+(2[4-9]|3[0-9])年(\d{1,2}月\d{1,2}日)",line)
+        if m and not NO.search(m[1]):
+            dates=list(yr_dates("20"+m[2]+"年"+m[3],today))
+            if dates:
+                out.append(record(m[1],dates[0],place,url,True))
     return out
 
 def candidates(doc, today, municipality):
@@ -214,8 +237,13 @@ def collect(today, fetch_page=soup, roots_override=None, seeds=SEEDS, discovery=
         for hub in hubs[:3]:
             try:
                 page = fetch_page(hub)
-                detected, unused = discovered_links(page, hub)
+                detected, secondary = discovered_links(page, hub, municipal)
                 links.update(detected)
+                if not detected and secondary:
+                    next_hub = next((x for x in secondary if x not in (url,hub) and x not in hubs[:3]), "")
+                    if next_hub:
+                        nested, unused = discovered_links(fetch_page(next_hub), next_hub)
+                        links.update(nested)
                 found.extend(extract(page, hub, place, today))
             except (OSError, ValueError) as ex:
                 warnings.append(type(ex).__name__)
