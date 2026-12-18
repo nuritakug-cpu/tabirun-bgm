@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v572 | 2026-12-18 | Parent v571。Rules v572・通知サーバー v4 と組。会員の状態（在籍・継続・休会・退会）：管理画面の設定「会員の状態」で開発者・管理者が1人ずつ変える。退会は参加の承認（memberAccess の active）を false にするだけで、プロフィール・記録・家族のつながりは消さない（在籍に戻せばそのまま使える）。在籍・継続・休会は今までどおり使える。同じ人の別の端末もまとめて変える。変更の記録を残し、1つ戻すことができる。自分自身・開発者は変えられない。管理者を変えられるのは開発者だけで、退会にすると管理者の権限も外す。前からある「退会の処理（開発者）」は「登録を完全に消す（開発者）」に名前を変えた（中身は同じ）。 -->
 <!-- TOP RUN PORTAL v571 | 2026-12-17 | Parent v570。Rules v571 と組。プロフィールの写真とカバーをくっきりさせる：写真を設定・変更したときに、プロフィールを開いたとき用の大きい丸（720px）と、カバーの大きい版（1600×640）を保存する。一覧の小さいアイコンは今までどおり（通信量は増やさない）。大きい版はプロフィールを開いたときだけ読み、端末に保存。前の版で設定した写真は、設定し直すとくっきりする。 -->
 <!-- TOP RUN PORTAL v570 | 2026-12-17 | Parent v569。Rules v570 と組。練習日誌：メニューを1行ずつ「種目と距離」にして全員同じ形で記録（読めなかった書き方も距離の行にする）。メニューの結果（全部できた／ペースや変化を変えた／途中でやめた／別のメニュー）・設定タイム（速かった／設定どおり／遅れた）と実際のタイム（任意）・合計距離（メニュー＋メニュー以外＋自主練の1つの数字）・体調の質問を追加。前の日の入れ忘れを、まだ入れていない選手だけにホームで知らせる。 -->
 <!-- TOP RUN PORTAL v569 | 2026-12-16 | Parent v568。Rules v567・受付係 v6 のまま。通知サーバー v3 と組で使う：チャット・お知らせ・アンケートの通知を、4台ずつに分けた送信として最初に全部同時に出す（送った人がすぐアプリを閉じても、後ろの人に届かなくなることを防ぐ）。通知サーバーが v2 のままなら今までどおり順番に送る。 -->
@@ -7802,7 +7803,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v571</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v572</b></div>
   </div>
 </div>
 
@@ -8098,7 +8099,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v571</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v572</b></div>
   </div>
 </div>
 
@@ -21778,6 +21779,66 @@ if(new URLSearchParams(location.search).get('commonPilot')!=='1'){
         out.push({uid,profileId:a.profileId,id:a.profileId,name,reg:String(reqs[uid]?.displayName||'').trim(),at:Number(a.approvedAt)||Number(reqs[uid]?.requestedAt)||0});
       }
       return out;
+    };
+
+    // v572: 会員の状態（在籍・継続・休会・退会）。Rules v572。
+    //   退会 ＝ 参加の承認（memberAccess の active）を false にするだけ。プロフィール・記録・家族のつながりは消さない。復帰は true に戻す。
+    //   在籍・継続・休会は今までどおり使える（active は true のまま。状態の表示と記録だけ）。
+    //   同じ人（同じ profileId）の別の端末もまとめて変える。変えた記録は memberStatusLog に残す。
+    const msStaff=()=>gate.roleVerified===true&&['developer','admin'].includes(gate.role)&&auth.currentUser?.uid===gate.uid;
+    const MS_OK=['on','cont','pause','left'];
+    gate.memberStatusList=async()=>{
+      if(!msStaff())throw Error('開発者・管理者の権限が必要です');
+      const rd=p=>dbMod.get(ref(p)).then(x=>x.val()||{});
+      const [ac,rq,nb,st]=await Promise.all([rd('memberAccess'),rd('memberRequests').catch(()=>({})),rd('nameBook').catch(()=>({})),rd('memberStatus').catch(()=>null)]);
+      const byPid={};
+      for(const [uid,a] of Object.entries(ac)){
+        if(!/^[A-Za-z0-9_-]{6,128}$/.test(uid)||!a||typeof a.profileId!=='string'||!a.profileId)continue;
+        const p=byPid[a.profileId]||(byPid[a.profileId]={profileId:a.profileId,uids:[],name:'',active:false,st:'',at:0,by:'',note:''});
+        p.uids.push(uid);if(a.active===true)p.active=true;
+        const nm=String(nb[uid]?.displayName||rq[uid]?.displayName||'').trim().slice(0,24);if(nm&&!p.name)p.name=nm;
+        const s1=st&&st[uid];if(s1&&MS_OK.includes(s1.st)&&Number(s1.at)>=p.at){p.st=s1.st;p.at=Number(s1.at)||0;p.by=String(s1.by||'');p.note=String(s1.note||'');}
+      }
+      const out=Object.values(byPid).map(p=>{if(!p.st)p.st=p.active?'on':'left';p.uid=p.uids.find(u=>ac[u]?.active===true)||p.uids[0];if(!p.name)p.name='名前不明';return p;});
+      return {list:out,statusReadable:st!==null};
+    };
+    gate.memberStatusLog=async(uids)=>{
+      if(!msStaff())throw Error('開発者・管理者の権限が必要です');
+      const rows=[];
+      for(const u of (uids||[]).slice(0,8)){const v=(await dbMod.get(ref('memberStatusLog/'+u))).val()||{};for(const [id,r] of Object.entries(v))if(r&&MS_OK.includes(r.to))rows.push({id,uid:u,...r});}
+      const seen=new Set();return rows.sort((a,b)=>b.at-a.at).filter(r=>{const k=r.at+':'+r.to;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,30);
+    };
+    gate.memberRoleOf=async(uid)=>{try{return (await dbMod.get(dbMod.ref(db,'portalRoles/'+uid+'/role'))).val()||'';}catch(_){return '?';}};
+    gate.memberStatusSet=async(person,to,note)=>{
+      if(!msStaff())throw Error('開発者・管理者の権限が必要です');
+      if(!MS_OK.includes(to))throw Error('状態を選んでください');
+      const uids=(person?.uids||[]).filter(u=>/^[A-Za-z0-9_-]{6,128}$/.test(u));
+      if(!uids.length)throw Error('対象を確認できません');
+      if(uids.includes(gate.uid))throw Error('自分自身の状態は変えられません（ほかの管理者に頼んでください）');
+      note=String(note||'').trim().slice(0,60);
+      const now=Date.now(),u={},from=MS_OK.includes(person.st)?person.st:'on';
+      for(const uid of uids){
+        const role=await gate.memberRoleOf(uid);
+        if(role==='developer')throw Error('開発者の状態は変えられません');
+        if(role==='admin'&&gate.role!=='developer')throw Error('管理者の状態を変えられるのは開発者だけです');
+        const a=(await dbMod.get(ref('memberAccess/'+uid))).val();
+        if(!a||a.profileId!==person.profileId)throw Error('承認の記録が変わっています。開き直してください');
+        const active=to!=='left';
+        if(a.active!==active)u['memberAccess/'+uid]={profileId:a.profileId,active,approvedAt:Number(a.approvedAt)||now,approvedBy:gate.uid};
+        u['memberStatus/'+uid]=Object.assign({st:to,at:now,by:gate.uid},note?{note}:{});
+        u['memberLeft/'+uid]=to==='left'?true:null;
+        u['memberStatusLog/'+uid+'/l'+now.toString(36)+Math.random().toString(36).slice(2,8)]=Object.assign({from,to,at:now,by:gate.uid},note?{note}:{});
+        if(to==='left'&&role==='admin')u['__role:'+uid]=true;
+      }
+      const rel={},abs={};
+      for(const [k,v] of Object.entries(u)){if(k.startsWith('__role:'))abs['portalRoles/'+k.slice(7)]=null;else rel[root+'/'+k]=v;}
+      await dbMod.update(dbMod.ref(db),Object.assign(rel,abs));
+      // 保存できたかを読み直して確かめる（確かめられたときだけ成功を出す）
+      for(const uid of uids){
+        const [a2,s2]=await Promise.all([dbMod.get(ref('memberAccess/'+uid)),dbMod.get(ref('memberStatus/'+uid))]);
+        if(a2.val()?.active!==(to!=='left')||s2.val()?.st!==to)throw Error('保存の確認ができませんでした。通信を確かめて開き直してください');
+      }
+      return {to,uids:uids.length,from};
     };
     gate.approveMemberApprovalRequest=async uid=>{
       if(!isDeveloper())throw Error('開発者の権限が必要です');
@@ -46347,6 +46408,147 @@ html:is([data-portal-personal-color="winter"],[data-portal-personal-color="matte
 .trWz570KmIn{display:flex;align-items:center;gap:6px;font-weight:800}
 .trWz570KmIn input{width:4.5em;height:44px;border:0;border-radius:10px;text-align:right;padding:0 8px;font-size:20px;font-weight:900;color:#222}
 .trWzChip[disabled],.trWzBig[disabled]{opacity:.45}
+</style>
+
+<script id="tr-v572-member-status">
+/* v572: 管理画面の設定「会員の状態」。在籍・継続・休会・退会を1人ずつ変える。開発者・管理者。
+   退会＝PORTALの中を見られなくする（プロフィール・記録・家族のつながりは残す）。復帰はいつでも「在籍」に戻すだけ。 */
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const g=()=>window.__TR_PORTAL_SYNC__;
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nk=v=>String(v||'').normalize('NFKC').replace(/[\s\u3000]/g,'');
+  const ST={on:'在籍',cont:'継続',pause:'休会',left:'退会'};
+  const DESC={on:'今までどおり使えます',cont:'卒団後も参加する人。今までどおり使えます',pause:'一時的に休む人。今のところ今までどおり使えます',left:'PORTALの中を見られなくなります。プロフィール・記録・家族のつながりは残り、「在籍」に戻せばそのまま使えます'};
+  let D=null,F={st:'',gr:'',q:''},busy=false,last=null;
+  const say=t=>{const p=$('trMsState');if(p)p.textContent=t;};
+  function mount(){
+    const body=document.querySelector('#screen-management-settings .portalScreenBody');if(!body)return;
+    let sec=$('trMsSection');
+    if(!sec){
+      sec=document.createElement('section');sec.id='trMsSection';sec.className='portalManagementSettingsSection';sec.hidden=true;
+      sec.innerHTML='<div class="portalPanelHead"><small>MEMBERS</small><b>会員の状態</b></div>'+
+        '<details class="portalManageAccessDisclosure" id="trMsDetails"><summary>在籍・継続・休会・退会を変える</summary><div class="portalIdentityLinkBody">'+
+        '<div class="trMsChips" id="trMsFilter"></div>'+
+        '<div class="trMsBar"><input type="search" id="trMsSearch" placeholder="名前で探す" autocomplete="off"><select id="trMsGrade" aria-label="学年"><option value="">学年すべて</option><option value="3">3年</option><option value="2">2年</option><option value="1">1年</option><option value="x">学年なし</option></select></div>'+
+        '<div id="trMsList"></div><p id="trMsState" role="status" aria-live="polite"></p></div></details>';
+      const wd=$('trWdSection');if(wd&&wd.parentNode===body)body.insertBefore(sec,wd);else body.appendChild(sec);
+      $('trMsDetails').addEventListener('toggle',()=>{if($('trMsDetails').open)void load();});
+      $('trMsSearch').addEventListener('input',()=>{F.q=$('trMsSearch').value;render();});
+      $('trMsGrade').addEventListener('change',()=>{F.gr=$('trMsGrade').value;render();});
+      sec.addEventListener('click',onClick);
+    }
+    const G=g();sec.hidden=!(G?.roleVerified===true&&['developer','admin'].includes(G.role));
+    // 前からある「退会の処理（開発者）」は、すべてを消す操作なので名前を変える
+    const wh=document.querySelector('#trWdSection .portalPanelHead b');if(wh&&wh.textContent!=='登録を完全に消す（開発者）')wh.textContent='登録を完全に消す（開発者）';
+    const ws=document.querySelector('#trWdDetails>summary');if(ws&&ws.textContent!=='完全に消す人を選ぶ')ws.textContent='完全に消す人を選ぶ';
+  }
+  async function load(){
+    if(busy)return;busy=true;
+    try{
+      say('読み込んでいます…');
+      const G=g(),r=await G.memberStatusList();
+      let roster={};try{await G.loadClubRoster(true);roster=G.clubRoster||{};}catch(_){}
+      try{await G.loadClubBasicProfiles(r.list.map(p=>({uid:p.uid})));}catch(_){}
+      r.list.forEach(p=>{const bp=G.clubProfileCache?.[p.uid]||{};p.grade=String(bp.grade||'');p.roles=String(roster[p.uid]?.roleCodes||'');p.me=p.uids.includes(G.uid);});
+      D=r;say(r.statusReadable?'':'Rules v572 がまだ公開されていないため、状態は「承認あり＝在籍／なし＝退会」で表示しています。変更はできません。');render();
+    }catch(e){say('読み込めませんでした：'+String(e?.message||e).slice(0,100));}
+    finally{busy=false;}
+  }
+  const LAB={athlete:'選手',instructor:'指導者',coach:'コーチ',representative:'代表',vice:'副代表',officer:'役員',parent:'保護者'};
+  function counts(){const c={'':0,on:0,cont:0,pause:0,left:0};(D?.list||[]).forEach(p=>{c['']++;c[p.st]++;});return c;}
+  function render(){
+    const box=$('trMsList'),fb=$('trMsFilter');if(!box||!D)return;
+    const c=counts();
+    fb.innerHTML=[['','すべて'],['on','在籍'],['cont','継続'],['pause','休会'],['left','退会']].map(([k,l])=>'<button type="button" class="trMsChip'+(F.st===k?' on':'')+'" data-ms-f="'+k+'">'+l+' <b>'+c[k]+'</b></button>').join('');
+    const q=nk(F.q);
+    const rows=D.list.filter(p=>(!F.st||p.st===F.st)&&(!q||nk(p.name).includes(q))&&(!F.gr||(F.gr==='x'?!/^[123]$/.test(p.grade):p.grade===F.gr)))
+      .sort((a,b)=>(b.grade||'0').localeCompare(a.grade||'0')||String(a.name).localeCompare(String(b.name),'ja'));
+    box.innerHTML=rows.map(p=>{
+      const roles=p.roles.split(',').filter(Boolean).map(x=>LAB[x]||'').filter(Boolean).join('・');
+      return '<button type="button" class="trMsRow" data-ms-pid="'+esc(p.profileId)+'"><span class="trMsName"><b>'+esc(p.name)+'</b><small>'+esc([/^[123]$/.test(p.grade)?p.grade+'年':'',roles].filter(Boolean).join('・')||'　')+'</small></span><span class="trMsBadge st-'+p.st+'">'+ST[p.st]+'</span></button>';
+    }).join('')||'<p class="trMsEmpty">あてはまる人がいません。</p>';
+  }
+  function openSheet(p){
+    document.getElementById('trMsSheet')?.remove();
+    const o=document.createElement('div');o.id='trMsSheet';o.setAttribute('role','dialog');o.setAttribute('aria-label',p.name+'さんの状態');
+    o.innerHTML='<div class="trMsCard"><div class="trMsHead"><b>'+esc(p.name)+'</b><button type="button" data-ms-close aria-label="閉じる">×</button></div>'+
+      '<p class="trMsNow">いまの状態：<span class="trMsBadge st-'+p.st+'">'+ST[p.st]+'</span></p>'+
+      (p.me?'<p class="trMsWarn">自分自身の状態は変えられません。</p>':
+      '<div class="trMsPick">'+Object.keys(ST).map(k=>'<button type="button" class="trMsOpt'+(k===p.st?' cur':'')+'" data-ms-to="'+k+'"'+(k===p.st?' disabled':'')+'><b>'+ST[k]+'</b><small>'+esc(DESC[k])+'</small></button>').join('')+'</div>'+
+      '<label class="trMsNote">メモ（任意・60文字まで）<input type="text" id="trMsNote" maxlength="60" placeholder="例：2027年3月 卒団"></label>')+
+      '<div class="trMsLog"><b>変更の記録</b><div id="trMsLogList">読み込んでいます…</div></div></div>';
+    document.body.appendChild(o);
+    o.addEventListener('click',async e=>{
+      if(e.target===o||e.target.closest('[data-ms-close]')){o.remove();return;}
+      const b=e.target.closest('[data-ms-to]');if(!b||b.disabled)return;
+      const to=b.dataset.msTo,note=$('trMsNote')?.value||'';
+      const msg=p.name+' さんを「'+ST[p.st]+'」から「'+ST[to]+'」に変えます。\n'+(to==='left'?'PORTALの中を見られなくなります（記録・プロフィールは残ります）。\n':p.st==='left'?'PORTALをもう一度使えるようになります。\n':'使える範囲は変わりません。\n')+'よろしいですか？';
+      if(!confirm(msg))return;
+      o.querySelectorAll('button').forEach(x=>x.disabled=true);
+      try{
+        const r=await g().memberStatusSet(p,to,note);
+        last={p,from:r.from,to};
+        p.st=to;render();o.remove();
+        say('✓ '+p.name+' さんを「'+ST[to]+'」にしました。');showUndo();
+      }catch(err){const m=String(err?.code||err?.message||err);alert('変えられませんでした：'+(/permission/i.test(m)?'この人の状態は変えられません（管理者・開発者の状態は開発者だけが変えられます。Rules v572 が公開されているかも確かめてください）':m.slice(0,120)));o.querySelectorAll('button').forEach(x=>x.disabled=false);}
+    });
+    g().memberStatusLog(p.uids).then(rows=>{const l=$('trMsLogList');if(!l)return;
+      const nb=g().nameBookRaw||{};
+      l.innerHTML=rows.length?rows.map(r=>{const d=new Date(r.at);return '<div class="trMsLogRow"><span>'+(d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate())+'</span><span>'+ST[r.from]+' → <b>'+ST[r.to]+'</b>'+(r.note?'<small>'+esc(r.note)+'</small>':'')+'</span><span>'+esc(String(nb[r.by]?.displayName||'').slice(0,12))+'</span></div>';}).join(''):'<small>まだありません</small>';
+    }).catch(()=>{const l=$('trMsLogList');if(l)l.innerHTML='<small>読めませんでした</small>';});
+  }
+  function showUndo(){
+    const st=$('trMsState');if(!st||!last)return;
+    const b=document.createElement('button');b.type='button';b.className='trMsUndo';b.textContent='1つ戻す（「'+ST[last.from]+'」に戻す）';b.dataset.msUndo='1';st.appendChild(document.createTextNode(' '));st.appendChild(b);
+  }
+  async function onClick(e){
+    const f=e.target.closest('[data-ms-f]');if(f){F.st=f.dataset.msF;render();return;}
+    const r=e.target.closest('[data-ms-pid]');if(r){const p=D?.list.find(x=>x.profileId===r.dataset.msPid);if(p){if(!D.statusReadable){alert('Rules v572 を公開してから使えます。');return;}openSheet(p);}return;}
+    if(e.target.closest('[data-ms-undo]')&&last){
+      const {p,from}=last;if(!confirm(p.name+' さんを「'+ST[from]+'」に戻します。よろしいですか？'))return;
+      try{const x=await g().memberStatusSet(p,from,'1つ戻す');p.st=from;last=null;render();say('✓ '+p.name+' さんを「'+ST[from]+'」に戻しました。');}
+      catch(err){say('戻せませんでした：'+String(err?.message||err).slice(0,120));}
+    }
+  }
+  function tick(){mount();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
+  window.addEventListener('tr-portal-authorized',tick);
+  let n=0;const iv=setInterval(()=>{tick();if(++n>60)clearInterval(iv);},1000);
+})();
+</script>
+<style id="tr-v572-member-status-css">
+.trMsChips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.trMsChip{min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid #d6d0c0;background:#fff;color:#222;font-weight:800;font-size:13px}
+.trMsChip b{margin-left:3px}.trMsChip.on{background:#2f3534;color:#fff;border-color:#2f3534}
+.trMsBar{display:flex;gap:8px;margin-bottom:10px}
+.trMsBar input{flex:1;min-width:0;height:44px;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 10px;font-size:15px}
+.trMsBar select{height:44px;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 6px;font-size:14px;font-weight:700;background:#fff;color:#222}
+.trMsRow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:8px 12px;margin:0 0 6px;border:1px solid #e2ddd0;border-radius:12px;background:#fff;text-align:left;color:#222}
+.trMsName{min-width:0}.trMsName b{display:block;font-size:15px}.trMsName small{display:block;font-size:12px;color:#777;font-weight:700}
+.trMsBadge{flex:none;display:inline-block;min-width:44px;text-align:center;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900}
+.trMsBadge.st-on{background:#e3f1e7;color:#1f6b3a}.trMsBadge.st-cont{background:#e4edf8;color:#1d4f86}
+.trMsBadge.st-pause{background:#fbf0d8;color:#7a5a06}.trMsBadge.st-left{background:#ececec;color:#555}
+.trMsEmpty{font-size:13px;color:#666}
+#trMsState{font-size:13px;line-height:1.7;white-space:pre-line}
+.trMsUndo{min-height:40px;margin-top:6px;padding:0 12px;border-radius:10px;border:1.5px solid #2f3534;background:#fff;color:#222;font-weight:800}
+#trMsSheet{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.trMsCard{width:min(520px,100%);max-height:88vh;overflow:auto;background:#f7f5ef;color:#222;border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.trMsHead{display:flex;justify-content:space-between;align-items:center}.trMsHead b{font-size:19px}
+.trMsHead button{width:44px;height:44px;border:0;border-radius:12px;background:#e8e4da;font-size:20px;color:#222}
+.trMsNow{font-weight:800;margin:8px 0 12px}
+.trMsPick{display:grid;gap:8px}
+.trMsOpt{text-align:left;min-height:56px;padding:10px 14px;border:1.5px solid #d6d0c0;border-radius:14px;background:#fff;color:#222}
+.trMsOpt b{display:block;font-size:16px}.trMsOpt small{display:block;font-size:12px;color:#666;font-weight:600;line-height:1.5;margin-top:2px}
+.trMsOpt.cur{opacity:.5}
+.trMsOpt[data-ms-to="left"]:not(.cur){border-color:#c9a3a3}
+.trMsNote{display:block;font-size:13px;font-weight:800;margin:12px 0}
+.trMsNote input{display:block;width:100%;box-sizing:border-box;height:44px;margin-top:4px;border:1.5px solid #d6d0c0;border-radius:10px;padding:0 10px;font-size:15px}
+.trMsWarn{font-weight:800;color:#8a3a3a}
+.trMsLog{margin-top:12px;border-top:1px solid #e2ddd0;padding-top:10px;font-size:13px}
+.trMsLogRow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid #eee}
+.trMsLogRow small{display:block;color:#777}
 </style>
 </body>
 </html>
