@@ -29,10 +29,11 @@ function importAichiRoadCalendar() {
     const count = tab.getLastRow() - 1;
     const keys = new Set(count ? tab.getRange(2,1,count,1).getDisplayValues().map(r => r[0]) : []);
     const rows = [];
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
     for (const e of catalog.events) {
       const dates = Array.isArray(e.dates) ? e.dates : [];
       if (e.source !== 'road_official' || e.verification !== 'official' ||
-          e.listingState !== 'active' || dates.length !== 1 ||
+          e.listingState !== 'active' || dates.length !== 1 || dates[0] < today ||
           !/^\d{4}-\d{2}-\d{2}$/.test(dates[0]) || !/^https?:\/\//i.test(e.sourceUrl || '') ||
           !/^[a-f0-9]{20}$/.test(e.id || '') || keys.has(e.id)) continue;
       const safe = v => String(v || '').replace(/^[=+@-]/, m => "'" + m);
