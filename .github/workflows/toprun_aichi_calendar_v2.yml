@@ -1,0 +1,83 @@
+name: TOP RUN Aichi calendar v2
+on:
+  push:
+    branches: [main]
+    paths:
+      - "integrations/aichi/monitor/**"
+      - ".github/workflows/toprun_aichi_calendar_v2.yml"
+  pull_request:
+    paths:
+      - "integrations/aichi/**"
+      - ".github/workflows/toprun_aichi_calendar_v2.yml"
+  schedule:
+    - cron: "37 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toprun-aichi-calendar-v2-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install beautifulsoup4==4.12.3
+      - run: python -m unittest discover -s integrations/aichi/monitor -v
+      - name: Live source pilot, no publication
+        if: github.event_name == 'pull_request'
+        run: |
+          python integrations/aichi/monitor/watch_aichi.py --pilot --skip-documents --output "$RUNNER_TEMP/aichi-road-pilot"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          cat=json.loads((Path(os.environ["RUNNER_TEMP"])/"aichi-road-pilot/aichi_catalog.json").read_text())
+          for k,v in cat["sourceStatus"].items():
+              if k.startswith("organizer:"):
+                  print(k, v["ok"], v["events"])
+          hits=[(r["dates"],r["name"]) for r in cat["events"] if r.get("verification")=="official"]
+          print(*hits,sep="\n")
+          assert any("駅伝" in name for dates,name in hits), "No organizer-confirmed ekiden in live pilot"
+          assert any("マラソン" in name for dates,name in hits), "No organizer-confirmed road race in live pilot"
+          PY
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install beautifulsoup4==4.12.3
+      - name: Generate and save latest public catalog
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            # Regenerate from the newest catalog on concurrent pushes; never force push.
+            git switch --detach origin/main
+            python integrations/aichi/monitor/watch_aichi.py --skip-documents
+            git add integrations/aichi/data/aichi_catalog.json integrations/aichi/data/aichi_changes.json
+            git diff --cached --quiet && exit 0
+            git commit -m "chore: refresh public Aichi athletics and road calendar"
+            git push origin HEAD:main && exit 0
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt*5))"; fi
+          done
+          exit 1

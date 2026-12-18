@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Read-only Aichi athletics metadata watcher; never publishes athlete personal data."""
-import hashlib,json,re
+import argparse,hashlib,json,re
+from collections import defaultdict
+from road_races import collect as collect_roads, key as road_key, SEEDS
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from urllib.parse import urljoin,urlparse
@@ -45,6 +47,7 @@ def parse(raw,key,url,year=2026):
  month=None;out=[];seen={}
  for tr in soup.find_all("tr"):
   # Monthly headings often sit outside the schedule table.
+  year_heading=tr.find_previous(string=lambda v: bool(re.fullmatch(r"\s*20\d{2}\s*年\s*",str(v or ""))))
   heading=tr.find_previous(string=lambda v: bool(re.fullmatch(r"\s*(?:1[0-2]|[1-9])\s*月\s*",str(v or ""))))
   if heading:month=int(re.search(r"(1[0-2]|[1-9])\s*月",str(heading)).group(1))
   cells=tr.find_all(["td","th"],recursive=False)
@@ -55,7 +58,8 @@ def parse(raw,key,url,year=2026):
    continue
   if len(cells)<7:continue
   name,place=txt(cells[1]).strip(),txt(cells[2]).strip()
-  dates=parse_dates(txt(cells[0]),month,year)
+  actual_year = int(re.search(r"20\d{2}",str(year_heading)).group()) - (1 if month and month<=3 else 0) if year_heading else year
+  dates=parse_dates(txt(cells[0]),month,actual_year)
   if not name or not place or not dates or len(name)>220 or len(place)>100:continue
   base=uid(key,str(year),name);dup=seen.get(base,0);seen[base]=dup+1
   eid=base if not dup else uid(base,str(dup))
@@ -116,10 +120,49 @@ def diff(current,old,oldhash,hashes,stamp):
    changes.append({"type":"event_not_found","eventId":eid,"name":e["name"],"at":stamp})
  return changes
 
-def run():
+def merge_road_catalog(athletics, roads, old):
+ # One edition may appear on several calendars. Require date and name for automatic
+ # duplicate merging; preserve distinct races on the same day. Prefer organizer facts.
+ official={(e["dates"][0],road_key(e["name"])) for e in athletics if e["dates"]}
+ best={}
+ def ordered(e):
+  return (e.get("verification")!="official", e.get("listingState")=="not_found")
+ current=list(roads)
+ # During partial coverage, keep old entries but explicitly flag them as not reverified.
+ known={(road_key(e["name"]), e["dates"][0], e["venue"]) for e in roads}
+ confirmed_editions={(road_key(e["name"]), e["venue"], e["dates"][0][:4]) for e in roads if e["verification"]=="official"}
+ for e in old:
+  if not e.get("source","").startswith("road_"):
+   continue
+  nm=road_key(e["name"]); dy=e["dates"][0]; where=e["venue"]
+  if (nm,dy,where) not in known and (nm,where,dy[:4]) not in confirmed_editions:
+   current.append(dict(e,listingState="not_found"))
+ grouped=defaultdict(set)
+ for e in current:
+  if e.get("verification")=="official" and e.get("listingState")=="active":
+   grouped[road_key(e["name"]),e["venue"],e["dates"][0][:4]].add(e["dates"][0])
+ for e in sorted(current,key=ordered):
+  nm=road_key(e["name"]); day=e["dates"][0]; loc=e["venue"]
+  k=(nm,day,loc)
+  if k in best or (day,nm) in official:
+   continue
+  edition=grouped.get((nm,loc,day[:4]),set())
+  if e.get("verification")=="candidate" and edition:
+   continue
+  if len(edition)>1:
+   e=dict(e,verification="conflict")
+  best[k]=dict(e,id=uid("road",*k))
+ return athletics+list(best.values())
+
+
+def run(output=None, skip_documents=False, pilot=False):
+ global DATA
+ original=DATA
+ DATA=output or original
  now=datetime.now(JST);stamp=now.isoformat(timespec="seconds")
  oldfile=DATA/"aichi_catalog.json"
- old=json.loads(oldfile.read_text("utf-8")) if oldfile.exists() else {"events":[],"documentHashes":{}}
+ baseline=oldfile if oldfile.exists() else original/"aichi_catalog.json"
+ old=json.loads(baseline.read_text("utf-8")) if baseline.exists() else {"events":[],"documentHashes":{}}
  events=[];errors=[];status={};ok=set()
  for key,url in SOURCES.items():
   try:
@@ -133,18 +176,26 @@ def run():
   except Exception as ex:
    msg=f"{key}: {type(ex).__name__} {str(ex)[:120]}";errors.append(msg)
    status[key]={"ok":False,"message":msg,"at":stamp}
- if not ok:raise RuntimeError("All official sources failed. Keep last published data.")
+ road, road_status, road_errors=collect_roads(
+  now.date(), roots_override={} if pilot else None, seeds=SEEDS[:6] if pilot else SEEDS)
+ for k,v in road_status.items():
+  status[k]=dict(v,at=stamp)
+ errors.extend(road_errors)
+ if not ok and not any(r["verification"]=="official" for r in road):
+  raise RuntimeError("No official sources recognized. Keep last published data.")
  newids={e["id"] for e in events}
  for e in old.get("events",[]):
+  if e.get("source","").startswith("road_"):continue
   if e["source"] not in ok:events.append(e)
   elif e["id"] not in newids:
    missing=dict(e)
    missing["listingState"]="not_found"
    missing["missingSince"]=missing.get("missingSince") or stamp
    events.append(missing)
+ events=merge_road_catalog(events,road,old.get("events",[]))
  events.sort(key=lambda e:(e["dates"][0] if e["dates"] else "9999",e["source"],e["name"]))
  hashes=dict(old.get("documentHashes",{}));nbytes=0;checks=0
- for e in events:
+ for e in ([] if skip_documents else events):
   if not e["dates"] or max(e["dates"])<(now.date()-timedelta(days=40)).isoformat() or min(e["dates"])>(now.date()+timedelta(days=160)).isoformat():continue
   for d in e["documents"]:
    u=d["url"]
@@ -159,7 +210,7 @@ def run():
     errors.append(f"Document check failed: {u} ({type(ex).__name__})")
  changes=diff(events,old.get("events",[]),old.get("documentHashes",{}),hashes,stamp)
  DATA.mkdir(parents=True,exist_ok=True)
- new={"schemaVersion":1,"checkedAt":stamp,"fiscalYear":2026,"sources":SOURCES,"sourceStatus":status,"events":events,"documentHashes":hashes,"errors":errors}
+ new={"schemaVersion":1,"checkedAt":stamp,"fiscalYear":now.year-(now.month<4),"sources":SOURCES,"sourceStatus":status,"events":events,"documentHashes":hashes,"errors":errors}
  oldfile.write_text(json.dumps(new,ensure_ascii=False,indent=2)+"\n","utf-8")
  histfile=DATA/"aichi_changes.json"
  history=json.loads(histfile.read_text("utf-8")) if histfile.exists() else {"changes":[]}
@@ -168,4 +219,11 @@ def run():
  print(f"Events: {len(events)}; changes: {len(changes)}; errors: {len(errors)}")
 
 if __name__=="__main__":
- run()
+ ap=argparse.ArgumentParser()
+ ap.add_argument("--output",type=Path)
+ ap.add_argument("--skip-documents",action="store_true")
+ ap.add_argument("--pilot",action="store_true",help="only a few organizer pages; requires separate output")
+ args=ap.parse_args()
+ if args.pilot and not args.output:
+  ap.error("--pilot requires --output")
+ run(args.output,args.skip_documents,args.pilot)
