@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v582 | 2026-12-19 | Parent v581。Rules v578 のまま（変更なし）。(1) チャット：見ている途中で別の所へ動く・揺れる不具合。受信し直す間に一度空にしていたため「開いた直後」と同じ扱いになり、未読の線へ飛んでいた→同じ人のままなら表示を残す。中身が同じときは描き直さない（写真・アイコン・カードの読み直しの揺れ）。描き直すときは読んでいる位置を保つ（iPhoneは自動で位置を保たないため）。ルームも同じ。(2) 予定の詳細：ほかの人の回答が届くたびに描き直して「参加する」の一覧が閉じていた→開いたままにし、同じ内容なら描き直さない。 -->
 <!-- TOP RUN PORTAL v581 | 2026-12-19 | Parent v580。Rules v578 のまま（変更なし）。見やすさの修正（6色すべて）：目標タイムのスライダー（文字が背景と同じ色で読めない所、ラップの区間名が切れる所）と、お知らせ（集金の「支払い済み（確認待ち）」の札、作成画面の＋ボタン・戻す/進む、削除・未回答数の赤、PREVIEWの見出しなど）。文字と背景の明るさの差を6色すべての画面で測り、足りない所だけ色を決め直した。 -->
 <!-- TOP RUN PORTAL v580 | 2026-12-19 | Parent v578（v579の内容を含む）。一覧サイトだけの候補は、大会名のリンク先（大会のページ）を直接開ける。Rules v578 のまま（変更なし）。大会を探すに申込サイト（RUNNET・スポーツエントリー）の情報を足した：大会公式ページが優先で、申込サイトの記載（申込期間・種目と出走条件・参加費・中学生）は「申込サイトの情報」として分けて表示。申込サイトだけの大会は「申込サイトだけ（主催者の公式ページは未確認）」。中学生は主催者の公式の判定を先に出し、公式が未確認のときだけ申込サイトの記載を（申込サイト）と付けて使う。CSVに申込サイトの列を追加。 -->
 <!-- TOP RUN PORTAL v578 | 2026-12-19 | Parent v577。REQUIRES Rules v578（v577＋予定の tour（永続大会ID）＋ tourLinks）。管理画面のイベントに「大会を探す」：共通の大会一覧（integrations/aichi/data/aichi_catalog.json、GitHubで毎日作成）をスマホで直接読み、検索・種別・中学生（部あり／参加可／対象外／未確認）で絞り込み。最終取得時刻・取得失敗・古い一覧を表示。管理者だけがクラブ予定に追加でき、追加は「参加検討中」（非公開・出欠受付前・出走受付なし・通知なし）。同じ大会は永続大会IDで1件だけ（tourLinks を「ないときだけ作る」）。似ている予定は「紐付け／別の大会／あとで」を選ぶ（自動で統合しない）。開催日のずれ・掲載終了は「要確認」と出すだけで、予定・集合時間・出欠・出走は変えない（今までのシート取り込みの日付変更リセットは通らない）。Googleシート「大会情報」の読込（読み取り専用の窓口 TOPRUNSHEETREAD、またはCSV）で、シートだけの大会を候補として確認・選んで追加。今の一覧のCSV出力（永続大会ID付き・数式にならない）。 -->
@@ -7811,7 +7812,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v581</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v582</b></div>
   </div>
 </div>
 
@@ -8107,7 +8108,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v581</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v582</b></div>
   </div>
 </div>
 
@@ -10482,7 +10483,13 @@ if(prefix==='home'){
     const box=$('detailScheduleEntries');
     box.classList.toggle('single',entries.length===1);
     $('scheduleDetailTitle').textContent=entries.length===1?(entries[0].kind==='practice'?'練習':'イベント'):(entries.length?'予定':'予定なし');
-    box.innerHTML=entries.length?portalProxyBarMarkup()+entries.map(detailEntryMarkup).join(''):'<div class="portalScheduleNone">この日の予定はありません。</div>';
+    const htmlV582=entries.length?portalProxyBarMarkup()+entries.map(detailEntryMarkup).join(''):'<div class="portalScheduleNone">この日の予定はありません。</div>';
+    // v582：ほかの人の回答が届くたびに描き直して、開いていた「参加する」の一覧が閉じていた
+    if(box.__trLastHtmlV582===htmlV582&&box.__trKeyV582===key)return;
+    const allD=[...box.querySelectorAll('details')];
+    const openV582=box.__trKeyV582===key?new Set(allD.filter(d=>d.open).map(d=>d.dataset.rosterKey||('i'+allD.indexOf(d)))):new Set();
+    box.innerHTML=htmlV582;box.__trLastHtmlV582=htmlV582;box.__trKeyV582=key;
+    if(openV582.size)[...box.querySelectorAll('details')].forEach((d,i)=>{if(openV582.has(d.dataset.rosterKey||('i'+i)))d.open=true;});
   }
   function openScheduleDetail(key){
     // 専用カレンダー内から開く場合は既存の戻る動作を維持。HOMEから開く場合のみ記憶。
@@ -11038,10 +11045,13 @@ if(prefix==='home'){
     const statusGate=window.__TR_PORTAL_SYNC__;
     if(statusGate && statusGate.loaded?.chat!==true){
       const reason=statusGate.errors?.chat;
+      // v582：同じ人のまま受信し直すときは、届くまで今の表示を残す（空にすると「開いた直後」と同じ扱いになり、未読の線や一番下へ飛んでいた）
+      if(!reason&&statusGate.uid&&box.__trUidV582===statusGate.uid&&box.querySelector('.msg[data-mid]')&&!chatScreen.classList.contains('hidden'))return;
+      box.__trLastHtmlV582='';
       box.innerHTML='<div class="portalEmpty" role="status">'+(reason?'チャットを受信できません。通信と利用承認を確認してください（'+esc(reason)+'）。':'チャットを受信中です。')+'</div>';
       return;
     }
-    box.innerHTML=rows.map(m=>{
+    const htmlV582=rows.map(m=>{
       const ts=Number(m.ts)||0;
       const d=new Date(ts);
       const dayKey=Number.isFinite(d.getTime())?`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`:'';
@@ -11058,11 +11068,17 @@ if(prefix==='home'){
         ${D?D.quote(m):''}${m.share&&window.trShareV563?window.trShareV563.card(m):'<p>'+(D?D.text(m):esc(m.text||''))+'</p>'}${portalChatReadMini(m)}
       </div>${D?D.reacts(m,isMyPortalChat(m)):''}`;
     }).join('');
-    try{window.trShareV563?.hydrate(box);}catch(_){}
+    // v582：同じ内容なら描き直さない（写真・アイコン・カードの読み直しで揺れていた）。変わったときは読んでいる位置を保つ
+    if(htmlV582!==box.__trLastHtmlV582){
+      const putV582=()=>{box.innerHTML=htmlV582;};
+      if(window.__trKeepChatPosV582)window.__trKeepChatPosV582(box,putV582);else putV582();
+      box.__trLastHtmlV582=htmlV582;box.__trUidV582=statusGate?.uid||'';
+      try{window.trShareV563?.hydrate(box);}catch(_){}
+    }
     const pcf=portalListFilterState.chat;
     const portalChatFiltered=!!pcf&&((pcf.mode==='day'&&!!pcf.day)||(pcf.mode==='month'&&!!pcf.month)||(pcf.mode==='range'&&!!(pcf.start||pcf.end)));
     window.__trCommonFilteredV469=portalChatFiltered; // v469
-    if(!rows.length&&portalChatFiltered)box.innerHTML='<div class="portalEmpty" role="status">この日付・期間のメッセージはありません。</div>';
+    if(!rows.length&&portalChatFiltered){box.innerHTML='<div class="portalEmpty" role="status">この日付・期間のメッセージはありません。</div>';box.__trLastHtmlV582='';}
     const portalChatNewest=rows.length?rows[rows.length-1].id:'';
     // v195: changing to 日付/月/期間 must show the filter/results at the top,
     // including before a date is entered. New live/receipt events must not jump to the bottom.
@@ -28472,7 +28488,7 @@ html[data-portal-personal-color="matte"] .trRoomMsg,html[data-portal-personal-co
     const receiptWarning=s.readErr?'<div class="trReadIssue" role="status">'+esc(s.readErr)+'</div>':'';
     if(!s.msgs.length){box.innerHTML=receiptWarning+'<div class="portalEmpty">まだメッセージはありません。</div>';return;}
     captureRoomUnreadBoundary(s.msgs,s.uid);
-    box.innerHTML=receiptWarning+msgsHtml(allV531,s.uid,s.openMembers||{});
+    {const putV582=()=>{box.innerHTML=receiptWarning+msgsHtml(allV531,s.uid,s.openMembers||{});};if(window.__trKeepChatPosV582)window.__trKeepChatPosV582(box,putV582);else putV582();}
     // v196: on entering an unread room, use its pre-open cursor, not the
     // updated readAt that the existing gateway writes when the room is opened.
     const newest=s.msgs[s.msgs.length-1].id;
@@ -47931,5 +47947,33 @@ html:is([data-portal-personal-color="original"],:not([data-portal-personal-color
 /* お知らせ画面の上のタブ：選んでいないタブは全体が薄くなるので、件数の札の赤を濃くして数字を読めるようにする */
 #screen-notices#screen-notices .trFxTabsV557 i{background:#8f1f14!important}
 </style>
+<script id="tr-v582-keep">
+/* v582：チャットを描き直すときに、読んでいる位置（画面の一番上に見えているメッセージ）を保つ。
+   iPhoneのSafariは、上の部分の高さが変わっても位置を自動で保たないため、描き直し・後から入る写真やカードで見ている所がずれていた。
+   一番下を見ている・開いた直後の位置合わせ中は、今までの仕組みに任せる（何もしない）。指で動かしたらすぐにやめる。通信なし。 */
+window.__trKeepChatPosV582=function(box,apply){
+  const m=document.querySelector('#screen-chat > main.chatMain');
+  let anc=null;
+  try{
+    const busy=!!window.__trChatOpeningV470?.()||!!window.__trChatFollowV469?.();
+    if(m&&m.offsetParent!==null&&!busy&&m.scrollHeight-m.scrollTop-m.clientHeight>=60){
+      const top=m.getBoundingClientRect().top;
+      for(const e of box.querySelectorAll('.msg[data-mid]')){const r=e.getBoundingClientRect();if(r.bottom>top+4){anc={id:e.dataset.mid,off:r.top-top};break;}}
+    }
+  }catch(_){anc=null;}
+  apply();
+  if(!anc)return;
+  const fix=()=>{try{const e=box.querySelector('.msg[data-mid="'+CSS.escape(anc.id)+'"]');if(!e)return;const d=e.getBoundingClientRect().top-m.getBoundingClientRect().top-anc.off;if(Math.abs(d)>1)m.scrollTop+=d;}catch(_){}};
+  fix();
+  let stop=false,ro=null;
+  const ev=['touchstart','wheel','mousedown','keydown'];
+  const end=()=>{if(stop)return;stop=true;try{ro&&ro.disconnect();}catch(_){}ev.forEach(t=>m.removeEventListener(t,end));};
+  ev.forEach(t=>m.addEventListener(t,end,{passive:true}));
+  if(window.ResizeObserver){ro=new ResizeObserver(()=>{if(!stop)fix();});ro.observe(box);}
+  requestAnimationFrame(()=>{if(!stop)fix();});
+  setTimeout(end,2500); // 後から入る写真・カード・アイコンの分まで見る
+};
+
+</script>
 </body>
 </html>
