@@ -30,6 +30,7 @@ SEEDS = (
  ("犬山市", "https://www.inuyamahalf.com/guideline/"),
  ("豊橋市", "https://honokuni-runner.com/outline.html"),
  ("みよし市", "https://nagoya-grampus.jp/news/hometown/2026/1026run92027.php"),
+ ("西尾市", "https://nishio-marathon.jp/"),  # v3: 回帰確認（にしおマラソンが候補止まりだった）
 )
 ROOTS = json.loads(Path(__file__).with_name("municipalities.json").read_text("utf-8"))
 DISCOVERY = "https://www.runnersbible.info/DB/DB23.html"
@@ -55,6 +56,7 @@ def clean_title(s):
     s = re.sub(r"^\s*[「『【]?\s*(?:20\d{2}年)?\d{1,2}月\d{1,2}日(?:[(（][^()（）]*[)）])?\s*","",s)
     s = re.sub(r"[:：／]\s*(?:愛知県)?[ぁ-んァ-ヶ一-龠]{1,10}[市町村](?:公式(?:サイト|ホームページ)?)?\s*$","",s)
     s = re.sub(r"(?:開催要項|参加者募集|を開催します|開催のご案内)[!！。]*\s*$","",s)
+    s = re.sub(r"\s*[【\[(（]\s*公式(?:サイト|ホームページ|HP)?\s*[】\])）]\s*","",s)  # v3: 「【公式】」は大会名ではない
     return s.strip(" 「」『』")
 
 def key(s):
@@ -228,7 +230,13 @@ def candidates(doc, today, municipality):
         places = [p for p in municipality if where.endswith(p)]
         parsed = list(yr_dates(date_cell, today))
         if parsed and places:
-            out.append(record(title, parsed[0], max(places, key=len), DISCOVERY, False))
+            rec = record(title, parsed[0], max(places, key=len), DISCOVERY, False)
+            # 一覧サイトの大会名のリンク（主催者などのページ）。一覧サイトを経由せずに開けるように持つ
+            a = c[1].find("a", href=True)
+            link = public_url(DISCOVERY, a["href"]) if a else ""
+            if link and host(link) != host(DISCOVERY):
+                rec["linkUrl"] = link
+            out.append(rec)
     return out
 
 def collect(today, fetch_page=soup, roots_override=None, seeds=SEEDS, discovery=True):
