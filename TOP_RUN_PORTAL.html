@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v583 | 2026-12-20 | Parent v582。Rules v583（チャット画像・プロフィール画像の全体 avatarFull/profileFull の上限を12万→40万文字。ほかは v578 と同じ）。(1) 見やすさ：全部の画面×6色で文字と背景の明るさの差を測り、足りない文字だけ色合いを保って濃く（暗い地では明るく）した（暗証番号の保存ボタンなど）。(2) 画像を大きく見る画面を写真の縦横に合わせて大きく。(3) 全体の画像をくっきり保存（長い辺1440px）。Rulesが古いときは今までの軽い版で保存。 -->
 <!-- TOP RUN PORTAL v582 | 2026-12-19 | Parent v581。Rules v578 のまま（変更なし）。(1) チャット：見ている途中で別の所へ動く・揺れる不具合。受信し直す間に一度空にしていたため「開いた直後」と同じ扱いになり、未読の線へ飛んでいた→同じ人のままなら表示を残す。中身が同じときは描き直さない（写真・アイコン・カードの読み直しの揺れ）。描き直すときは読んでいる位置を保つ（iPhoneは自動で位置を保たないため）。ルームも同じ。(2) 予定の詳細：ほかの人の回答が届くたびに描き直して「参加する」の一覧が閉じていた→開いたままにし、同じ内容なら描き直さない。 -->
 <!-- TOP RUN PORTAL v581 | 2026-12-19 | Parent v580。Rules v578 のまま（変更なし）。見やすさの修正（6色すべて）：目標タイムのスライダー（文字が背景と同じ色で読めない所、ラップの区間名が切れる所）と、お知らせ（集金の「支払い済み（確認待ち）」の札、作成画面の＋ボタン・戻す/進む、削除・未回答数の赤、PREVIEWの見出しなど）。文字と背景の明るさの差を6色すべての画面で測り、足りない所だけ色を決め直した。 -->
 <!-- TOP RUN PORTAL v580 | 2026-12-19 | Parent v578（v579の内容を含む）。一覧サイトだけの候補は、大会名のリンク先（大会のページ）を直接開ける。Rules v578 のまま（変更なし）。大会を探すに申込サイト（RUNNET・スポーツエントリー）の情報を足した：大会公式ページが優先で、申込サイトの記載（申込期間・種目と出走条件・参加費・中学生）は「申込サイトの情報」として分けて表示。申込サイトだけの大会は「申込サイトだけ（主催者の公式ページは未確認）」。中学生は主催者の公式の判定を先に出し、公式が未確認のときだけ申込サイトの記載を（申込サイト）と付けて使う。CSVに申込サイトの列を追加。 -->
@@ -7812,7 +7813,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v582</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v583</b></div>
   </div>
 </div>
 
@@ -8108,7 +8109,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v582</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v583</b></div>
   </div>
 </div>
 
@@ -24656,10 +24657,11 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       void window.__TR_STAGE3_NOTIFY__?.('chat',id);
     };
     // v235: アイコン。avatars/<uid> に本体（128px・20KB以下）、変更日時を nameBook/<uid>/avatarAt に入れる。
-    gate.avatarPut=async(data,full)=>{ // v304: チャット画像。丸（avatars）と切り抜き前の全体（avatarFull）
+    gate.avatarPut=async(data,full,lite)=>{ // v304: チャット画像。丸（avatars）と切り抜き前の全体（avatarFull）。v583: 全体はくっきり版（Rulesが古ければ軽い版）
       if(!gate.canSendChat()||auth.currentUser?.uid!==gate.uid)throw Error('本人認証・利用承認が必要です');
       if(typeof data!=='string'||!data.startsWith('data:image/jpeg;base64,')||data.length>27000)throw Error('アイコンが大きすぎます');
-      if(typeof full!=='string'||!full.startsWith('data:image/jpeg;base64,')||full.length>120000)throw Error('全体の画像が大きすぎます');
+      if(typeof full!=='string'||!full.startsWith('data:image/jpeg;base64,')||full.length>400000)throw Error('全体の画像が大きすぎます');
+      if(lite&&(typeof lite!=='string'||!lite.startsWith('data:image/jpeg;base64,')||lite.length>120000))lite='';
       const prev=Number(gate.nameBookRaw?.[gate.uid]?.avatarAt)||0;
       if(prev&&Date.now()-prev<600000&&gate.role!=='developer')throw Error('アイコンの変更は10分に1回までです。少し待ってからお試しください。'); // v238: 開発者は制限なし
       const at=Date.now();
@@ -24672,7 +24674,8 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       u['nameBook/'+gate.uid+'/chatName']=gate.chatName||gate.displayName;
       u['nameBook/'+gate.uid+'/updatedAt']=at;
       u['nameBook/'+gate.uid+'/avatarAt']=at;
-      await dbMod.update(ref(''),u);
+      try{await dbMod.update(ref(''),u);}
+      catch(e){if(!(lite&&full.length>120000&&/permission/i.test(String(e?.code||e?.message||e))))throw e;u['avatarFull/'+gate.uid]={at,data:lite};await dbMod.update(ref(''),u);} // v583: Rulesが古いときは軽い版
       return at;
     };
     gate.avatarRemove=async()=>{
@@ -24687,11 +24690,11 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       await dbMod.update(ref(''),u);
     };
     // v304: プロフィール画像。丸（profileIcons）と切り抜き前の全体（profileFull）。版は nameBook/<uid>/profileAt。チャット画像とは別に10分に1回まで。
-    gate.profilePut=async(data,full,hd)=>{
+    gate.profilePut=async(data,full,hd,lite)=>{ // v583: 全体はくっきり版（Rulesが古ければ軽い版）
       if(!gate.canSendChat()||auth.currentUser?.uid!==gate.uid)throw Error('本人認証・利用承認が必要です');
       if(hd!=null&&hd!==''&&(typeof hd!=='string'||!hd.startsWith('data:image/jpeg;base64,')||hd.length>150000))hd='';
       if(typeof data!=='string'||!data.startsWith('data:image/jpeg;base64,')||data.length>27000)throw Error('アイコンが大きすぎます');
-      if(typeof full!=='string'||!full.startsWith('data:image/jpeg;base64,')||full.length>120000)throw Error('全体の画像が大きすぎます');
+      if(typeof full!=='string'||!full.startsWith('data:image/jpeg;base64,')||full.length>400000)throw Error('全体の画像が大きすぎます');if(lite&&(typeof lite!=='string'||!lite.startsWith('data:image/jpeg;base64,')||lite.length>120000))lite='';
       const prev=Number(gate.nameBookRaw?.[gate.uid]?.profileAt)||0;
       if(prev&&Date.now()-prev<600000&&gate.role!=='developer')throw Error('プロフィール画像の変更は10分に1回までです。少し待ってからお試しください。');
       const at=Date.now(),u={};
@@ -24703,7 +24706,9 @@ if(!/^[A-Za-z0-9_-]{6,100}$/.test(target?.id||'')||!e||!metric||!goal)
       u['nameBook/'+gate.uid+'/updatedAt']=at;
       u['nameBook/'+gate.uid+'/profileAt']=at;
       try{await dbMod.update(ref(''),u);}
-      catch(e){if(!/permission/i.test(String(e?.code||e?.message||e)))throw e;delete u['profileIconsHD/'+gate.uid];await dbMod.update(ref(''),u);} // Rules が古いときは今までどおり
+      catch(e){if(!/permission/i.test(String(e?.code||e?.message||e)))throw e;
+        if(lite&&full.length>120000){u['profileFull/'+gate.uid]={at:u['profileFull/'+gate.uid].at,data:lite};try{await dbMod.update(ref(''),u);return at;}catch(e2){if(!/permission/i.test(String(e2?.code||e2?.message||e2)))throw e2;}} // v583: 全体が大きすぎると言われたら軽い版
+        delete u['profileIconsHD/'+gate.uid];await dbMod.update(ref(''),u);} // Rules が古いときは今までどおり
       return at;
     };
     gate.profileRemove=async()=>{
@@ -32312,6 +32317,19 @@ window.__trFilePickStart=function(input){
     }
     return '';
   }
+  // v583：全体の画像をくっきり保存する（長い辺 最大1440px・画質を下げすぎない。上限 約28万文字）。Rulesが古いときは下の軽い版で保存し直す
+  function encodeFullHiV583(src){
+    for(const w of [1440,1280,1080,960]){
+      const scale=Math.min(1,w/Math.max(src.width,src.height));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(src.width*scale));c.height=Math.max(1,Math.round(src.height*scale));
+      const x=hq(c.getContext('2d'));x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);
+      for(const q of [.88,.84,.8,.76]){
+        const d=c.toDataURL('image/jpeg',q);
+        if(d.startsWith('data:image/jpeg;base64,')&&d.length<=380000)return d;
+      }
+    }
+    return '';
+  }
   // 保存するのはトリミング前の構図を保つ軽量プレビュー（元の高解像度ファイルをそのまま同期しない）。
   function encodeFull(src){
     for(const w of [960,800,640,512]){
@@ -32363,7 +32381,7 @@ window.__trFilePickStart=function(input){
         const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
         if(a==='no'){finish('');return;}
         const side=F/(base*z);
-        try{const icon=encodeIcon(pc,cx-side/2,cy-side/2,side);const full=encodeFull(pc);let hd='';try{hd=encodeIconHd(pc,cx-side/2,cy-side/2,side);}catch(_){hd='';}finish({icon,full,hd});}catch(err){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}
+        try{const icon=encodeIcon(pc,cx-side/2,cy-side/2,side);const lite=encodeFull(pc);let full='';try{full=encodeFullHiV583(pc);}catch(_){full='';}if(!full)full=lite;let hd='';try{hd=encodeIconHd(pc,cx-side/2,cy-side/2,side);}catch(_){hd='';}finish({icon,full,hd,lite});}catch(err){say('画像を保存用に変換できませんでした','別の写真でお試しください。');finish('');}
       });
     });
   }
@@ -32377,11 +32395,11 @@ window.__trFilePickStart=function(input){
       if(!pair)return;
       const uid=g().uid;
       if(kind==='prof'){
-        try{const at=await g().profilePut(pair.icon,pair.full,pair.hd);verP[uid]=at;if(pair.hd){hdMem.set('phd:'+uid+':'+at,pair.hd);cput('phd:'+uid+':'+at,pair.hd);}mem.set('p:'+uid+':'+at,pair.icon);cput('p:'+uid+':'+at,pair.icon);fullMem.set('pfull:'+uid+':'+at,pair.full);cput('pfull:'+uid+':'+at,pair.full);refreshAll();say('プロフィール画像を設定しました','出欠席の一覧などに表示されます。押すと全体が表示されます。');}
+        try{const at=await g().profilePut(pair.icon,pair.full,pair.hd,pair.lite);verP[uid]=at;if(pair.hd){hdMem.set('phd:'+uid+':'+at,pair.hd);cput('phd:'+uid+':'+at,pair.hd);}mem.set('p:'+uid+':'+at,pair.icon);cput('p:'+uid+':'+at,pair.icon);fullMem.set('pfull:'+uid+':'+at,pair.full);cput('pfull:'+uid+':'+at,pair.full);refreshAll();say('プロフィール画像を設定しました','出欠席の一覧などに表示されます。押すと全体が表示されます。');}
         catch(err){const m=String(err?.message||'');const code=String(err?.code||m||'').slice(0,40);say('設定できませんでした',/10分/.test(m)?m:'通信状態を確認して、もう一度お試しください。（変更は10分に1回までです）'+(code?'\n原因：'+code:''));}
         return;
       }
-      try{const at=await g().avatarPut(pair.icon,pair.full);ver[uid]=at;mem.set(uid+':'+at,pair.icon);cput(uid+':'+at,pair.icon);fullMem.set('full:'+uid+':'+at,pair.full);cput('full:'+uid+':'+at,pair.full);refreshAll();say('チャット画像を設定しました','チャットに表示されます。押すと全体が表示されます。');}
+      try{const at=await g().avatarPut(pair.icon,pair.full,pair.lite);ver[uid]=at;mem.set(uid+':'+at,pair.icon);cput(uid+':'+at,pair.icon);fullMem.set('full:'+uid+':'+at,pair.full);cput('full:'+uid+':'+at,pair.full);refreshAll();say('チャット画像を設定しました','チャットに表示されます。押すと全体が表示されます。');}
       catch(err){const m=String(err?.message||'');const code=String(err?.code||m||'').slice(0,40);say('設定できませんでした',/10分/.test(m)?m:'通信状態を確認して、もう一度お試しください。（変更は10分に1回までです）'+(code?'\n原因：'+code:''));}
     });
     window.__trFilePickStart?.(f);try{window.__trPickSet(JSON.stringify({ctx:'avatar',at:Date.now()}));}catch(_){}
@@ -32782,7 +32800,7 @@ body.portalChatIsolated > :is(#trPfView,#trPfFull,#trPfSheet,#trPfCrop){visibili
     const pair=await A().cropIcon(file);if(!pair)return; // 既存の丸い切り取り（丸と、切り取る前の全体を作る）
     if(!await confirmPreview('この見た目で保存しますか？',{photo:pair.hd||pair.icon}))return;
     try{
-      const at=await g().profilePut(pair.icon,pair.full,pair.hd);if(pair.hd){A().hdMem.set('phd:'+uid+':'+at,pair.hd);A().cput('phd:'+uid+':'+at,pair.hd);}
+      const at=await g().profilePut(pair.icon,pair.full,pair.hd,pair.lite);if(pair.hd){A().hdMem.set('phd:'+uid+':'+at,pair.hd);A().cput('phd:'+uid+':'+at,pair.hd);}
       A().verP()[uid]=at;A().mem.set('p:'+uid+':'+at,pair.icon);A().cput('p:'+uid+':'+at,pair.icon);A().fullMem.set('pfull:'+uid+':'+at,pair.full);A().cput('pfull:'+uid+':'+at,pair.full);
       A().refreshAll();refreshMine(true);say('プロフィール写真を保存しました','出欠席の一覧などにも表示されます。');
     }catch(err){const m=String(err?.message||'');say('保存できませんでした',/10分/.test(m)?m:'通信状態を確認して、もう一度お試しください。（写真の変更は10分に1回までです）');}
@@ -47975,5 +47993,375 @@ window.__trKeepChatPosV582=function(box,apply){
 };
 
 </script>
+<style id="tr-v583-read">
+
+/* v583：画像を大きく見る画面。写真の縦横に合わせて大きく出す（今までは横長の枠に縦長の写真を入れて小さくなっていた） */
+#trAvView#trAvView .trAvViewImg:not(.trAvLegacy){width:auto!important;max-width:94vw!important;height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important;background:transparent!important;display:flex!important;justify-content:center!important}
+#trAvView#trAvView .trAvViewImg:not(.trAvLegacy) img{width:auto!important;height:auto!important;max-width:94vw!important;max-height:calc(100dvh - 250px)!important;min-height:min(46dvh,320px);object-fit:contain!important;border-radius:10px!important;display:block}
+/* v583 見やすさの自動補正：全部の画面×6色で、文字と背景の明るさの差を測り、足りない文字だけ色合いを保ったまま濃く（暗い地では明るく）した。 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trHomeScrollV485 > div.shell > main > section.hero > div > div.heroKicker{color:#7d6713!important;-webkit-text-fill-color:#7d6713!important} /* TOP RUN PORT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trHomeScrollV485 > div.shell > main > section.hero > div > h1 > i.runDot{color:#9b7f11!important;-webkit-text-fill-color:#9b7f11!important} /* . */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeMyPageSection > div.sectionBar > div.portalSectionTools > small{color:#7e6813!important;-webkit-text-fill-color:#7e6813!important} /* PERSONAL */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #toggleHomeMyPage{color:#7e6813!important;-webkit-text-fill-color:#7e6813!important} /* 表示 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #calendar > div.sectionBar > small{color:#7e6813!important;-webkit-text-fill-color:#7e6813!important} /* SCHEDULE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homePrevMonth{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* ← 11月 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeNextMonth{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 2027.01 → */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeCalMonthName{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* DECEMBER */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeCalendarGridPanel > div.calHead > div.calKey > span.key{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 練習 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeCalendarGridPanel > div.week > span{color:#6b706c!important;-webkit-text-fill-color:#6b706c!important} /* 火 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #homeCalendarDays > button.day.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #calendar > div.calendarCard > div.portalNextEventToggleRow > span{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* NEXT EVENT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #toggleHomeNextEvent{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 非表示 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #eventsSection > div.sectionBar > div.portalSectionTools > small{color:#806913!important;-webkit-text-fill-color:#806913!important} /* 開催予定 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #toggleHomeEvents{color:#806913!important;-webkit-text-fill-color:#806913!important} /* 表示 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #networkLinks > div.sectionBar > small{color:#7a6412!important;-webkit-text-fill-color:#7a6412!important} /* EXPANDABLE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalLinkListHome > button.portalLinkCard > span > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* OFFICIAL */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalLinkListHome > button.portalLinkCard > span > em{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 外部向けホームページ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-athlete-directory > div.portalScreenBody > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* ATHLETE RECO */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullPrevMonth{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* ← 11月 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullCalMonthName{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* DECEMBER */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullNextMonth{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 2027.01 → */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullCalendarGridPanel > div.portalFullWeek > span{color:#6d716e!important;-webkit-text-fill-color:#6d716e!important} /* 日 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #fullCalendarGridPanel > div.portalCalendarLegend > span{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 練習 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalChatThread > div.msg.trHasAv > div.msgHead > span{color:#666a6a!important;-webkit-text-fill-color:#666a6a!important} /* 23:20 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalChatThread > div.msg.staff.mine > div.msgHead > span{color:#636767!important;-webkit-text-fill-color:#636767!important} /* 23:28 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalChatThread > div.msg.staff.mine > div.trShV563.off > div.k{color:#332a0c!important;-webkit-text-fill-color:#332a0c!important;opacity:1!important} /* アンケート */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crDetailTarget{color:#735f11!important;-webkit-text-fill-color:#735f11!important} /* 目標 未設定 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > div.trPeriodRowV444 > label{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* 記録の期間 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#7a8e87!important;-webkit-text-fill-color:#7a8e87!important} /* — */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > em{color:#4e6162!important;-webkit-text-fill-color:#4e6162!important;opacity:1!important} /* 記録なし */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crChartTarget{color:#735f11!important;-webkit-text-fill-color:#735f11!important} /* 目標 未設定 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crGraphOverview > div.crGraphHint{color:#806913!important;-webkit-text-fill-color:#806913!important} /* グラフをタップして詳細  */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > section.crSection > div.crSectionBody > div.crProgressGrid > div.crTargetCard > small{color:#806913!important;-webkit-text-fill-color:#806913!important} /* TARGET / NEX */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) div.portalScreenBody.crScreenBody > section.crSection > div.crSectionBody > div.crProgressGrid > div.crTargetCard > div.crTargetDiff > small{color:#5e6260!important;-webkit-text-fill-color:#5e6260!important} /* 最新PBとの差 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crRecentList > div.portalEmpty{color:#6b6f6c!important;-webkit-text-fill-color:#6b6f6c!important} /* 大会記録はありません。 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #crOtherGrid > span.portalHelp{color:#686c6a!important;-webkit-text-fill-color:#686c6a!important} /* 練習計測記録はありません */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalEventsTabList > div.portalEmpty{color:#6b6f6c!important;-webkit-text-fill-color:#6b6f6c!important} /* 開催予定のイベントはあり */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-flow-entry-result > div.portalScreenBody.portalFlowBody > section.portalPanel.portalResultOnlyPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MY RESULT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-flow-event > div.portalScreenBody.portalFlowBody > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* EVENT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #flowSelfEntryPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MY ENTRY */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* 未設定 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent > span.trNbV462{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* （分・秒を選択してくださ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #flowEntryLockNote{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 登録後、種目と申告タイム */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-flow-external > div.portalScreenBody.portalFlowBody > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MY RECORDS */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-flow-external > div.portalScreenBody.portalFlowBody > section.portalPanel > p.portalHelp.portalV87HistoryHelp{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* ここには管理登録された大 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #flowExtList > div.portalEmpty{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 登録された過去大会記録は */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalLinkListScreen > button.portalLinkCard > span > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* OFFICIAL */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalLinkListScreen > button.portalLinkCard > span > em{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 外部向けホームページ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSelfMemberV488 > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MEMBER */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSelfMemberV488 > p.portalHelp{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 開発者・管理者で、保護者 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSelfMemberStateV488{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 状態を確かめられませんで */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trMemberListEntry > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MEMBERS */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trMemberListEntry > p.portalHelp{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* クラブ区分で役職を付けた */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalReportCenter > summary > span > small{color:#896c0a!important;-webkit-text-fill-color:#896c0a!important} /* REPORT CENTE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-management-settings > div.portalScreenBody > section.portalManagementSettingsSection > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* STATUS / CON */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalMovedAccessSection > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* ADMIN KEY */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trCaptainSectionV510 > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* RANDOM PICK */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-member-list > div.portalScreenBody > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* MEMBER LIST */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-member-list > div.portalScreenBody > section.portalPanel > p.trMlHint{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important;opacity:1!important} /* 長押しでつかんで上下に動 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trMlStatus{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important;opacity:1!important} /* 登録一覧を読み込めません */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* PROFILE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important;opacity:1!important} /* 保護者の方は「選手の姓＋ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote > b{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 山田太郎父 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > p.portalHelp{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 姓と名をひらがなで入力し */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trChatNameBox > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* CHAT NAME */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trChatNameBox > div.portalPanelHead > b > em.trOpt{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 任意 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trChatNameBox > p.trNameNote{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important;opacity:1!important} /* チャットで表示する名前で */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalBasicProfile > label.portalBasicProfileBib > em.trOpt{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 任意 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-mypage > div.portalScreenBody > section.portalMyGrid > button.portalPanel.portalPanelButton > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* EVENT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-mypage > div.portalScreenBody > section.portalMyGrid > button.portalPanel.portalPanelButton > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* マイ出走・結果を開く › */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-mypage > div.portalScreenBody > section.portalMyGrid > button.portalPanel.portalPanelButton.portalGoalCategoryEntry > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* GOAL / MY PA */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-mypage > div.portalScreenBody > section.portalMyGrid > button.portalPanel.portalPanelButton.portalGoalCategoryEntry > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 目標入力・タイムの目安・ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDiaryEntryV474 > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* TRAINING DIA */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDiaryEntryV474 > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 練習を記録する・スタンプ */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSetNotifyCardV435 > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* NOTICE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSetNotifyCardV435 > span.portalPanelAction{color:#7a6412!important;-webkit-text-fill-color:#7a6412!important} /* 通知の設定 › */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileEntry > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* PROFILE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileEntry > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* チャット画像・プロフィー */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-notification-settings > div.portalScreenBody > section.trSettingsMy > button.portalPanel.portalPanelButton > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* PORTAL COLOR */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-notification-settings > div.portalScreenBody > section.trSettingsMy > button.portalPanel.portalPanelButton > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* カラーを選ぶ › */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSetPinCardV435 > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* LOGIN */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trSetPinCardV435 > span.portalPanelAction{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* 暗証番号・予備 › */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-personal-color > div.portalScreenBody > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* PORTAL COLOR */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-personal-color > div.portalScreenBody > section.portalPanel > p.portalColorIntro{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* お好きなカラーを選択して */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-personal-color > div.portalScreenBody > section.portalPanel > div.portalColorChoices > button.portalColorChoice > span.portalColorName > span.portalColorSelected{color:#897114!important;-webkit-text-fill-color:#897114!important} /* ✓ 選択中 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > small{color:#876a15!important;-webkit-text-fill-color:#876a15!important} /* MEMBER PROFI */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > span{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* TOP RUN AGUI */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* 自己紹介を書いてみよう。 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trImageProfileMount > div.trPfMine > p.trPfMineHint{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* ほかの人には、この見た目 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trAvatarPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* CHAT */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trAvatarPanel > p{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important;opacity:1!important} /* チャット画像は丸く切り抜 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trAvatarPanel > div.trAvCommentEditor > div.trAvCommentView.empty{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* まだ登録していません */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalRacesEmpty{color:#6b6f6c!important;-webkit-text-fill-color:#6b6f6c!important} /* 出走なし */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #screen-schedule-detail > div.portalScreenBody > section.portalPanel.portalScheduleDetailPanel > div.portalScheduleDateRow > span{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 日付 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyMonthBar > button{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* › */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDySum > span{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 日 記録 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyDow > span{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 月 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#b5473a!important;-webkit-text-fill-color:#b5473a!important} /* 20 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important} /* 21 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#3b6f96!important;-webkit-text-fill-color:#3b6f96!important} /* 26 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > p.trDyState{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 読み込み中… */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > p.trDyHint{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 日付を押して、その日のス */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > p.trDyHint > small{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* ポイント：日誌はその日か */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > p.trDyHint > small > span.trNbV462{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* （練習日以外も） */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyOwnV474 > div.trDyListHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* LOG */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyShareV474 > summary > span > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* SHARE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trRcByPlayerV503 > p.portalHelp{color:#666a67!important;-webkit-text-fill-color:#666a67!important} /* 選手が公開した練習日誌を */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trDyInboxStateV474{color:#666a67!important;-webkit-text-fill-color:#666a67!important} /* 読み込み中… */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #manage-pane-resource > section.portalPanel > div.portalPanelHead > small{color:#846d14!important;-webkit-text-fill-color:#846d14!important} /* PDF FILE */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #manage-pane-resource > section.portalPanel > div.portalFormRow > label{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* 管理日 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #resourcePdfSelected{color:#6c706e!important;-webkit-text-fill-color:#6c706e!important} /* ファイル未選択 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #portalChatThread > div.msg.staff > div.msgHead > span{color:#656a6a!important;-webkit-text-fill-color:#656a6a!important} /* 管理者 */
+html:is([data-portal-personal-color="original"],:not([data-portal-personal-color])) body:not(#_) #trRkToggle > span.trNbV462{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important} /* （32文字） */
+html[data-portal-personal-color="blue"] body:not(#_) #trHomeScrollV485 > div.shell > main > section.hero > div > h1 > i.runDot{color:#2f8fca!important;-webkit-text-fill-color:#2f8fca!important} /* . */
+html[data-portal-personal-color="blue"] body:not(#_) #homeMyPageSection > div.sectionBar > div.portalSectionTools > small{color:#2e6892!important;-webkit-text-fill-color:#2e6892!important} /* PERSONAL */
+html[data-portal-personal-color="blue"] body:not(#_) #toggleHomeMyPage{color:#2d648d!important;-webkit-text-fill-color:#2d648d!important} /* 表示 */
+html[data-portal-personal-color="blue"] body:not(#_) #calendar > div.sectionBar > small{color:#2e6790!important;-webkit-text-fill-color:#2e6790!important} /* SCHEDULE */
+html[data-portal-personal-color="blue"] body:not(#_) #homeCalMonthName{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* DECEMBER */
+html[data-portal-personal-color="blue"] body:not(#_) #homeCalendarGridPanel > div.calHead > div.calKey > span.key{color:#5f717c!important;-webkit-text-fill-color:#5f717c!important} /* 練習 */
+html[data-portal-personal-color="blue"] body:not(#_) #homeCalendarGridPanel > div.week > span{color:#6b706c!important;-webkit-text-fill-color:#6b706c!important} /* 水 */
+html[data-portal-personal-color="blue"] body:not(#_) #homeCalendarDays > button.day.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html[data-portal-personal-color="blue"] body:not(#_) #calendar > div.calendarCard > div.portalNextEventToggleRow > span{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* NEXT EVENT */
+html[data-portal-personal-color="blue"] body:not(#_) #portalLinkListHome > button.portalLinkCard > span > em{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 外部向けホームページ */
+html[data-portal-personal-color="blue"] body:not(#_) #fullCalMonthName{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* DECEMBER */
+html[data-portal-personal-color="blue"] body:not(#_) #fullCalendarGridPanel > div.portalFullWeek > span{color:#6d716e!important;-webkit-text-fill-color:#6d716e!important} /* 日 */
+html[data-portal-personal-color="blue"] body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html[data-portal-personal-color="blue"] body:not(#_) #fullCalendarGridPanel > div.portalCalendarLegend > span{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 練習 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalChatThread > div.msg.trHasAv > div.msgHead > span{color:#696d6d!important;-webkit-text-fill-color:#696d6d!important} /* 23:24 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalChatThread > div.msg.staff.mine > div.msgHead > span{color:#666a6a!important;-webkit-text-fill-color:#666a6a!important} /* 23:32 */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > div.trPeriodRowV444 > label{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* 記録の期間 */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > section.crSection > div.crSectionHead > div > h3{color:#407593!important;-webkit-text-fill-color:#407593!important} /* 自己ベスト */
+html[data-portal-personal-color="blue"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > span.trPbHead > small{color:#407593!important;-webkit-text-fill-color:#407593!important} /* 800m */
+html[data-portal-personal-color="blue"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#5f8ea7!important;-webkit-text-fill-color:#5f8ea7!important} /* — */
+html[data-portal-personal-color="blue"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > em{color:#4c6778!important;-webkit-text-fill-color:#4c6778!important;opacity:1!important} /* 記録なし */
+html[data-portal-personal-color="blue"] body:not(#_) #crProgressHeading{color:#407695!important;-webkit-text-fill-color:#407695!important} /* 3000m 記録推移 */
+html[data-portal-personal-color="blue"] body:not(#_) div.portalScreenBody.crScreenBody > section.crSection > div.crSectionBody > div.crProgressGrid > div.crTargetCard > div.crTargetDiff > small{color:#596b75!important;-webkit-text-fill-color:#596b75!important} /* 最新PBとの差 */
+html[data-portal-personal-color="blue"] body:not(#_) #crRecentList > div.portalEmpty{color:#61737e!important;-webkit-text-fill-color:#61737e!important} /* 大会記録はありません。 */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > section.crSection.collapsed > div.crSectionHead > div > h3{color:#407695!important;-webkit-text-fill-color:#407695!important} /* 公認ベスト */
+html[data-portal-personal-color="blue"] body:not(#_) #crOtherGrid > span.portalHelp{color:#5a6c76!important;-webkit-text-fill-color:#5a6c76!important} /* 練習計測記録はありません */
+html[data-portal-personal-color="blue"] body:not(#_) #portalEventsTabList > div.portalEmpty{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 開催予定のイベントはあり */
+html[data-portal-personal-color="blue"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* 未設定 */
+html[data-portal-personal-color="blue"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent > span.trNbV462{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* （分・秒を選択してくださ */
+html[data-portal-personal-color="blue"] body:not(#_) #flowEntryLockNote{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 登録後、種目と申告タイム */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-flow-external > div.portalScreenBody.portalFlowBody > section.portalPanel > p.portalHelp.portalV87HistoryHelp{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* ここには管理登録された大 */
+html[data-portal-personal-color="blue"] body:not(#_) #flowExtList > div.portalEmpty{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 登録された過去大会記録は */
+html[data-portal-personal-color="blue"] body:not(#_) #portalLinkListScreen > button.portalLinkCard > span > em{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 外部向けホームページ */
+html[data-portal-personal-color="blue"] body:not(#_) #trSelfMemberV488 > p.portalHelp{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 開発者・管理者で、保護者 */
+html[data-portal-personal-color="blue"] body:not(#_) #trSelfMemberStateV488{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 状態を確かめられませんで */
+html[data-portal-personal-color="blue"] body:not(#_) #trMemberListEntry > p.portalHelp{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* クラブ区分で役職を付けた */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-member-list > div.portalScreenBody > section.portalPanel > p.trMlHint{color:#60727d!important;-webkit-text-fill-color:#60727d!important;opacity:1!important} /* 長押しでつかんで上下に動 */
+html[data-portal-personal-color="blue"] body:not(#_) #trMlStatus{color:#60727d!important;-webkit-text-fill-color:#60727d!important;opacity:1!important} /* 登録一覧を読み込めません */
+html[data-portal-personal-color="blue"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote{color:#60727d!important;-webkit-text-fill-color:#60727d!important;opacity:1!important} /* 保護者の方は「選手の姓＋ */
+html[data-portal-personal-color="blue"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote > b{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 山田太郎父 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > p.portalHelp{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 姓と名をひらがなで入力し */
+html[data-portal-personal-color="blue"] body:not(#_) #trChatNameBox > div.portalPanelHead > b > em.trOpt{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 任意 */
+html[data-portal-personal-color="blue"] body:not(#_) #trChatNameBox > p.trNameNote{color:#60727d!important;-webkit-text-fill-color:#60727d!important;opacity:1!important} /* チャットで表示する名前で */
+html[data-portal-personal-color="blue"] body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalBasicProfile > label.portalBasicProfileBib > em.trOpt{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 任意 */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-personal-color > div.portalScreenBody > section.portalPanel > p.portalColorIntro{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* お好きなカラーを選択して */
+html[data-portal-personal-color="blue"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > small{color:#876a15!important;-webkit-text-fill-color:#876a15!important} /* MEMBER PROFI */
+html[data-portal-personal-color="blue"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > span{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* TOP RUN AGUI */
+html[data-portal-personal-color="blue"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* 自己紹介を書いてみよう。 */
+html[data-portal-personal-color="blue"] body:not(#_) #trImageProfileMount > div.trPfMine > p.trPfMineHint{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* ほかの人には、この見た目 */
+html[data-portal-personal-color="blue"] body:not(#_) #trAvatarPanel > p{color:#60727d!important;-webkit-text-fill-color:#60727d!important;opacity:1!important} /* チャット画像は丸く切り抜 */
+html[data-portal-personal-color="blue"] body:not(#_) #trAvatarPanel > div.trAvCommentEditor > div.trAvCommentView.empty{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* まだ登録していません */
+html[data-portal-personal-color="blue"] body:not(#_) #portalRacesEmpty{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 出走なし */
+html[data-portal-personal-color="blue"] body:not(#_) #screen-schedule-detail > div.portalScreenBody > section.portalPanel.portalScheduleDetailPanel > div.portalScheduleDateRow > span{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 日付 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDyMonthBar > button{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* › */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDySum > span{color:#627580!important;-webkit-text-fill-color:#627580!important} /* 日 記録 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDyDow > span{color:#627580!important;-webkit-text-fill-color:#627580!important} /* 月 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#b5473a!important;-webkit-text-fill-color:#b5473a!important} /* 20 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important} /* 21 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#3b6f96!important;-webkit-text-fill-color:#3b6f96!important} /* 26 */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > p.trDyState{color:#627580!important;-webkit-text-fill-color:#627580!important} /* 読み込み中… */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > p.trDyHint{color:#627580!important;-webkit-text-fill-color:#627580!important} /* 日付を押して、その日のス */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > p.trDyHint > small{color:#627580!important;-webkit-text-fill-color:#627580!important} /* ポイント：日誌はその日か */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyOwnV474 > p.trDyHint > small > span.trNbV462{color:#627580!important;-webkit-text-fill-color:#627580!important} /* （練習日以外も） */
+html[data-portal-personal-color="blue"] body:not(#_) #trRcByPlayerV503 > p.portalHelp{color:#5f717c!important;-webkit-text-fill-color:#5f717c!important} /* 選手が公開した練習日誌を */
+html[data-portal-personal-color="blue"] body:not(#_) #trDyInboxStateV474{color:#5f717c!important;-webkit-text-fill-color:#5f717c!important} /* 読み込み中… */
+html[data-portal-personal-color="blue"] body:not(#_) #manage-pane-resource > section.portalPanel > div.portalFormRow > label{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* 管理日 */
+html[data-portal-personal-color="blue"] body:not(#_) #resourcePdfSelected{color:#60727d!important;-webkit-text-fill-color:#60727d!important} /* ファイル未選択 */
+html[data-portal-personal-color="blue"] body:not(#_) #portalChatThread > div.msg.staff > div.msgHead > span{color:#656a6a!important;-webkit-text-fill-color:#656a6a!important} /* 管理者 */
+html[data-portal-personal-color="matte"] body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#887b77!important;-webkit-text-fill-color:#887b77!important} /* 3 */
+html[data-portal-personal-color="matte"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#a48a87!important;-webkit-text-fill-color:#a48a87!important} /* — */
+html[data-portal-personal-color="matte"] body:not(#_) #crMetricTabs > button{color:#94898d!important;-webkit-text-fill-color:#94898d!important} /* 800m */
+html[data-portal-personal-color="matte"] body:not(#_) #crOpenGoalSettings{color:#e95900!important;-webkit-text-fill-color:#e95900!important} /* 目標設定 › */
+html[data-portal-personal-color="matte"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent{color:#96845f!important;-webkit-text-fill-color:#96845f!important} /* 未設定 */
+html[data-portal-personal-color="matte"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent > span.trNbV462{color:#96845f!important;-webkit-text-fill-color:#96845f!important} /* （分・秒を選択してくださ */
+html[data-portal-personal-color="matte"] body:not(#_) #trProfileAnnounceV378 > small{color:#2a2105!important;-webkit-text-fill-color:#2a2105!important;opacity:1!important} /* 必須：名前・ふりがな・性 */
+html[data-portal-personal-color="matte"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="matte"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="matte"] body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="matte"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > h2{color:#6a6f71!important;-webkit-text-fill-color:#6a6f71!important} /* 管理者 */
+html[data-portal-personal-color="matte"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#986140!important;-webkit-text-fill-color:#986140!important} /* 自己紹介を書いてみよう。 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyDow > span.sun{color:#ca675b!important;-webkit-text-fill-color:#ca675b!important} /* 日 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyDow > span.sat{color:#4c8ab8!important;-webkit-text-fill-color:#4c8ab8!important} /* 土 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell > i.sat{color:#4481ae!important;-webkit-text-fill-color:#4481ae!important} /* 5 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell > i.sun{color:#c65b4e!important;-webkit-text-fill-color:#c65b4e!important} /* 6 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyToday > i.sat{color:#4481ae!important;-webkit-text-fill-color:#4481ae!important} /* 19 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#b5473a!important;-webkit-text-fill-color:#b5473a!important} /* 20 */
+html[data-portal-personal-color="matte"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#3b6f96!important;-webkit-text-fill-color:#3b6f96!important} /* 26 */
+html[data-portal-personal-color="matte"] body:not(#_) #trPinSave{color:#d16000!important;-webkit-text-fill-color:#d16000!important} /* 保存 */
+html[data-portal-personal-color="matte"] body:not(#_) #trPinOpen{color:#d16000!important;-webkit-text-fill-color:#d16000!important} /* 暗証番号を決める */
+html[data-portal-personal-color="winter"] body:not(#_) #homeCalendarDays > button.day.out{color:#65868e!important;-webkit-text-fill-color:#65868e!important} /* 29 */
+html[data-portal-personal-color="winter"] body:not(#_) #homeCalendarDays > button.day.today{color:#333333!important;-webkit-text-fill-color:#333333!important} /* 19 */
+html[data-portal-personal-color="winter"] body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#63838b!important;-webkit-text-fill-color:#63838b!important} /* 3 */
+html[data-portal-personal-color="winter"] body:not(#_) #fullCalendarDays > button.portalFullDay.today{color:#303030!important;-webkit-text-fill-color:#303030!important} /* 19 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalChatThread > div.msg.trHasAv > div.msgHead > span{color:#aeb2b2!important;-webkit-text-fill-color:#aeb2b2!important} /* 23:20 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalChatThread > div.msg.staff.mine > div.msgHead > span{color:#1d1f1f!important;-webkit-text-fill-color:#1d1f1f!important} /* 23:22 */
+html[data-portal-personal-color="winter"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#7ba3a7!important;-webkit-text-fill-color:#7ba3a7!important} /* — */
+html[data-portal-personal-color="winter"] body:not(#_) #crRecentList > div.portalEmpty{color:#23454a!important;-webkit-text-fill-color:#23454a!important} /* 大会記録はありません。 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalEventsTabList > div.portalEmpty{color:#23454a!important;-webkit-text-fill-color:#23454a!important} /* 開催予定のイベントはあり */
+html[data-portal-personal-color="winter"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent{color:#9f8d67!important;-webkit-text-fill-color:#9f8d67!important} /* 未設定 */
+html[data-portal-personal-color="winter"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent > span.trNbV462{color:#9d8a64!important;-webkit-text-fill-color:#9d8a64!important} /* （分・秒を選択してくださ */
+html[data-portal-personal-color="winter"] body:not(#_) #flowExtList > div.portalEmpty{color:#25474d!important;-webkit-text-fill-color:#25474d!important} /* 登録された過去大会記録は */
+html[data-portal-personal-color="winter"] body:not(#_) #trProfileAnnounceV378 > small{color:#286068!important;-webkit-text-fill-color:#286068!important;opacity:1!important} /* 必須：名前・ふりがな・性 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#010303!important;-webkit-text-fill-color:#010303!important} /* 必須 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#010303!important;-webkit-text-fill-color:#010303!important} /* 必須 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#010303!important;-webkit-text-fill-color:#010303!important} /* 必須 */
+html[data-portal-personal-color="winter"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > h2{color:#72787a!important;-webkit-text-fill-color:#72787a!important} /* 管理者 */
+html[data-portal-personal-color="winter"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > span{color:#93908a!important;-webkit-text-fill-color:#93908a!important} /* TOP RUN AGUI */
+html[data-portal-personal-color="winter"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#43767c!important;-webkit-text-fill-color:#43767c!important} /* 自己紹介を書いてみよう。 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalRacesEmpty{color:#23454a!important;-webkit-text-fill-color:#23454a!important} /* 出走なし */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyMonthBar > b{color:#009b9b!important;-webkit-text-fill-color:#009b9b!important} /* 2026年12月 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDySum > span > b{color:#009b9b!important;-webkit-text-fill-color:#009b9b!important} /* 0 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDySum > span{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* 日 記録 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyDow > span{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* 月 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell > i.sat{color:#4e8bb9!important;-webkit-text-fill-color:#4e8bb9!important} /* 5 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell > i.sun{color:#cb695d!important;-webkit-text-fill-color:#cb695d!important} /* 6 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyToday > i.sat{color:#4e8bb9!important;-webkit-text-fill-color:#4e8bb9!important} /* 19 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#8a362c!important;-webkit-text-fill-color:#8a362c!important} /* 20 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i{color:#005a5a!important;-webkit-text-fill-color:#005a5a!important} /* 21 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#2d5472!important;-webkit-text-fill-color:#2d5472!important} /* 26 */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > p.trDyState{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* 読み込み中… */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > p.trDyHint{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* 日付を押して、その日のス */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > p.trDyHint > small{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* ポイント：日誌はその日か */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > p.trDyHint > small > span.trNbV462{color:#3f7a83!important;-webkit-text-fill-color:#3f7a83!important} /* （練習日以外も） */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyListHead > small{color:#007e6e!important;-webkit-text-fill-color:#007e6e!important} /* LOG */
+html[data-portal-personal-color="winter"] body:not(#_) #trDyOwnV474 > div.trDyListHead > b{color:#009b9b!important;-webkit-text-fill-color:#009b9b!important} /* この月の記録 */
+html[data-portal-personal-color="winter"] body:not(#_) #portalChatThread > div.msg.staff > div.msgHead > span{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 管理者 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trHomeScrollV485 > div.shell > main > section.hero > div > h1 > i.runDot{color:#ea5587!important;-webkit-text-fill-color:#ea5587!important} /* . */
+html[data-portal-personal-color="sakura"] body:not(#_) #homeCalMonthName{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* DECEMBER */
+html[data-portal-personal-color="sakura"] body:not(#_) #homeCalendarGridPanel > div.calHead > div.calKey > span.key{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 練習 */
+html[data-portal-personal-color="sakura"] body:not(#_) #homeCalendarGridPanel > div.week > span{color:#6b706c!important;-webkit-text-fill-color:#6b706c!important} /* 金 */
+html[data-portal-personal-color="sakura"] body:not(#_) #homeCalendarDays > button.day.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html[data-portal-personal-color="sakura"] body:not(#_) #calendar > div.calendarCard > div.portalNextEventToggleRow > span{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* NEXT EVENT */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalLinkListHome > button.portalLinkCard > span > em{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 外部向けホームページ */
+html[data-portal-personal-color="sakura"] body:not(#_) #fullCalMonthName{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* DECEMBER */
+html[data-portal-personal-color="sakura"] body:not(#_) #fullCalendarGridPanel > div.portalFullWeek > span{color:#6d716e!important;-webkit-text-fill-color:#6d716e!important} /* 日 */
+html[data-portal-personal-color="sakura"] body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#888d88!important;-webkit-text-fill-color:#888d88!important} /* 29 */
+html[data-portal-personal-color="sakura"] body:not(#_) #fullCalendarGridPanel > div.portalCalendarLegend > span{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 練習 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalChatThread > div.msg.trHasAv > div.msgHead > span{color:#6b7070!important;-webkit-text-fill-color:#6b7070!important} /* 23:25 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalChatThread > div.msg.staff.mine > div.msgHead > span{color:#676c6c!important;-webkit-text-fill-color:#676c6c!important} /* 23:32 */
+html[data-portal-personal-color="sakura"] body:not(#_) #screen-competition-results > div.portalScreenBody.crScreenBody > div.trPeriodRowV444 > label{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* 記録の期間 */
+html[data-portal-personal-color="sakura"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#ae7791!important;-webkit-text-fill-color:#ae7791!important} /* — */
+html[data-portal-personal-color="sakura"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > em{color:#745f69!important;-webkit-text-fill-color:#745f69!important;opacity:1!important} /* 記録なし */
+html[data-portal-personal-color="sakura"] body:not(#_) div.portalScreenBody.crScreenBody > section.crSection > div.crSectionBody > div.crProgressGrid > div.crTargetCard > div.crTargetDiff > small{color:#726a6e!important;-webkit-text-fill-color:#726a6e!important} /* 最新PBとの差 */
+html[data-portal-personal-color="sakura"] body:not(#_) #crRecentList > div.portalEmpty{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 大会記録はありません。 */
+html[data-portal-personal-color="sakura"] body:not(#_) #crOtherGrid > span.portalHelp{color:#71686d!important;-webkit-text-fill-color:#71686d!important} /* 練習計測記録はありません */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalEventsTabList > div.portalEmpty{color:#786e73!important;-webkit-text-fill-color:#786e73!important} /* 開催予定のイベントはあり */
+html[data-portal-personal-color="sakura"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* 未設定 */
+html[data-portal-personal-color="sakura"] body:not(#_) #flowNewRaceDisclosure > div.portalFlowFields > div.flowTimeField > span.flowTimeCurrent > span.trNbV462{color:#7d6d4f!important;-webkit-text-fill-color:#7d6d4f!important} /* （分・秒を選択してくださ */
+html[data-portal-personal-color="sakura"] body:not(#_) #flowEntryLockNote{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 登録後、種目と申告タイム */
+html[data-portal-personal-color="sakura"] body:not(#_) #screen-flow-external > div.portalScreenBody.portalFlowBody > section.portalPanel > p.portalHelp.portalV87HistoryHelp{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* ここには管理登録された大 */
+html[data-portal-personal-color="sakura"] body:not(#_) #flowExtList > div.portalEmpty{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 登録された過去大会記録は */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalLinkListScreen > button.portalLinkCard > span > em{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 外部向けホームページ */
+html[data-portal-personal-color="sakura"] body:not(#_) #trSelfMemberV488 > p.portalHelp{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 開発者・管理者で、保護者 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trSelfMemberStateV488{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 状態を確かめられませんで */
+html[data-portal-personal-color="sakura"] body:not(#_) #trMemberListEntry > p.portalHelp{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* クラブ区分で役職を付けた */
+html[data-portal-personal-color="sakura"] body:not(#_) #screen-member-list > div.portalScreenBody > section.portalPanel > p.trMlHint{color:#766d72!important;-webkit-text-fill-color:#766d72!important;opacity:1!important} /* 長押しでつかんで上下に動 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trMlStatus{color:#766d72!important;-webkit-text-fill-color:#766d72!important;opacity:1!important} /* 登録一覧を読み込めません */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote{color:#766d72!important;-webkit-text-fill-color:#766d72!important;opacity:1!important} /* 保護者の方は「選手の姓＋ */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote > b{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 山田太郎父 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > p.portalHelp{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 姓と名をひらがなで入力し */
+html[data-portal-personal-color="sakura"] body:not(#_) #trChatNameBox > div.portalPanelHead > b > em.trOpt{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 任意 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trChatNameBox > p.trNameNote{color:#766d72!important;-webkit-text-fill-color:#766d72!important;opacity:1!important} /* チャットで表示する名前で */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalBasicProfile > label.portalBasicProfileBib > em.trOpt{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 任意 */
+html[data-portal-personal-color="sakura"] body:not(#_) #screen-personal-color > div.portalScreenBody > section.portalPanel > p.portalColorIntro{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* お好きなカラーを選択して */
+html[data-portal-personal-color="sakura"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > small{color:#876a15!important;-webkit-text-fill-color:#876a15!important} /* MEMBER PROFI */
+html[data-portal-personal-color="sakura"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > span{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* TOP RUN AGUI */
+html[data-portal-personal-color="sakura"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* 自己紹介を書いてみよう。 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trImageProfileMount > div.trPfMine > p.trPfMineHint{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* ほかの人には、この見た目 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trAvatarPanel > p{color:#766d72!important;-webkit-text-fill-color:#766d72!important;opacity:1!important} /* チャット画像は丸く切り抜 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trAvatarPanel > div.trAvCommentEditor > div.trAvCommentView.empty{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* まだ登録していません */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalRacesEmpty{color:#786e73!important;-webkit-text-fill-color:#786e73!important} /* 出走なし */
+html[data-portal-personal-color="sakura"] body:not(#_) #screen-schedule-detail > div.portalScreenBody > section.portalPanel.portalScheduleDetailPanel > div.portalScheduleDateRow > span{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 日付 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDyMonthBar > button{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important;opacity:1!important} /* › */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDySum > span{color:#797074!important;-webkit-text-fill-color:#797074!important} /* 日 記録 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDyDow > span{color:#797074!important;-webkit-text-fill-color:#797074!important} /* 月 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#b5473a!important;-webkit-text-fill-color:#b5473a!important} /* 20 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i{color:#252b2b!important;-webkit-text-fill-color:#252b2b!important} /* 21 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#3b6f96!important;-webkit-text-fill-color:#3b6f96!important} /* 26 */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > p.trDyState{color:#797074!important;-webkit-text-fill-color:#797074!important} /* 読み込み中… */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > p.trDyHint{color:#797074!important;-webkit-text-fill-color:#797074!important} /* 日付を押して、その日のス */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > p.trDyHint > small{color:#797074!important;-webkit-text-fill-color:#797074!important} /* ポイント：日誌はその日か */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyOwnV474 > p.trDyHint > small > span.trNbV462{color:#797074!important;-webkit-text-fill-color:#797074!important} /* （練習日以外も） */
+html[data-portal-personal-color="sakura"] body:not(#_) #trRcByPlayerV503 > p.portalHelp{color:#786e73!important;-webkit-text-fill-color:#786e73!important} /* 選手が公開した練習日誌を */
+html[data-portal-personal-color="sakura"] body:not(#_) #trDyInboxStateV474{color:#786e73!important;-webkit-text-fill-color:#786e73!important} /* 読み込み中… */
+html[data-portal-personal-color="sakura"] body:not(#_) #manage-pane-resource > section.portalPanel > div.portalFormRow > label{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* 管理日 */
+html[data-portal-personal-color="sakura"] body:not(#_) #resourcePdfSelected{color:#766d72!important;-webkit-text-fill-color:#766d72!important} /* ファイル未選択 */
+html[data-portal-personal-color="sakura"] body:not(#_) #portalChatThread > div.msg.staff > div.msgHead > span{color:#696d6d!important;-webkit-text-fill-color:#696d6d!important} /* 23:31 */
+html[data-portal-personal-color="clear"] body:not(#_) #trHomeScrollV485 > div.shell > main > section.hero > div > h1 > i.runDot{color:#a68a00!important;-webkit-text-fill-color:#a68a00!important} /* . */
+html[data-portal-personal-color="clear"] body:not(#_) #homeCalendarGridPanel > div.week > span{color:#707471!important;-webkit-text-fill-color:#707471!important} /* 日 */
+html[data-portal-personal-color="clear"] body:not(#_) #homeCalendarDays > button.day.out{color:#8c908c!important;-webkit-text-fill-color:#8c908c!important} /* 29 */
+html[data-portal-personal-color="clear"] body:not(#_) #fullCalendarGridPanel > div.portalFullWeek > span{color:#707471!important;-webkit-text-fill-color:#707471!important} /* 日 */
+html[data-portal-personal-color="clear"] body:not(#_) #fullCalendarDays > button.portalFullDay.out{color:#8c908c!important;-webkit-text-fill-color:#8c908c!important} /* 29 */
+html[data-portal-personal-color="clear"] body:not(#_) #portalChatThread > div.msg.trHasAv > div.msgHead > span{color:#6e7373!important;-webkit-text-fill-color:#6e7373!important} /* 23:29 */
+html[data-portal-personal-color="clear"] body:not(#_) #portalChatThread > div.msg.staff.mine > div.msgHead > span{color:#6e7373!important;-webkit-text-fill-color:#6e7373!important} /* 23:30 */
+html[data-portal-personal-color="clear"] body:not(#_) #crPbGrid > button.crPbCard.trPb.trPbNone > b{color:#7c9089!important;-webkit-text-fill-color:#7c9089!important} /* — */
+html[data-portal-personal-color="clear"] body:not(#_) #portalReportCenter > summary > span > small{color:#896c0a!important;-webkit-text-fill-color:#896c0a!important} /* REPORT CENTE */
+html[data-portal-personal-color="clear"] body:not(#_) #screen-member-list > div.portalScreenBody > section.portalPanel > p.trMlHint{color:#666666!important;-webkit-text-fill-color:#666666!important;opacity:1!important} /* 長押しでつかんで上下に動 */
+html[data-portal-personal-color="clear"] body:not(#_) #trMlStatus{color:#666666!important;-webkit-text-fill-color:#666666!important;opacity:1!important} /* 登録一覧を読み込めません */
+html[data-portal-personal-color="clear"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.portalPanelHead > b > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="clear"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote{color:#666666!important;-webkit-text-fill-color:#666666!important;opacity:1!important} /* 保護者の方は「選手の姓＋ */
+html[data-portal-personal-color="clear"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > p.trNameNote > b{color:#666666!important;-webkit-text-fill-color:#666666!important} /* 山田太郎父 */
+html[data-portal-personal-color="clear"] body:not(#_) #portalProfileEditorDisclosure > div.portalProfileEditorContent > div.trKanaAfterDisplay > div.trKanaGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="clear"] body:not(#_) #trChatNameBox > p.trNameNote{color:#666666!important;-webkit-text-fill-color:#666666!important;opacity:1!important} /* チャットで表示する名前で */
+html[data-portal-personal-color="clear"] body:not(#_) #portalBasicProfile > div.portalBasicProfileGrid > label > em.trReq{color:#030303!important;-webkit-text-fill-color:#030303!important} /* 必須 */
+html[data-portal-personal-color="clear"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > small{color:#8b6d16!important;-webkit-text-fill-color:#8b6d16!important} /* MEMBER PROFI */
+html[data-portal-personal-color="clear"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > div.trPfHead > div.trPfNameBox > span{color:#76736d!important;-webkit-text-fill-color:#76736d!important} /* TOP RUN AGUI */
+html[data-portal-personal-color="clear"] body:not(#_) #trImageProfileMount > div.trPfMine > div.trPf > section.trPfAbout > p.trPfText.empty{color:#716f69!important;-webkit-text-fill-color:#716f69!important} /* 自己紹介を書いてみよう。 */
+html[data-portal-personal-color="clear"] body:not(#_) #trImageProfileMount > div.trPfMine > p.trPfMineHint{color:#76736d!important;-webkit-text-fill-color:#76736d!important} /* ほかの人には、この見た目 */
+html[data-portal-personal-color="clear"] body:not(#_) #trAvatarPanel > p{color:#666666!important;-webkit-text-fill-color:#666666!important;opacity:1!important} /* チャット画像は丸く切り抜 */
+html[data-portal-personal-color="clear"] body:not(#_) #trDyOwnV474 > div.trDyMonthBar > button{color:#111111!important;-webkit-text-fill-color:#111111!important;opacity:1!important} /* › */
+html[data-portal-personal-color="clear"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sun{color:#111111!important;-webkit-text-fill-color:#111111!important} /* 20 */
+html[data-portal-personal-color="clear"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i{color:#111111!important;-webkit-text-fill-color:#111111!important} /* 21 */
+html[data-portal-personal-color="clear"] body:not(#_) #trDyOwnV474 > div.trDyGrid > button.trDyCell.trDyFuture > i.sat{color:#3b6f96!important;-webkit-text-fill-color:#3b6f96!important} /* 26 */
+html[data-portal-personal-color="clear"] body:not(#_) #portalChatThread > div.msg.staff > div.msgHead > span{color:#6e7373!important;-webkit-text-fill-color:#6e7373!important} /* 23:32 */
+/* v583 手で直す所（同じ部品が場所によって違う地の色に乗るため、自動では直せないもの） */
+/* 練習日誌：まだ来ていない日・次の月のボタン（薄くしすぎて読めなかった。薄いままでも読める濃さに） */
+#trDyOwnV474 .trDyCell.trDyFuture{opacity:.75!important}
+html:not([data-portal-personal-color="matte"]):not([data-portal-personal-color="winter"]) body:not(#_):not(#__) #trDyOwnV474 .trDyCell.trDyFuture i.sat{color:#2c5f86!important;-webkit-text-fill-color:#2c5f86!important}
+html:not([data-portal-personal-color="matte"]):not([data-portal-personal-color="winter"]) body:not(#_):not(#__) #trDyOwnV474 .trDyCell.trDyFuture i.sun{color:#9e3428!important;-webkit-text-fill-color:#9e3428!important}
+html:is([data-portal-personal-color="matte"],[data-portal-personal-color="winter"]) body:not(#_):not(#__) #trDyOwnV474 .trDyCell.trDyFuture i{color:#d6eef0!important;-webkit-text-fill-color:#d6eef0!important}
+html:is([data-portal-personal-color="matte"],[data-portal-personal-color="winter"]) body:not(#_):not(#__) #trDyOwnV474 .trDyCell.trDyFuture i.sat{color:#a9cdf2!important;-webkit-text-fill-color:#a9cdf2!important}
+html:is([data-portal-personal-color="matte"],[data-portal-personal-color="winter"]) body:not(#_):not(#__) #trDyOwnV474 .trDyCell.trDyFuture i.sun{color:#f5aea2!important;-webkit-text-fill-color:#f5aea2!important}
+#trDyOwnV474 .trDyMonthBar button:disabled{opacity:.55!important}
+/* ウィンター：カレンダー／一覧の切り替え（選んだ方の地を少し濃く） */
+html[data-portal-personal-color="winter"] body:not(#_) .portalCalendarMode button[aria-pressed="true"]{background:linear-gradient(115deg,#16605f,#07484d)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html[data-portal-personal-color="winter"] body:not(#_) .portalCalendarMode button:not([aria-pressed="true"]){color:#c1e3e3!important;-webkit-text-fill-color:#c1e3e3!important}
+/* ウィンター：前後の月の日付 */
+html[data-portal-personal-color="winter"] body:not(#_) :is(#homeCalendarDays button.day.out,#fullCalendarDays button.portalFullDay.out){color:#8fb0b9!important;-webkit-text-fill-color:#8fb0b9!important}
+/* ウィンター：チャットの名前・時刻は背景の写真の上に乗るので、濃い下地を敷く */
+html[data-portal-personal-color="winter"] body:not(#_):not(#__):not(#___) #portalChatThread#portalChatThread .msg .msgHead>span,
+html[data-portal-personal-color="winter"] body:not(#_):not(#__):not(#___) #trRoomThread#trRoomThread .msg .msgHead>span{background:rgba(3,32,40,.78)!important;color:#e6f4f4!important;-webkit-text-fill-color:#e6f4f4!important;padding:0 6px!important;border-radius:6px!important}
+/* ウィンター：練習日誌の月の切り替え（押せないとき） */
+html[data-portal-personal-color="winter"] body:not(#_):not(#__) #trDyOwnV474 .trDyMonthBar button:disabled{color:#d6eef0!important;-webkit-text-fill-color:#d6eef0!important}
+/* 画像を大きく見る画面・プロフィールのボタン（濃い色の設定で、白い地に白い文字になっていた） */
+html body:not(#_):not(#__) #trAvView button[data-a="del"]{background:#f1ede4!important;color:#8a2418!important;-webkit-text-fill-color:#8a2418!important;border:0!important}
+html body:not(#_):not(#__) #trAvView button[data-a="close"]{color:#1d1d1d!important;-webkit-text-fill-color:#1d1d1d!important}
+/* プロフィールの札（どの色の設定でも明るい札）：小さい見出しとチーム名 */
+html body:not(#_):not(#__) #trPfView .trPfNameBox>small{color:#735a0b!important;-webkit-text-fill-color:#735a0b!important}
+html body:not(#_):not(#__) #trPfView .trPfNameBox>span{color:#555a57!important;-webkit-text-fill-color:#555a57!important}
+</style>
 </body>
 </html>
