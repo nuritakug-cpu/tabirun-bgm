@@ -1,0 +1,398 @@
+name: RUN VOICE Deploy v4
+# v4 2026-12-22: RUN. voice の回答窓口（Cloudflare Worker: run-voice）を出す。v3 の代わり。入っている企画・日程・回答はそのまま残る。
+#   v4: 回答した人の表示名を台帳に持ち、運営だけが見られる回答者一覧を出す。
+#   v3: 日付はすべて運営設定で入れる（空＝未定。自動の7日間をやめた）。
+#   v2: 企画ファイルの受け取り・結果の確定版・既読・漂流・続編の発表・控え。
+#   回答の台帳はこの窓口の中に1つだけ作る（新しい鍵・Firebase Rules の変更は不要。PORTAL は読むだけ）。
+#   1回目は publish を OFF のまま実行（組み立ての確認だけ）。緑になったら publish を ON にして実行。
+#   注意：Cloudflare の画面で run-voice を削除すると、回答もいっしょに消える。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Deploy to Cloudflare (first run false)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: run-voice
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare worker files
+        run: |
+          mkdir -p voice && cd voice
+          cat > worker.js <<'EOF_WORKER'
+          /* RUN. voice の回答窓口 v4（Cloudflare Worker: run-voice）
+             ・VOICE は RUN. のコンテンツとして1つだけ。企画・回答の台帳もここに1つだけ（TOP RUN版・RUN.版に分けない）。
+             ・1つの設問に、同じ本人の回答は1件だけ（answers の主キー＝設問ID＋本人）。やり直し・開き直し・別の端末でも増えない。
+             ・本人は名前ではなく、確認済みの本人IDで決める。TOP RUN は PORTAL と同じ判定（profiles の profileId と memberAccess）。
+             ・PORTAL（Firebase）は本人のログインのまま「読むだけ」。書き込みはしない＝VOICE に参加しても TOP RUN の入室権限は付かない。
+             ・外へ出すのは本人自身の回答と、人数・分布の合計だけ。参加者に名前・本人IDは返さない。
+             ・回答した人の表示名はこの台帳に持つ（回答者一覧は運営だけ。PORTALの名簿は読まない＝管理を RUN. に移してもそのまま使える）。
+             ・企画の中身（設問・結果の演出・正解・解説）もこの台帳に入れる。結果の部分は、発表後（開発者は確認のため前でも）にだけ渡す。GitHubには置かない。
+             ・結果は発表のときに1回だけ集計して版として残し、全員に同じ版を渡す。
+             ・日付（公開・締切・結果発表・次回投票の締切・漂流の開始・次回の公開）はすべて運営が入れる。自動の日数は使わない。空＝未定。
+             ・時刻（公開・締切・結果発表）はサーバーの時計で決める。 */
+          import {DurableObject} from 'cloudflare:workers';
+
+          const ALLOWED_ORIGIN='https://nuritakug-cpu.github.io';
+          const TOPRUN_PROJECT='event-base-rebuild';
+          const TOPRUN_DB='https://event-base-rebuild-default-rtdb.asia-southeast1.firebasedatabase.app';
+          const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+          const DAY=86400000,MAX_TIME=4102444800000;
+
+          class Refuse extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
+
+          const TABLES=['links','people','answers','settings','packs','results','seen','log'];
+          // 回答の決まり（企画ファイルの rules）。int＝整数、choice＝選択肢
+          function check(rule,v){
+            if(rule.type==='int'){if(!/^\d{1,6}$/.test(v))return null;const n=Number(v);return n>=rule.min&&n<=rule.max?String(n):null;}
+            return rule.type==='choice'&&rule.ids.includes(v)?v:null;
+          }
+          function cleanRule(r){
+            if(r&&r.type==='int'&&Number.isInteger(r.min)&&Number.isInteger(r.max)&&r.min>=0&&r.min<r.max&&r.max<1000000)return {type:'int',min:r.min,max:r.max};
+            if(r&&r.type==='choice'&&Array.isArray(r.ids)&&r.ids.length>1&&r.ids.length<=30&&r.ids.every(i=>/^[A-Za-z0-9_-]{1,24}$/.test(i)))return {type:'choice',ids:[...r.ids]};
+            throw new Refuse(400,'pack','企画ファイルの選択肢を読み取れません。');
+          }
+          function cleanPack(b){
+            const list=b&&b.kind==='run-voice-pack'&&Array.isArray(b.episodes)?b.episodes:[];
+            if(!list.length||list.length>20)throw new Refuse(400,'pack','VOICEの企画ファイルではありません。');
+            return list.map(e=>{
+              if(!e||!/^[a-z0-9-]{3,40}$/.test(e.id||'')||typeof e.meta?.title!=='string'||typeof e.question!=='string'||!e.question)throw new Refuse(400,'pack','企画ファイルの中身が足りません。');
+              return {id:e.id,meta:e.meta,question:e.question,result:typeof e.result==='string'?e.result:'',secret:e.secret||{},rules:{main:cleanRule(e.rules?.main),...(e.rules?.majority?{majority:cleanRule(e.rules.majority)}:{}),...(e.rules?.next?{next:cleanRule(e.rules.next)}:{})}};
+            });
+          }
+
+          /* ---------- 台帳（1つだけ） ---------- */
+          export class VoiceStore extends DurableObject{
+            constructor(ctx,env){
+              super(ctx,env);this.sql=ctx.storage.sql;
+              ctx.blockConcurrencyWhile(async()=>{
+                this.sql.exec(`CREATE TABLE IF NOT EXISTS links(provider TEXT NOT NULL,subject TEXT NOT NULL,person TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(provider,subject)) WITHOUT ROWID;
+                  CREATE INDEX IF NOT EXISTS links_person ON links(person);
+                  CREATE TABLE IF NOT EXISTS answers(question TEXT NOT NULL,person TEXT NOT NULL,answer TEXT NOT NULL,majority TEXT,entry TEXT NOT NULL,trial INTEGER NOT NULL DEFAULT 0,at INTEGER NOT NULL,PRIMARY KEY(question,person)) WITHOUT ROWID;
+                  CREATE TABLE IF NOT EXISTS people(person TEXT PRIMARY KEY,name TEXT NOT NULL,at INTEGER NOT NULL) WITHOUT ROWID;
+                  CREATE TABLE IF NOT EXISTS settings(episode TEXT PRIMARY KEY,json TEXT NOT NULL,at INTEGER NOT NULL) WITHOUT ROWID;
+                  CREATE TABLE IF NOT EXISTS packs(episode TEXT PRIMARY KEY,meta TEXT NOT NULL,rules TEXT NOT NULL,question TEXT NOT NULL,result TEXT NOT NULL,secret TEXT NOT NULL,ver INTEGER NOT NULL,at INTEGER NOT NULL);
+                  CREATE TABLE IF NOT EXISTS results(episode TEXT NOT NULL,version INTEGER NOT NULL,json TEXT NOT NULL,reason TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(episode,version)) WITHOUT ROWID;
+                  CREATE TABLE IF NOT EXISTS seen(person TEXT NOT NULL,item TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(person,item)) WITHOUT ROWID;
+                  CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,person TEXT NOT NULL,action TEXT NOT NULL,episode TEXT NOT NULL,detail TEXT NOT NULL);`);
+              });
+            }
+            row(q,...a){return this.sql.exec(q,...a).toArray()[0]||null;}
+            all(q,...a){return this.sql.exec(q,...a).toArray();}
+            note(who,action,id,detail){this.sql.exec('INSERT INTO log(at,person,action,episode,detail) VALUES(?,?,?,?,?)',Date.now(),this.person(who.provider,who.subject,true),action,id,String(detail||'').slice(0,1500));}
+            person(provider,subject,create){
+              const r=this.row('SELECT person FROM links WHERE provider=? AND subject=?',provider,subject);
+              if(r)return r.person;if(!create)return '';
+              const id='p'+crypto.randomUUID().replace(/-/g,'');
+              this.sql.exec('INSERT INTO links VALUES(?,?,?,?)',provider,subject,id,Date.now());return id;
+            }
+            packs(){return this.all('SELECT episode,meta,rules,ver,length(result) r FROM packs').map(p=>({id:p.episode,meta:JSON.parse(p.meta),rules:JSON.parse(p.rules),ver:p.ver,hasResult:p.r>0})).sort((a,b)=>(a.meta.order||0)-(b.meta.order||0)||(a.id<b.id?-1:1));}
+            pack(id){return this.packs().find(p=>p.id===id)||null;}
+            cfg(id){const r=this.row('SELECT json FROM settings WHERE episode=?',id);if(!r)return null;const c=JSON.parse(r.json);if(c.nextUntil===undefined)c.nextUntil=c.nextDays?c.resultAt+c.nextDays*DAY:null;delete c.nextDays;return c;}
+            snap(id){const r=this.row('SELECT json FROM results WHERE episode=? ORDER BY version DESC LIMIT 1',id);return r?JSON.parse(r.json):null;}
+            phase(p,c,now){if(!c||!c.openAt||now<c.openAt)return 'scheduled';if(!c.closeAt||now<c.closeAt)return 'voting';return c.allowResult&&c.resultAt&&now>=c.resultAt&&p.hasResult?'released':'waiting';}
+            dropTrials(id,c,now){if(c&&c.openAt&&now>=c.openAt)this.sql.exec('DELETE FROM answers WHERE trial=1 AND question IN(?,?)',id+'/main',id+'/next');}
+            count(q){return this.row('SELECT COUNT(*) n FROM answers WHERE question=? AND trial=0',q).n;}
+            dist(q,col='answer'){const o={};for(const r of this.sql.exec('SELECT '+(col==='majority'?'majority':'answer')+' k,COUNT(*) n FROM answers WHERE question=? AND trial=0 GROUP BY k',q))if(r.k!==null)o[r.k]=r.n;return o;}
+            mine(q,person){if(!person)return null;const r=this.row('SELECT answer,majority,at,trial FROM answers WHERE question=? AND person=?',q,person);return r?{answer:r.answer,...(r.majority?{majority:r.majority}:{}),answeredAt:r.at,...(r.trial?{trial:true}:{})}:null;}
+            tally(id,now){
+              const q=id+'/main',counts=this.dist(q),pred=this.dist(q,'majority'),sum=o=>Object.values(o).reduce((a,b)=>a+b,0),total=sum(counts),max=Math.max(0,...Object.values(counts));
+              const secret=JSON.parse(this.row('SELECT secret FROM packs WHERE episode=?',id).secret),correct=Array.isArray(secret.correct)?secret.correct:null;
+              return {publishedAt:now,total,counts,mostChosen:max?Object.keys(counts).filter(k=>counts[k]===max):[],predictionTotal:sum(pred),predictionCounts:pred,...(correct?{correct,correctCount:correct.reduce((n,k)=>n+(counts[k]||0),0)}:{})};
+            }
+            addVersion(id,now,reason){
+              const version=(this.row('SELECT MAX(version) v FROM results WHERE episode=?',id).v||0)+1,r={version,...this.tally(id,now)};
+              this.sql.exec('INSERT INTO results VALUES(?,?,?,?,?)',id,version,JSON.stringify(r),reason,now);return r;
+            }
+            // 発表の時刻になって最初に読まれたときに1回だけ集計を確定する。あとは誰が何回見ても同じ版。
+            released(id,now){return this.snap(id)||this.ctx.storage.transactionSync(()=>this.snap(id)||this.addVersion(id,now,'発表'));}
+            view(who,now){
+              const person=this.person(who.provider,who.subject,false),packs=this.packs(),episodes=[];
+              const seen=person?this.all('SELECT item FROM seen WHERE person=?',person).map(r=>r.item):[];
+              const open=p=>{const c=this.cfg(p.id);return this.phase(p,c,now)!=='scheduled';};
+              for(const p of packs){
+                const id=p.id,c=this.cfg(id);this.dropTrials(id,c,now);
+                const ph=this.phase(p,c,now);
+                if(!who.dev&&(!c||(ph==='scheduled'&&!(c.announce&&c.openAt))))continue;
+                const base=c||{openAt:null,closeAt:null,resultAt:null,allowResult:true,showTotal:true,announce:true,nextUntil:null,nextMin:null,decision:null,driftStartAt:null,nextReleaseAt:null};
+                // 次回の公開日：続きの企画に公開日時が入っていればそれを使う（日付は1か所だけ）。なければ、この企画に入れた予定日。
+                const f=packs.find(x=>x.meta.follows===id),fc=f&&this.cfg(f.id),launch=fc&&fc.openAt&&(fc.announce||open(f))?fc.openAt:base.nextReleaseAt??null;
+                const result=ph==='released'?this.released(id,now):null,mine=this.mine(id+'/main',person),next=p.rules.next?this.mine(id+'/next',person):null;
+                const e={id,ver:p.ver,meta:p.meta,phase:ph,openAt:base.openAt,closeAt:base.closeAt,resultAt:base.resultAt,allowResult:base.allowResult,showTotal:base.showTotal,announce:base.announce,mine,next,
+                  total:result?result.total:base.showTotal&&ph!=='scheduled'?this.count(id+'/main'):null,result:null};
+                if(result){
+                  e.nextRelease=launch;
+                  e.result=result;e.resultItem='result:'+id+':'+result.version;e.nextMin=base.nextMin??null;
+                  if(mine)e.personal={...(result.correct?{correct:result.correct.includes(mine.answer)}:{}),...(mine.majority?{predictionMatched:result.mostChosen.includes(mine.majority)}:{})};
+                  if(p.rules.next){e.nextUntil=base.nextUntil;e.nextTotal=this.count(id+'/next');if(base.decision){e.decision=base.decision;e.decisionCounts=this.dist(id+'/next');e.decisionItem='next:'+id+':'+base.decidedAt;}}
+                  if(p.meta.transition){
+                    const t=p.meta.transition;
+                    e.drift={start:base.driftStartAt??base.resultAt,launch,speed:t.speed,initial:t.initialDistance||0,nextEpisode:f&&open(f)?f.id:null};
+                  }
+                }
+                if(who.dev)e.admin={config:c,follow:f?{title:f.meta.title,openAt:fc?.openAt||null}:null,total:this.count(id+'/main'),dist:this.dist(id+'/main'),majority:this.dist(id+'/main','majority'),nextDist:p.rules.next?this.dist(id+'/next'):null,preview:{version:0,...this.tally(id,now)},version:this.snap(id)?.version||0};
+                episodes.push(e);
+              }
+              return {ok:true,now,dev:!!who.dev,seen:seen.filter(i=>episodes.some(e=>i===e.resultItem||i===e.decisionItem)),episodes,...(who.dev?{log:this.all('SELECT at,action,episode,detail FROM log ORDER BY id DESC LIMIT 20')}:{})};
+            }
+            // 表示名：回答した人の分だけ持ち、本人が開いたときに変わっていれば直す
+            keepName(who){
+              const p=who.name&&this.person(who.provider,who.subject,false);
+              if(!p||!this.row('SELECT 1 x FROM answers WHERE person=? LIMIT 1',p)||this.row('SELECT name FROM people WHERE person=?',p)?.name===who.name)return;
+              this.sql.exec('INSERT INTO people VALUES(?,?,?) ON CONFLICT(person) DO UPDATE SET name=excluded.name,at=excluded.at',p,who.name,Date.now());
+            }
+            async people(id){
+              if(!this.pack(id))return {ok:false,status:400,code:'bad',error:'企画を確認できません。'};
+              const next=new Map(this.all('SELECT person,answer FROM answers WHERE trial=0 AND question=?',id+'/next').map(r=>[r.person,r.answer]));
+              return {ok:true,people:this.all('SELECT a.person,a.answer,a.majority,a.at,p.name FROM answers a LEFT JOIN people p ON p.person=a.person WHERE a.trial=0 AND a.question=? ORDER BY a.at',id+'/main').map(r=>({name:r.name||'',answer:r.answer,majority:r.majority||'',next:next.get(r.person)||'',at:r.at}))};
+            }
+            async state(who){this.keepName(who);return this.view(who,Date.now());}
+            no(status,code,error,who,now){return {ok:false,status,code,error,state:this.view(who,now)};}
+            async answer(who,question,raw,rawMajority){
+              const now=Date.now(),[id,part,rest]=question.split('/'),p=this.pack(id),rule=p&&rest===undefined&&(part==='main'||part==='next')?p.rules[part]:null;
+              if(!rule)return {ok:false,status:400,code:'bad',error:'設問を確認できません。'};
+              const answer=check(rule,raw),majority=part==='main'&&p.rules.majority&&rawMajority?check(p.rules.majority,rawMajority):'';
+              if(answer===null||majority===null)return {ok:false,status:400,code:'bad',error:'回答を確認できません。'};
+              let already=false;
+              const err=this.ctx.storage.transactionSync(()=>{
+                const c=this.cfg(id);this.dropTrials(id,c,now);
+                const person=this.person(who.provider,who.subject,false),ph=this.phase(p,c,now),trial=ph==='scheduled';
+                if(this.mine(question,person)){already=true;return null;} // 送り直し：最初の1件をそのまま使う（締切後の確認でもよい）
+                if(trial&&!who.dev)return ['not_open','まだ受付前です。'];
+                if(part==='main'&&!trial&&ph!=='voting')return ['closed','投票の受付は終了しました。'];
+                if(part==='next'&&(ph!=='released'||c.decision||(c.nextUntil&&now>=c.nextUntil)))return ['closed','次回への投票の受付は終了しました。'];
+                this.sql.exec('INSERT INTO answers(question,person,answer,majority,entry,trial,at) VALUES(?,?,?,?,?,?,?)',question,this.person(who.provider,who.subject,true),answer,majority||null,who.provider,trial?1:0,now);
+                this.keepName(who);return null;
+              });
+              return err?this.no(409,err[0],err[1],who,now):{ok:true,already,state:this.view(who,now)};
+            }
+            async module(who,id,part){
+              const now=Date.now(),p=this.pack(id),c=p&&this.cfg(id),ph=p&&this.phase(p,c,now);
+              if(!p||!(who.dev||(part==='result'?ph==='released':ph==='voting')))return {ok:false,status:403,code:'not_open',error:'まだ公開されていません。'};
+              const r=this.row('SELECT question,result,secret FROM packs WHERE episode=?',id);
+              return {ok:true,ver:p.ver,code:part==='result'?r.result:r.question,...(part==='result'?{sciencePoint:JSON.parse(r.secret).sciencePoint||null}:{})};
+            }
+            async seen(who,item){
+              const v=this.view(who,Date.now());
+              if(v.episodes.some(e=>item===e.resultItem||item===e.decisionItem))this.sql.exec('INSERT OR IGNORE INTO seen VALUES(?,?,?)',this.person(who.provider,who.subject,true),item,Date.now());
+              return {ok:true};
+            }
+            async config(who,id,c){
+              const now=Date.now(),p=this.pack(id);if(!p)return {ok:false,status:400,code:'bad',error:'企画を確認できません。'};
+              const old=this.cfg(id),fixed=!!this.snap(id);
+              if(fixed){
+                // 一度発表した企画は受付を再開しない（同じ設問の集計が発表のあとに変わらないように）
+                if(!c)return this.no(409,'published','一度発表した企画は、公開前には戻せません。',who,now);
+                c.openAt=old.openAt;c.closeAt=old.closeAt;if(c.resultAt)c.resultAt=Math.max(c.resultAt,c.closeAt);
+              }
+              if((!c||!c.openAt||c.openAt>now)&&this.count(id+'/main')>0)return this.no(409,'has_answers','すでに回答があるため、公開前には戻せません。',who,now);
+              if(c&&c.decision){
+                if(!p.rules.next||!fixed||c.nextMin===null||!c.nextUntil||now<c.nextUntil)return this.no(409,'decision','次回への投票が締め切られ、「続編に必要な人数」が決まってから発表できます。',who,now);
+                c.decidedAt=old.decision===c.decision&&old.decidedAt||now;
+              }
+              if(c&&c.nextUntil&&c.resultAt&&c.nextUntil<=c.resultAt)return this.no(400,'dates','次回への投票の締切は、結果発表より後にしてください。',who,now);
+              if(c&&c.nextReleaseAt&&c.nextReleaseAt<Math.max(c.resultAt||0,c.driftStartAt||0))return this.no(400,'dates','次回の公開予定は、結果発表と漂流の開始より後にしてください。',who,now);
+              this.ctx.storage.transactionSync(()=>{
+                if(!c)this.sql.exec('DELETE FROM settings WHERE episode=?',id);
+                else this.sql.exec('INSERT INTO settings VALUES(?,?,?) ON CONFLICT(episode) DO UPDATE SET json=excluded.json,at=excluded.at',id,JSON.stringify(c),now);
+                this.dropTrials(id,c,now);this.note(who,'設定',id,c?JSON.stringify(c):'公開前に戻した');
+              });
+              return {ok:true,state:this.view(who,now)};
+            }
+            async retally(who,id,reason){
+              const now=Date.now();
+              if(!this.snap(id))return this.no(409,'none','まだ発表していません。',who,now);
+              this.ctx.storage.transactionSync(()=>{const r=this.addVersion(id,now,reason);this.note(who,'再集計',id,'第'+r.version+'版：'+reason);});
+              return {ok:true,state:this.view(who,now)};
+            }
+            async clearTrial(who,id){
+              const person=this.person(who.provider,who.subject,false);
+              if(person)this.sql.exec('DELETE FROM answers WHERE trial=1 AND person=? AND question IN(?,?)',person,id+'/main',id+'/next');
+              return {ok:true,state:this.view(who,Date.now())};
+            }
+            async putPack(who,list){
+              const now=Date.now();
+              for(const e of list){const old=this.pack(e.id);if(old&&JSON.stringify(old.rules)!==JSON.stringify(e.rules)&&this.count(e.id+'/main')>0)return this.no(409,'has_answers','「'+e.meta.title+'」は回答が始まっているため、選択肢を変えられません。',who,now);}
+              this.ctx.storage.transactionSync(()=>{for(const e of list){
+                const ver=(this.pack(e.id)?.ver||0)+1;
+                this.sql.exec('INSERT OR REPLACE INTO packs VALUES(?,?,?,?,?,?,?,?)',e.id,JSON.stringify(e.meta),JSON.stringify(e.rules),e.question,e.result,JSON.stringify(e.secret),ver,now);this.note(who,'企画ファイル',e.id,'第'+ver+'版');
+              }});
+              return {ok:true,state:this.view(who,now)};
+            }
+            // 控え：回答した人の表示名も入る（取り扱い注意）
+            async backup(){const o={};for(const t of TABLES)o[t]=this.all('SELECT * FROM '+t);return {ok:true,backup:{kind:'run-voice-backup',v:2,at:Date.now(),tables:o}};}
+            async restore(who,b){
+              const now=Date.now();
+              if(this.row('SELECT COUNT(*) n FROM answers WHERE trial=0').n>0)return this.no(409,'has_answers','回答が残っている台帳には戻せません（上書きで消さないため）。',who,now);
+              this.ctx.storage.transactionSync(()=>{for(const t of TABLES){
+                this.sql.exec('DELETE FROM '+t);const cols=this.all('PRAGMA table_info('+t+')').map(c=>c.name);
+                for(const r of b.tables[t]||[])this.sql.exec('INSERT INTO '+t+'('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')',...cols.map(c=>r[c]??null));
+              }this.note(who,'控えから復旧','','');});
+              return {ok:true,state:this.view(who,now)};
+            }
+            // 2つの入口の本人確認が両方そろったときだけ、同じ人としてつなぐ。両方で同じ設問に答えていたら、先に答えた1件だけを残す。
+            async link(a,b){
+              return this.ctx.storage.transactionSync(()=>{
+                const pa=this.person(a.provider,a.subject,true),pb=this.person(b.provider,b.subject,true);
+                if(pa===pb)return {ok:true,already:true};
+                for(const r of this.all('SELECT question,at,trial FROM answers WHERE person=?',pb)){
+                  const o=this.row('SELECT at,trial FROM answers WHERE question=? AND person=?',r.question,pa);
+                  if(o){const keepB=o.trial!==r.trial?r.trial===0:r.at<o.at;this.sql.exec('DELETE FROM answers WHERE question=? AND person=?',r.question,keepB?pa:pb);if(!keepB)continue;}
+                  this.sql.exec('UPDATE answers SET person=? WHERE question=? AND person=?',pa,r.question,pb);
+                }
+                this.sql.exec('INSERT OR IGNORE INTO seen SELECT ?,item,at FROM seen WHERE person=?',pa,pb);this.sql.exec('DELETE FROM seen WHERE person=?',pb);
+                this.sql.exec('INSERT OR IGNORE INTO people SELECT ?,name,at FROM people WHERE person=?',pa,pb);this.sql.exec('DELETE FROM people WHERE person=?',pb);
+                this.sql.exec('UPDATE links SET person=? WHERE person=?',pa,pb);
+                return {ok:true};
+              });
+            }
+          }
+
+          /* ---------- 本人確認 ---------- */
+          const fromB64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+          const text=b=>new TextDecoder().decode(b);
+          let jwks=null,jwksExp=0;
+          async function keyFor(kid){
+            if(!jwks||Date.now()>jwksExp||!jwks.some(k=>k.kid===kid)){
+              const r=await fetch(JWKS);if(!r.ok)throw new Refuse(503,'busy','本人の確認が混み合っています。');
+              jwks=(await r.json()).keys;jwksExp=Date.now()+3600e3;
+            }
+            return jwks.find(k=>k.kid===kid);
+          }
+          const cleanName=v=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,24):'';
+          async function verifyToken(token,env){
+            const bad=()=>new Refuse(401,'login','ログインを確認できません。');
+            if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token||'')||token.length>8000)throw bad();
+            const [h,b,s]=token.split('.');let head,body;
+            try{head=JSON.parse(text(fromB64u(h)));body=JSON.parse(text(fromB64u(b)));}catch{throw bad();}
+            const now=Math.floor(Date.now()/1000);
+            const provider=body.aud===TOPRUN_PROJECT?'toprun':env.RUN_PROJECT&&body.aud===env.RUN_PROJECT?'run':'';
+            if(!provider||head.alg!=='RS256'||body.iss!=='https://securetoken.google.com/'+body.aud||!/^[-A-Za-z0-9_]{1,128}$/.test(body.sub||'')||!(body.exp>now)||!(body.iat<=now+60))throw bad();
+            const jwk=await keyFor(head.kid);if(!jwk)throw bad();
+            const key=await crypto.subtle.importKey('jwk',{kty:jwk.kty,n:jwk.n,e:jwk.e},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+            if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,fromB64u(s),new TextEncoder().encode(h+'.'+b)))throw bad();
+            return {provider,uid:body.sub,token,name:cleanName(body.name)};
+          }
+          async function readTopRun(path,token){
+            const r=await fetch(TOPRUN_DB+'/'+path+'.json?auth='+encodeURIComponent(token));
+            if(r.status===401||r.status===403)return null;
+            if(!r.ok)throw new Refuse(503,'busy','本人の確認が混み合っています。');
+            return r.json();
+          }
+          const seen=new Map(); // 本人確認の結果を5分だけ覚える（PORTALの通信量を増やさない）
+          async function identify(token,env){
+            const t=await verifyToken(token,env);
+            // 将来の RUN. の入口。RUN. のログインが決まるまで RUN_PROJECT は空＝使えない。
+            if(t.provider==='run')return {provider:'run',subject:t.uid,dev:false,name:t.name};
+            const c=seen.get(t.uid);if(c&&Date.now()-c.at<300000)return c.who;
+            const [profileId,role,access,name]=await Promise.all([readTopRun('profiles/'+t.uid+'/profileId',t.token),readTopRun('portalRoles/'+t.uid,t.token),readTopRun('portalCommon/topRun/memberAccess/'+t.uid,t.token),readTopRun('profiles/'+t.uid+'/displayName',t.token)]);
+            const staff=role&&(role.role==='developer'||role.role==='admin');
+            if(typeof profileId!=='string'||!profileId||!(staff||(access&&access.active===true&&access.profileId===profileId)))
+              throw new Refuse(403,'not_member','TOP RUN PORTALの参加承認を確認できませんでした。');
+            const who={provider:'toprun',subject:profileId,dev:role?.role==='developer',name:cleanName(name)};
+            if(seen.size>2000)seen.clear();seen.set(t.uid,{who,at:Date.now()});return who;
+          }
+
+          /* ---------- 受付 ---------- */
+          function headers(req){
+            const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
+            if(req.headers.get('Origin')===ALLOWED_ORIGIN){h['Access-Control-Allow-Origin']=ALLOWED_ORIGIN;h['Access-Control-Allow-Headers']='Authorization, Content-Type';h['Access-Control-Allow-Methods']='POST, OPTIONS';h['Access-Control-Max-Age']='86400';}
+            return h;
+          }
+          function cleanConfig(b){
+            const n=k=>Number.isSafeInteger(b[k])&&b[k]>0&&b[k]<MAX_TIME?b[k]:NaN,o=k=>b[k]==null?null:n(k);
+            const c={openAt:o('openAt'),closeAt:o('closeAt'),resultAt:o('resultAt'),allowResult:b.allowResult===true,showTotal:b.showTotal===true,announce:b.announce===true,nextUntil:o('nextUntil'),
+              nextMin:Number.isInteger(b.nextMin)&&b.nextMin>0&&b.nextMin<100000?b.nextMin:null,decision:['more','new','end'].includes(b.decision)?b.decision:null,driftStartAt:o('driftStartAt'),nextReleaseAt:o('nextReleaseAt')};
+            if(['openAt','closeAt','resultAt','nextUntil','driftStartAt','nextReleaseAt'].some(k=>Number.isNaN(c[k])))throw new Refuse(400,'dates','日時を確認してください。');
+            if(c.resultAt&&!c.closeAt)throw new Refuse(400,'dates','結果発表の日時を入れるときは、締切の日時も入れてください。');
+            if((c.openAt&&c.closeAt&&c.openAt>=c.closeAt)||(c.closeAt&&c.resultAt&&c.closeAt>c.resultAt))throw new Refuse(400,'dates','公開 → 締切 → 結果発表 の順になるようにしてください。');
+            return c;
+          }
+          const DEV_PATHS=['config','clear-trial','retally','people','pack','backup','restore'].map(k=>'/api/voice/'+k);
+          export default {
+            async fetch(req,env){
+              const h=headers(req),out=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:h}),path=new URL(req.url).pathname;
+              if(path==='/health')return out({ok:true,name:'run-voice',v:4});
+              if(req.headers.get('Origin')!==ALLOWED_ORIGIN)return out({ok:false},403);
+              if(req.method==='OPTIONS')return new Response(null,{status:204,headers:h});
+              if(req.method!=='POST')return out({ok:false},405);
+              try{
+                const who=await identify((req.headers.get('Authorization')||'').replace(/^Bearer /,''),env);
+                const raw=await req.text();if(raw.length>(who.dev&&(path==='/api/voice/pack'||path==='/api/voice/restore')?8e6:12000))throw new Refuse(413,'large','内容が大きすぎます。');
+                let b;try{b=raw?JSON.parse(raw):{};}catch{throw new Refuse(400,'bad','内容を読み取れません。');}
+                if(!b||typeof b!=='object')throw new Refuse(400,'bad','内容を読み取れません。');
+                const store=env.VOICE.get(env.VOICE.idFromName('run-voice'));
+                let r;
+                if(path==='/api/voice/state')r=await store.state(who);
+                else if(path==='/api/voice/answer')r=await store.answer(who,String(b.question||''),String(b.answer??''),String(b.majority||''));
+                else if(path==='/api/voice/module')r=await store.module(who,String(b.episode||''),b.part==='result'?'result':'question');
+                else if(path==='/api/voice/seen')r=await store.seen(who,String(b.item||'').slice(0,100));
+                else if(DEV_PATHS.includes(path)){
+                  if(!who.dev)throw new Refuse(403,'dev_only','開発者だけが使えます。');
+                  const id=String(b.episode||''),kind=path.split('/').pop();
+                  if(kind==='config')r=await store.config(who,id,b.unset===true?null:cleanConfig(b));
+                  else if(kind==='clear-trial')r=await store.clearTrial(who,id);
+                  else if(kind==='retally'){const reason=String(b.reason||'').trim().slice(0,200);if(!reason)throw new Refuse(400,'reason','理由を入れてください。');r=await store.retally(who,id,reason);}
+                  else if(kind==='people')r=await store.people(id);
+                  else if(kind==='pack')r=await store.putPack(who,cleanPack(b.pack));
+                  else if(kind==='backup')r=await store.backup();
+                  else{if(b.backup?.kind!=='run-voice-backup'||!b.backup.tables)throw new Refuse(400,'bad','VOICEの控えではありません。');r=await store.restore(who,b.backup);}
+                }
+                else if(path==='/api/voice/link'&&env.RUN_PROJECT){ // RUN. のログインができてから使う
+                  const other=await identify(String(b.token||''),env);
+                  if(other.provider===who.provider)throw new Refuse(400,'bad','別の入口のログインが必要です。');
+                  r=who.provider==='toprun'?await store.link(who,other):await store.link(other,who);
+                }
+                else return out({ok:false},404);
+                const {status,...body}=r;return out(body,r.ok?200:status||400);
+              }catch(e){
+                if(e instanceof Refuse)return out({ok:false,code:e.code,error:e.message},e.status);
+                console.error('run-voice',e&&e.name);
+                return out({ok:false,code:'server',error:'受付で問題が起きました。'},500);
+              }
+            }
+          };
+          EOF_WORKER
+          cat > wrangler.jsonc <<'EOF_WRANGLER'
+          {
+            "name": "run-voice",
+            "main": "./worker.js",
+            "compatibility_date": "2026-07-01",
+            "workers_dev": true,
+            "observability": { "enabled": false },
+            "durable_objects": { "bindings": [ { "name": "VOICE", "class_name": "VoiceStore" } ] },
+            "migrations": [ { "tag": "v1", "new_sqlite_classes": ["VoiceStore"] } ]
+          }
+          EOF_WRANGLER
+          printf '{"private":true,"type":"module","devDependencies":{"wrangler":"4.176.2"}}' > package.json
+          node --check worker.js
+      - name: Install
+        working-directory: voice
+        run: npm install --no-audit --no-fund
+      - name: Dry run
+        working-directory: voice
+        run: npx wrangler deploy --dry-run
+      - name: Deploy to Cloudflare
+        if: ${{ inputs.publish }}
+        working-directory: voice
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Check
+        if: ${{ inputs.publish }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS https://run-voice.nuritaku-g.workers.dev/health | grep -q '"name":"run-voice","v":4'; then echo "OK"; exit 0; fi
+            sleep 10
+          done
+          echo "窓口の返事を確認できません"; exit 1
