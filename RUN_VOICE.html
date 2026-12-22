@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RUN. voice</title><meta name="robots" content="noindex"><!-- RUN. voice v19 | 2026-12-22 | V18（表彰式・漂流・SCIENCE POINT）の見た目のまま、回答窓口 run-voice v3 につなぐ本番版。企画の中身はここには入れない --><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RUN. voice</title><meta name="robots" content="noindex"><!-- RUN. voice v20 | 2026-12-22 | V18（表彰式・漂流・SCIENCE POINT）の見た目のまま、回答窓口 run-voice v4 につなぐ本番版。企画の中身はここには入れない --><style>
 :root{--ink:#252525;--paper:#f7f6f4;--accent:#b51d24;--line:#dedbd8;--muted:#777; color-scheme:light}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#e9e7e4;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic",sans-serif;-webkit-font-smoothing:antialiased}
 button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}
@@ -628,6 +628,11 @@ button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,in
 .voice-admin .admin-schedule .primary{grid-column:auto}
 .decision-date{font-weight:700}
 .episode-card .episode-card-status{font-size:13px;font-weight:700;padding:6px 9px;background:rgba(10,14,22,.86);color:#fff}
+/* v20 回答者一覧 */
+.people-list{list-style:none;margin:0;padding:0}
+.people-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:11px 0;border-top:1px solid #ddd}
+.people-list b{font-size:17px;line-height:1.45;overflow-wrap:anywhere}.people-list span{font-size:14px;color:#3d4043}
+.people-list small{grid-column:1/-1;font-size:14px;line-height:1.6;color:#3d4043;word-break:auto-phrase}
 </style></head><body><main class="app">
 <header class="header"><div id="brand"></div><div class="header-tools"><button id="sound" class="sound" type="button">♪ オープニング</button><button class="my-page-btn" id="myPageLink" type="button" aria-label="マイページ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M4.5 20v-1.8a7.5 7.5 0 0 1 15 0V20"/></svg><span>マイページ</span><i id="notificationBadge" class="notification-badge" hidden></i></button></div></header>
 <div id="audioNotice" role="status" aria-live="polite" hidden></div>
@@ -636,7 +641,7 @@ button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,in
 
 <section id="voiceMenu" class="voice-menu" hidden><button id="portalBack" class="portal-back" type="button">‹ TOP RUN PORTALへ戻る</button><div class="voice-menu-head"><p class="meta">VOL. 01</p><h1>どちらから答える？</h1><p>気になる企画を選んでください。</p></div><div id="episodeCards" class="episode-cards"></div><button id="replayCommon" class="under replay-common">♪ オープニングをもう一度見る</button></section>
 <section id="voiceStatus" class="voice-status" hidden></section><section id="voiceMyPage" class="voice-mypage" hidden></section><section id="voiceAdmin" class="voice-admin" hidden></section><section id="voiceGate" class="voice-gate" hidden><h1 id="gateTitle"></h1><p id="gateText" role="status"></p><button id="gateRetry" class="primary" type="button">もう一度読み込む</button><button id="gatePortal" class="secondary full-width" type="button">TOP RUN PORTALを開く</button></section><div id="episodeMount" hidden></div><section id="voiceLoading" class="voice-loading" hidden role="status"><p id="voiceLoadingText">読み込み中…</p><button id="loadBack" class="secondary" type="button">企画一覧へ</button></section>
-<div class="footer-note">RUN. voice v19<br>BGM：Redwing Beats / Anonyment（OpenTracks）<br><button class="under" id="adminLink" type="button" hidden>運営設定（開発者だけに表示）</button></div>
+<div class="footer-note">RUN. voice v20<br>BGM：Redwing Beats / Anonyment（OpenTracks）<br><button class="under" id="adminLink" type="button" hidden>運営設定（開発者だけに表示）</button></div>
 </main><script>(() => {
 "use strict";
 const $=id=>document.getElementById(id);
@@ -644,7 +649,7 @@ const isReduced=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 const episodes=Array.isArray(window.VOICE_EPISODES)?window.VOICE_EPISODES:[];
 const entries=new Map(episodes.map(e=>[e.id,e]));
 const modules=new Map(),pending=new Map(),memory=new Map();
-const DAY=86400000, VERSION="v19";
+const DAY=86400000, VERSION="v20";
 let cleanup=null,routeToken=0,view="",activeID="",activePart="",statusID="",statusMode="",introGeneration=0,frameIndex=0;
 const movie=$("introMovie");
 function sound(label,fn,pressed=false){$("sound").textContent=label;$("sound").onclick=fn||null;$("sound").setAttribute("aria-pressed",String(!!pressed));}
@@ -971,8 +976,26 @@ async function apply(id,next,kind){
  finally{adminBusy=false;if(view==="admin")renderAdmin()}
 }
 function step(from,kind){const x=from.pop();if(x)apply(x.id,x.c,kind)}
+// 回答者一覧（運営だけ）。開いたときだけ受け取り、端末には残さない。
+let peopleOf=null;
+async function openPeople(id){
+ if(adminBusy)return;adminBusy=true;adminMessage="読み込んでいます…";renderAdmin();
+ try{const j=await call("people",{episode:id});peopleOf={id,list:j.people};adminMessage=""}catch(e){adminMessage=e.message}
+ finally{adminBusy=false;if(view==="admin"){renderAdmin();window.scrollTo(0,0)}}
+}
+function renderPeople(root){
+ const {id,list}=peopleOf,item=entries.get(id);
+ root.append(backBar("← 運営設定",()=>{peopleOf=null;renderAdmin();window.scrollTo(0,0)}),el("p","meta",item.title),el("h1","mypage-title","回答者一覧（"+list.length+"人）"));
+ if(!list.length)return root.append(el("p","admin-help","まだ回答がありません。"));
+ const groups=new Map();for(const r of list){if(!groups.has(r.answer))groups.set(r.answer,[]);groups.get(r.answer).push(r)}
+ for(const [k,rows] of [...groups].sort((a,b)=>isNaN(a[0])?(a[0]<b[0]?-1:1):a[0]-b[0])){
+  const box=el("section","admin-card"),ul=el("ul","people-list");box.append(el("h2","",answerLabel(id,k)+"　"+rows.length+"人"));
+  for(const r of rows){const li=el("li");li.append(el("b","",r.name||"名前なし"),el("span","",dateLabel(r.at)));const more=[r.majority?"みんなの最多予想： "+answerLabel(id,r.majority):"",r.next?"次回への一票： "+(item.nextLabels?.[r.next]||r.next):""].filter(Boolean).join(" ／ ");if(more)li.append(el("small","",more));ul.append(li)}
+  box.append(ul);root.append(box);
+ }
+}
 function renderAdmin(){
- const root=$("voiceAdmin");root.replaceChildren();root.append(backBar("← 企画一覧"));
+ const root=$("voiceAdmin");root.replaceChildren();if(peopleOf&&entries.has(peopleOf.id))return renderPeople(root);root.append(backBar("← 企画一覧"));
  root.append(el("p","meta","VOICE"),el("h1","mypage-title","運営設定"));
  const bar=el("div","admin-undo"),u=button("secondary","↶ 1つ戻す",()=>step(undoList,"undo")),r=button("secondary","進む ↷",()=>step(redoList,"redo"));
  u.disabled=!undoList.length||adminBusy;r.disabled=!redoList.length||adminBusy;bar.append(u,r);root.append(bar);
@@ -991,6 +1014,7 @@ function renderAdmin(){
   if(p==="voting"||p==="waiting")add("admin-publish","結果を今すぐ公開",()=>{if(confirm("参加者に結果を公開しますか？"+(p==="voting"?"\n受付も同時に締め切ります。":"")))apply(id,{...plain(id),...(()=>{const closeAt=Math.max(s.openAt+1,Math.min(s.closeAt||Infinity,now()-2000));return {closeAt,resultAt:Math.max(closeAt,now()-1000)}})(),allowResult:true})});
   if(p==="released")add("secondary","結果の公開を止める",()=>{if(confirm("結果を参加者から見えなくしますか？"))apply(id,{...plain(id),allowResult:false})});
   if(p==="scheduled"&&!s.mine)add("secondary","自分だけで回答を試す",()=>open(id,"question"));
+  if(s.admin.total)add("secondary","回答者一覧（名前と回答）",()=>openPeople(id));
   add("secondary","結果発表を自分だけで見る",()=>{preview=id;open(id,"result")});
   if(s.mine?.trial)add("under","試した回答を消す",async()=>{try{await call("clear-trial",{episode:id});adminMessage="試した回答を消しました。"}catch(e){adminMessage=e.message}renderAdmin()});
   card.append(controls);
@@ -1051,7 +1075,7 @@ function toolsPanel(){
  for(const item of episodes){const v=cfg(item.id).admin.version;if(v)more.append(button("secondary",item.title+"：集計し直す（いま第"+v+"版）",()=>{const r=prompt("集計し直す理由を入れてください（記録に残ります）");if(r&&r.trim())run("retally",{episode:item.id,reason:r},"新しい版で発表しました。")}))}
  const ul=el("ul","admin-log");for(const x of S.log||[])ul.append(el("li","",dateLabel(x.at)+"　"+x.action+"　"+(entries.get(x.episode)?.title||"")));more.append(ul);return more;
 }
-function admin(){if(!ready()||!S.dev)return home();leaveFor("admin");renderAdmin()}
+function admin(){if(!ready()||!S.dev)return home();peopleOf=null;leaveFor("admin");renderAdmin()}
 function register(id,part,mount){if(entries.has(id)&&["question","result"].includes(part)&&typeof mount==="function")modules.set(id+":"+part,mount)}
 function load(id,part){
  const key=id+":"+part,e=entries.get(id);
