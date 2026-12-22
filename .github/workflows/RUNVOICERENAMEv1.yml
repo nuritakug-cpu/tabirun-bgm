@@ -1,0 +1,46 @@
+name: auto-rename-voice
+on:
+  push:
+    paths:
+      - 'RUNVOICEv*.html'
+  workflow_dispatch:
+    inputs:
+      cleanup:
+        description: "古い試作（答えが見えるファイル）も片付ける"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pages: write
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: rename
+        run: |
+          f=$(ls RUNVOICEv*.html 2>/dev/null | sort -V | tail -n 1)
+          if [ "${{ inputs.cleanup }}" = "true" ]; then
+            # 画像・動画（voice/ の中の webp・mp4）は残す。消えるのは試作のページとプログラムだけ
+            for p in 'RUN_VOICE_PREVIEW_v*.html' 'RUN_VOICE_COMPLETE_PREVIEW_v*.html' 'app_v*.js' 'manifest_v*.js' 'shared_v*.css' 'christmas_result_v*.js' 'space100m_result_v*.js' 'voice/*.js' 'voice/*.css' 'voice/episodes/*/*.js' 'RUNVOICEPACK*.json'; do git rm -q --ignore-unmatch -- "$p"; done
+          fi
+          if [ -z "$f" ]; then
+            git config user.name github-actions
+            git config user.email github-actions@users.noreply.github.com
+            git diff --cached --quiet || { git commit -q -m "RUN. voice の古い試作を片付け"; git push; }
+            exit 0
+          fi
+          git rm -q --cached RUNVOICEv*.html
+          mv -f "$f" RUN_VOICE.html
+          rm -f RUNVOICEv*.html
+          git add RUN_VOICE.html
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git commit -m "RUN. voiceを $f で更新"
+          git push
+      - name: request pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
