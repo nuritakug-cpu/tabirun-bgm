@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RUN. voice</title><meta name="robots" content="noindex"><!-- RUN. voice v20 | 2026-12-22 | V18（表彰式・漂流・SCIENCE POINT）の見た目のまま、回答窓口 run-voice v4 につなぐ本番版。企画の中身はここには入れない --><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RUN. voice</title><meta name="robots" content="noindex"><!-- RUN. voice v22 | 2026-12-22 | V18（表彰式・漂流・SCIENCE POINT）の見た目のまま、回答窓口 run-voice v6 につなぐ本番版。企画の中身はここには入れない --><style>
 :root{--ink:#252525;--paper:#f7f6f4;--accent:#b51d24;--line:#dedbd8;--muted:#777; color-scheme:light}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#e9e7e4;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic",sans-serif;-webkit-font-smoothing:antialiased}
 button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}
@@ -633,6 +633,28 @@ button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,in
 .people-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:11px 0;border-top:1px solid #ddd}
 .people-list b{font-size:17px;line-height:1.45;overflow-wrap:anywhere}.people-list span{font-size:14px;color:#3d4043}
 .people-list small{grid-column:1/-1;font-size:14px;line-height:1.6;color:#3d4043;word-break:auto-phrase}
+/* v21 続けて押しても画面が拡大しない（2本指の拡大は残す）。入力欄は16px以上＝押したときの自動拡大を防ぐ */
+html,body,body *{touch-action:manipulation}
+input,select,textarea{font-size:max(16px,1em)}
+.pace-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:baseline;padding:11px 0;border-top:1px solid #ddd}
+.pace-row b{font-size:15px;line-height:1.5;word-break:auto-phrase}.pace-row strong{font-size:20px}.pace-row small{grid-column:1/-1;font-size:14px;line-height:1.6;color:#3d4043;word-break:auto-phrase}
+.pace-card .admin-help{margin-top:8px}
+/* v22 ことばの説明 */
+.word-list{display:grid;margin-top:8px}
+.word{border-top:1px solid rgba(128,128,128,.4)}
+.word>summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;min-height:48px;padding:10px 0!important;font-size:16px;font-weight:750;line-height:1.5}
+.word>summary::-webkit-details-marker{display:none}
+.word>summary::before{content:"";flex:none;border-left:10px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent;transition:transform .15s}
+.word[open]>summary::before{transform:rotate(90deg)}
+.word>p,#space .vote-rules .word>p{margin:0;padding:0 0 14px 20px;font-size:15px;line-height:1.8}
+#space .vote-rules{font-size:15px;color:#303336}#space .vote-rules>summary{font-size:15px;font-weight:700;min-height:44px}#space .vote-rules>p{line-height:1.8}
+.word-dialog{border:0;border-radius:12px;padding:18px 18px 10px;width:min(92vw,460px);max-height:86svh;overflow:auto;background:#fff;color:#202124}
+.word-dialog::backdrop{background:rgba(0,0,0,.72)}
+.word-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:18px}
+.word-dialog-head button{min-height:44px;padding:0 18px;border-radius:22px;background:#252525;color:#fff;font-size:15px;font-weight:700}
+.word-dialog>p{font-size:14px;margin:6px 0 0;color:#3d4043}
+.film-top .film-top-right{gap:18px}.film-top button{font-size:13px;color:#fff}
+.science-content .word-head{margin:18px 0 0;font-size:16px}
 </style></head><body><main class="app">
 <header class="header"><div id="brand"></div><div class="header-tools"><button id="sound" class="sound" type="button">♪ オープニング</button><button class="my-page-btn" id="myPageLink" type="button" aria-label="マイページ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M4.5 20v-1.8a7.5 7.5 0 0 1 15 0V20"/></svg><span>マイページ</span><i id="notificationBadge" class="notification-badge" hidden></i></button></div></header>
 <div id="audioNotice" role="status" aria-live="polite" hidden></div>
@@ -641,7 +663,7 @@ button,input{font:inherit}button{cursor:pointer;border:0}button:focus-visible,in
 
 <section id="voiceMenu" class="voice-menu" hidden><button id="portalBack" class="portal-back" type="button">‹ TOP RUN PORTALへ戻る</button><div class="voice-menu-head"><p class="meta">VOL. 01</p><h1>どちらから答える？</h1><p>気になる企画を選んでください。</p></div><div id="episodeCards" class="episode-cards"></div><button id="replayCommon" class="under replay-common">♪ オープニングをもう一度見る</button></section>
 <section id="voiceStatus" class="voice-status" hidden></section><section id="voiceMyPage" class="voice-mypage" hidden></section><section id="voiceAdmin" class="voice-admin" hidden></section><section id="voiceGate" class="voice-gate" hidden><h1 id="gateTitle"></h1><p id="gateText" role="status"></p><button id="gateRetry" class="primary" type="button">もう一度読み込む</button><button id="gatePortal" class="secondary full-width" type="button">TOP RUN PORTALを開く</button></section><div id="episodeMount" hidden></div><section id="voiceLoading" class="voice-loading" hidden role="status"><p id="voiceLoadingText">読み込み中…</p><button id="loadBack" class="secondary" type="button">企画一覧へ</button></section>
-<div class="footer-note">RUN. voice v20<br>BGM：Redwing Beats / Anonyment（OpenTracks）<br><button class="under" id="adminLink" type="button" hidden>運営設定（開発者だけに表示）</button></div>
+<div class="footer-note">RUN. voice v22<br>BGM：Redwing Beats / Anonyment（OpenTracks）<br><button class="under" id="adminLink" type="button" hidden>運営設定（開発者だけに表示）</button></div>
 </main><script>(() => {
 "use strict";
 const $=id=>document.getElementById(id);
@@ -649,7 +671,7 @@ const isReduced=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 const episodes=Array.isArray(window.VOICE_EPISODES)?window.VOICE_EPISODES:[];
 const entries=new Map(episodes.map(e=>[e.id,e]));
 const modules=new Map(),pending=new Map(),memory=new Map();
-const DAY=86400000, VERSION="v20";
+const DAY=86400000, VERSION="v22";
 let cleanup=null,routeToken=0,view="",activeID="",activePart="",statusID="",statusMode="",introGeneration=0,frameIndex=0;
 const movie=$("introMovie");
 function sound(label,fn,pressed=false){$("sound").textContent=label;$("sound").onclick=fn||null;$("sound").setAttribute("aria-pressed",String(!!pressed));}
@@ -728,7 +750,7 @@ function nextOpen(id){const u=nextDeadline(id);return hasResult(id)&&u!==undefin
 async function send(id,part,value){
  const token=routeToken,mine=()=>part==="next"?readNext(id):read(id);
  try{
-  const j=await call("answer",{question:id+"/"+part,answer:String(value.answer),majority:value.majority||""});
+  const j=await call("answer",{question:id+"/"+part,answer:String(value.answer),majority:value.majority||"",...(value.pace?{pace:value.pace}:{})});
   flash=j.already&&mine()?.answer!==String(value.answer)?"先に届いていた回答があるため、そちらを使います。":"";
  }catch(e){
   if(e.code==="closed"||e.code==="not_open"){if(token===routeToken){flash=e.message;home();notice(e.message,true)}return false}
@@ -737,6 +759,21 @@ async function send(id,part,value){
  }
  if(token===routeToken)showStatus(id,part==="next"?"next":"main");
  flash="";return true;
+}
+/* ---- ことばの説明：▶ を押すと、その場でやさしい説明が出る ---- */
+function words(list,open){
+ const box=el("div","word-list");for(const [w,t] of list||[]){const d=el("details","word"),s=el("summary","",w);d.append(s,el("p","",t));if(w===open)d.open=true;box.append(d)}
+ return box;
+}
+/* ---- 答えるまでの時間（設問側が使うときだけ）。選択肢が見えてから自分の答えを決めるまで。
+   アプリを閉じて開き直した分はサーバーが、画面を離れた回数はここで数える。送れなくても回答のじゃまはしない。 ---- */
+function pace(id){
+ if(read(id)||!canAnswer(id))return null;
+ const tell=kind=>{call("track",{episode:id,kind}).catch(()=>{})};let shownAt=0,decidedAt=0,leaves=0;
+ const away=()=>{if(document.hidden)leaves++};document.addEventListener("visibilitychange",away);tell("open");
+ return {shown(){if(!shownAt){shownAt=Date.now();tell("shown")}},decided(){decidedAt=Date.now()},
+  report(){return shownAt&&decidedAt?{shownAgo:Date.now()-shownAt,decidedAgo:Date.now()-decidedAt,leaves}:null},
+  stop(){document.removeEventListener("visibilitychange",away)}};
 }
 const save=(id,value)=>send(id,"main",value);
 const saveNext=(id,value)=>send(id,"next",{answer:value});
@@ -859,6 +896,7 @@ function attachSciencePoint(host,episode){
   for(const paragraph of part.paragraphs||[])block.append(el("p","",paragraph));
   body.append(block);
  }
+ if(data.words)body.append(el("h3","word-head","ことばの説明"),words(data.words));
  details.append(body);host.append(details);
 }
 
@@ -980,17 +1018,31 @@ function step(from,kind){const x=from.pop();if(x)apply(x.id,x.c,kind)}
 let peopleOf=null;
 async function openPeople(id){
  if(adminBusy)return;adminBusy=true;adminMessage="読み込んでいます…";renderAdmin();
- try{const j=await call("people",{episode:id});peopleOf={id,list:j.people};adminMessage=""}catch(e){adminMessage=e.message}
+ try{const j=await call("people",{episode:id});peopleOf={id,list:j.people,limit:j.limit,unanswered:j.unanswered};adminMessage=""}catch(e){adminMessage=e.message}
  finally{adminBusy=false;if(view==="admin"){renderAdmin();window.scrollTo(0,0)}}
 }
+const spent=s=>s<60?s+"秒":s<3600?Math.floor(s/60)+"分"+(s%60?s%60+"秒":""):s<86400?Math.floor(s/3600)+"時間"+(Math.floor(s%3600/60)?Math.floor(s%3600/60)+"分":""):Math.floor(s/86400)+"日"+(Math.floor(s%86400/3600)?Math.floor(s%86400/3600)+"時間":"");
+// 事実（時間・離れたか）だけを出す。「調べた」とは決めつけない。
+function paceCard(id,list,limit,unanswered){
+ const box=el("section","admin-card pace-card"),t=list.filter(r=>r.seconds!==undefined),kinds=[[limit+"秒以内に、離れずに回答",r=>r.seconds<=limit&&!r.back],[limit+"秒を過ぎて、離れずに回答",r=>r.seconds>limit&&!r.back],["途中で離れて・閉じて、また開いて回答",r=>r.back>0]];
+ box.append(el("h2","","答えるまでの時間"));
+ for(const [label,f] of kinds){
+  const g=t.filter(f),row=el("div","pace-row"),by=new Map();for(const r of g)by.set(r.answer,(by.get(r.answer)||0)+1);
+  row.append(el("b","",label),el("strong","",g.length+"人"));if(g.length)row.append(el("small","",[...by].sort((a,b)=>b[1]-a[1]).map(([k,n])=>answerLabel(id,k)+" "+n+"人").join(" ／ ")));box.append(row);
+ }
+ if(unanswered)box.append(el("p","admin-help","開いたけれど、まだ答えていない人： "+unanswered+"人"));
+ if(t.length<list.length)box.append(el("p","admin-help","時間の記録がない回答： "+(list.length-t.length)+"人"));
+ return box;
+}
 function renderPeople(root){
- const {id,list}=peopleOf,item=entries.get(id);
+ const {id,list,limit,unanswered}=peopleOf,item=entries.get(id);
  root.append(backBar("← 運営設定",()=>{peopleOf=null;renderAdmin();window.scrollTo(0,0)}),el("p","meta",item.title),el("h1","mypage-title","回答者一覧（"+list.length+"人）"));
- if(!list.length)return root.append(el("p","admin-help","まだ回答がありません。"));
+ if(!list.length)return root.append(el("p","admin-help","まだ回答がありません。"+(unanswered?"開いたけれど、まだ答えていない人が"+unanswered+"人います。":"")));
+ if(limit)root.append(paceCard(id,list,limit,unanswered));
  const groups=new Map();for(const r of list){if(!groups.has(r.answer))groups.set(r.answer,[]);groups.get(r.answer).push(r)}
  for(const [k,rows] of [...groups].sort((a,b)=>isNaN(a[0])?(a[0]<b[0]?-1:1):a[0]-b[0])){
   const box=el("section","admin-card"),ul=el("ul","people-list");box.append(el("h2","",answerLabel(id,k)+"　"+rows.length+"人"));
-  for(const r of rows){const li=el("li");li.append(el("b","",r.name||"名前なし"),el("span","",dateLabel(r.at)));const more=[r.majority?"みんなの最多予想： "+answerLabel(id,r.majority):"",r.next?"次回への一票： "+(item.nextLabels?.[r.next]||r.next):""].filter(Boolean).join(" ／ ");if(more)li.append(el("small","",more));ul.append(li)}
+  for(const r of rows){const li=el("li");li.append(el("b","",r.name||"名前なし"),el("span","",dateLabel(r.at)));const more=[limit?(r.seconds===undefined?"時間の記録なし":spent(r.seconds)+"で回答"+(r.back?"（途中で離れた・開き直した "+r.back+"回）":"")):"",r.majority?"みんなの最多予想： "+answerLabel(id,r.majority):"",r.next?"次回への一票： "+(item.nextLabels?.[r.next]||r.next):""].filter(Boolean).join(" ／ ");if(more)li.append(el("small","",more));ul.append(li)}
   box.append(ul);root.append(box);
  }
 }
@@ -1001,6 +1053,12 @@ function renderAdmin(){
  u.disabled=!undoList.length||adminBusy;r.disabled=!redoList.length||adminBusy;bar.append(u,r);root.append(bar);
  const m=el("p","admin-feedback",adminMessage);m.setAttribute("role","status");root.append(m);
  if(!episodes.length)root.append(el("p","admin-first","はじめに、企画ファイル（RUNVOICEPACK）を読み込んでください。"),packButton());
+ for(const g of S.firsts||[]){
+  const sum=Object.values(g.all).reduce((a,b)=>a+b,0);if(!sum)continue;
+  const box=el("section","admin-card pace-card");box.append(el("h2","","どちらから答えた？（"+sum+"人）"));
+  for(const id of g.ids){const row=el("div","pace-row");row.append(el("b","",(entries.get(id)?.title||id)+"から"),el("strong","",g.all[id]+"人"),el("small","","このうち、両方に答えた人 "+g.both[id]+"人"));box.append(row)}
+  root.append(box);
+ }
  for(const item of episodes){
   const id=item.id,s=cfg(id),p=phase(id),t=now(),set=!!s.openAt,card=el("section","admin-card");
   card.append(el("h2","",item.title),el("p","admin-phase","現在： "+({scheduled:set?"公開待ち":"公開前",voting:"投票受付中",waiting:"締切・発表待ち",released:"結果公開中"})[p]+" ／ 回答 "+s.admin.total+"人"));
@@ -1106,7 +1164,7 @@ function open(id,part="question"){
  };
  if(modules.has(key))mount(modules.get(key));else{$("voiceLoadingText").textContent="コンテンツを読み込み中…";show("loading");sound("企画一覧",home,false);load(id,part).then(mount).catch(e=>{if(token===routeToken){$("voiceLoadingText").textContent=e.message;show("loading")}})}
 }
-window.Voice={register,open,home,read,save,hasResult,sound,notice,isReduced,saveNext,readNext,nextOpen,showStatus,distribution,getMyPageStatus,myPage,start,driftState,attachSciencePoint,decisionBox,nextRule,decided:id=>!!cfg(id)?.decision};
+window.Voice={register,open,home,read,save,hasResult,sound,notice,isReduced,saveNext,readNext,nextOpen,showStatus,distribution,getMyPageStatus,myPage,start,pace,words,driftState,attachSciencePoint,decisionBox,nextRule,decided:id=>!!cfg(id)?.decision};
 $("loadBack").onclick=home;$("portalBack").onclick=toPortal;$("gatePortal").onclick=toPortal;$("gateRetry").onclick=()=>{gateState("loading");sync(true).then(home)};$("replayCommon").onclick=()=>playIntro(true);$("myPageLink").onclick=myPage;$("adminLink").onclick=admin;
 function refresh(){updateBadge();if(!S)return;if(view==="menu")renderMenu();else if(view==="status")renderStatus();else if(view==="mypage")renderMyPage()}
 // 1分ごとの見直しは画面の中だけ。通信するのは、結果発表の時刻を過ぎて結果がまだ手元にないときと、画面に戻ってきたとき。
@@ -1114,7 +1172,7 @@ setInterval(updateDrift,1000);
 setInterval(()=>{if(document.hidden)return;if(episodes.some(e=>phase(e.id)==="released"&&!hasResult(e.id)))sync(true);else refresh()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S)sync(false)});
 // V15: fixed vector outlines; the period remains an independent circle.
-const logo=(color="#222")=>`<svg class="logo" viewBox="0 0 460 120" role="img" aria-label="RUN. voice"><path d="M82.178 90 75.694 65.706H59.982L51.617 90H38.221L60.252 26.017H92.221Q103.664 26.017 108.189 30.944Q112.714 35.871 109.54 45.089Q107.226 51.81 101.73 56.692Q96.235 61.573 89.21 63.117L97.254 90ZM95.865 45.634Q99.039 36.416 87.233 36.416H70.068L63.563 55.307H81.091Q86.722 55.307 90.504 52.764Q94.286 50.221 95.865 45.634Z M126.68 90.908Q113.466 90.908 108.671 84.46Q103.875 78.012 108.003 66.023L121.778 26.017H135.174L121.758 64.979Q119.147 72.562 121.405 76.49Q123.662 80.418 130.656 80.418Q137.83 80.418 143.105 76.309Q148.38 72.199 151.023 64.525L164.282 26.017H177.678L164.137 65.342Q159.947 77.512 150.125 84.21Q140.303 90.908 126.68 90.908Z M201.506 90 190.59 40.73Q188.936 47.905 187.435 52.264L174.442 90H162.544L184.576 26.017H199.879L211.064 75.696Q212.607 68.839 214.546 63.208L227.352 26.017H239.249L217.218 90Z" fill="${color}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="240" cy="81" r="9" fill="${color}"/><path d="M281.068 90H276.18L267.161 65.169H271.567L277.029 81.325Q277.327 82.243 278.612 86.764L279.416 84.079L280.311 81.371L285.956 65.169H290.339Z M312.666 77.562Q312.666 84.079 309.797 87.269Q306.928 90.459 301.466 90.459Q296.027 90.459 293.25 87.143Q290.474 83.827 290.474 77.562Q290.474 64.71 301.604 64.71Q307.295 64.71 309.98 67.843Q312.666 70.975 312.666 77.562ZM308.328 77.562Q308.328 72.421 306.802 70.092Q305.276 67.762 301.673 67.762Q298.047 67.762 296.429 70.137Q294.811 72.513 294.811 77.562Q294.811 82.473 296.406 84.94Q298.001 87.407 301.42 87.407Q305.138 87.407 306.733 85.02Q308.328 82.633 308.328 77.562Z M315.783 59.891V55.943H319.914V59.891ZM315.783 90V65.169H319.914V90Z M327.392 77.47Q327.392 82.427 328.953 84.813Q330.513 87.2 333.657 87.2Q335.86 87.2 337.341 86.007Q338.821 84.813 339.165 82.335L343.342 82.61Q342.86 86.19 340.29 88.325Q337.719 90.459 333.772 90.459Q328.562 90.459 325.82 87.166Q323.078 83.873 323.078 77.562Q323.078 71.296 325.832 68.003Q328.585 64.71 333.726 64.71Q337.536 64.71 340.049 66.684Q342.562 68.657 343.204 72.123L338.958 72.444Q338.637 70.378 337.329 69.162Q336.021 67.946 333.611 67.946Q330.33 67.946 328.861 70.126Q327.392 72.306 327.392 77.47Z M348.915 78.457Q348.915 82.725 350.682 85.043Q352.449 87.361 355.846 87.361Q358.531 87.361 360.149 86.282Q361.767 85.204 362.34 83.551L365.966 84.584Q363.74 90.459 355.846 90.459Q350.338 90.459 347.458 87.177Q344.578 83.896 344.578 77.424Q344.578 71.273 347.458 67.992Q350.338 64.71 355.685 64.71Q366.632 64.71 366.632 77.906V78.457ZM362.363 75.29Q362.019 71.365 360.367 69.564Q358.714 67.762 355.616 67.762Q352.61 67.762 350.854 69.77Q349.099 71.778 348.961 75.29Z" fill="${color}"/></svg>`;
+const logo=(color="#222")=>`<svg class="logo" viewBox="0 0 460 120" role="img" aria-label="RUN. voice"><g fill="${color}" stroke="${color}" stroke-width="4.5" stroke-linejoin="round"><path d="M82.178 90 75.694 65.706H59.982L51.617 90H38.221L60.252 26.017H92.221Q103.664 26.017 108.189 30.944Q112.714 35.871 109.54 45.089Q107.226 51.81 101.73 56.692Q96.235 61.573 89.21 63.117L97.254 90ZM95.865 45.634Q99.039 36.416 87.233 36.416H70.068L63.563 55.307H81.091Q86.722 55.307 90.504 52.764Q94.286 50.221 95.865 45.634Z"/><path d="M126.68 90.908Q113.466 90.908 108.671 84.46Q103.875 78.012 108.003 66.023L121.778 26.017H135.174L121.758 64.979Q119.147 72.562 121.405 76.49Q123.662 80.418 130.656 80.418Q137.83 80.418 143.105 76.309Q148.38 72.199 151.023 64.525L164.282 26.017H177.678L164.137 65.342Q159.947 77.512 150.125 84.21Q140.303 90.908 126.68 90.908Z" transform="translate(3.15 0)"/><path d="M201.506 90 190.59 40.73Q188.936 47.905 187.435 52.264L174.442 90H162.544L184.576 26.017H199.879L211.064 75.696Q212.607 68.839 214.546 63.208L227.352 26.017H239.249L217.218 90Z" transform="translate(6.3 0)"/></g><circle cx="246.3" cy="81" r="9" fill="${color}"/><path transform="translate(6.3 0)" d="M281.068 90H276.18L267.161 65.169H271.567L277.029 81.325Q277.327 82.243 278.612 86.764L279.416 84.079L280.311 81.371L285.956 65.169H290.339Z M312.666 77.562Q312.666 84.079 309.797 87.269Q306.928 90.459 301.466 90.459Q296.027 90.459 293.25 87.143Q290.474 83.827 290.474 77.562Q290.474 64.71 301.604 64.71Q307.295 64.71 309.98 67.843Q312.666 70.975 312.666 77.562ZM308.328 77.562Q308.328 72.421 306.802 70.092Q305.276 67.762 301.673 67.762Q298.047 67.762 296.429 70.137Q294.811 72.513 294.811 77.562Q294.811 82.473 296.406 84.94Q298.001 87.407 301.42 87.407Q305.138 87.407 306.733 85.02Q308.328 82.633 308.328 77.562Z M315.783 59.891V55.943H319.914V59.891ZM315.783 90V65.169H319.914V90Z M327.392 77.47Q327.392 82.427 328.953 84.813Q330.513 87.2 333.657 87.2Q335.86 87.2 337.341 86.007Q338.821 84.813 339.165 82.335L343.342 82.61Q342.86 86.19 340.29 88.325Q337.719 90.459 333.772 90.459Q328.562 90.459 325.82 87.166Q323.078 83.873 323.078 77.562Q323.078 71.296 325.832 68.003Q328.585 64.71 333.726 64.71Q337.536 64.71 340.049 66.684Q342.562 68.657 343.204 72.123L338.958 72.444Q338.637 70.378 337.329 69.162Q336.021 67.946 333.611 67.946Q330.33 67.946 328.861 70.126Q327.392 72.306 327.392 77.47Z M348.915 78.457Q348.915 82.725 350.682 85.043Q352.449 87.361 355.846 87.361Q358.531 87.361 360.149 86.282Q361.767 85.204 362.34 83.551L365.966 84.584Q363.74 90.459 355.846 90.459Q350.338 90.459 347.458 87.177Q344.578 83.896 344.578 77.424Q344.578 71.273 347.458 67.992Q350.338 64.71 355.685 64.71Q366.632 64.71 366.632 77.906V78.457ZM362.363 75.29Q362.019 71.365 360.367 69.564Q358.714 67.762 355.616 67.762Q352.61 67.762 350.854 69.77Q349.099 71.778 348.961 75.29Z" fill="${color}"/></svg>`;
 $("brand").innerHTML=logo();
 const INTRO_FRAMES=[
 {src:"voice/common/storyboard.webp",position:"50% 0%",strip:true,caption:"同じもの。\n違う見え方。",sub:"あなたは、何に気づく？",duration:4364},
