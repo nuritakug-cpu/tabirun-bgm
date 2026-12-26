@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>EVENT BASE SPECIAL EDITION | RUN.</title>
+<!-- EVENT BASE SPECIAL EDITION（合宿）の入口。置いてある EVENTBASESPECIALv◯.html のうち、一番新しい版を開く。このファイルは最初に1回置くだけで、版を上げるときも触らない。 -->
+<meta name="theme-color" content="#ffffff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="EVENT BASE">
+<link rel="apple-touch-icon" sizes="180x180" href="/run/RUNICON180v1.png"><link rel="icon" type="image/png" href="/run/RUNICON192v1.png">
+<style>html,body{margin:0;height:100%;background:#fff;color:#0b1520;font-family:-apple-system,"Hiragino Sans",sans-serif}main{height:100%;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;font-size:17px;font-weight:700;line-height:1.7}img{width:84px;border-radius:19px}button{font:inherit;color:#fff;background:#0b1520;border:0;border-radius:10px;padding:11px 22px}</style></head>
+<body><main><img src="/run/RUNICON192v1.png" alt="RUN."><div id="m"></div></main>
+<script>
+(async()=>{
+  const KEY='eventbase-special-version',AHEAD=5;
+  let known=1;try{known=Math.max(1,parseInt(localStorage.getItem(KEY),10)||1)}catch{}
+  const file=v=>'EVENTBASESPECIALv'+v+'.html';
+  // 通信できない＝null、ない＝0、ある＝版
+  const has=async v=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(file(v),{method:'HEAD',cache:'no-store',signal:c.signal});return r.ok?v:r.status===404?0:null}catch{return null}finally{clearTimeout(t)}};
+  const look=async(a,b)=>Promise.all(Array.from({length:b-a+1},(_,i)=>has(a+i)));
+  let best=0,from=known,lost=false;
+  for(;;){const r=await look(from,from+AHEAD),top=Math.max(...r.map(x=>x||0));lost=lost||r.includes(null);if(top>best)best=top;if(top===from+AHEAD)from=top;else break}
+  if(!best&&known>1){const r=await look(1,known);best=Math.max(...r.map(x=>x||0));lost=lost||r.includes(null)}
+  if(!best&&!lost){document.getElementById('m').textContent='ただいま準備中です。';return}
+  if(!best){document.getElementById('m').innerHTML='通信できませんでした。<br>電波のよい所でお試しください。<br><br><button onclick="location.reload()">もう一度開く</button>';return}
+  try{localStorage.setItem(KEY,String(best))}catch{}
+  location.replace(file(best)+location.search+location.hash);
+})();
+</script></body></html>
