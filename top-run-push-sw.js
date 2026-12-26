@@ -31,6 +31,9 @@ function allowedPage(raw){
     const url=new URL(typeof raw==='string'?raw:PORTAL,PORTAL);
     if(url.origin!==PORTAL_URL.origin||url.pathname!==PORTAL_URL.pathname)return PORTAL;
     const target=url.searchParams.get('pushTo');
+    // 2026-12-26: 「TOP RUNにまとめる」の人に届く RUN. の通知。PORTAL の中で RUN. のその画面を開く
+    const at=url.searchParams.get('at')||'';
+    if(target==='run')return PORTAL+'?pushTo=run&at='+encodeURIComponent(/^[a-z-]+(\/[a-z0-9]+)?$/.test(at)?at:'notices');
     return target==='chat'||target==='notices'?PORTAL+'?pushTo='+target:PORTAL;
   }catch{return PORTAL;}
 }
