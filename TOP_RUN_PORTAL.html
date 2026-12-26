@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v595 | 2026-12-26 | Parent v594。Rules v584 のまま（変更なし）。(1) 本人が RUN. で選んだ「通知をまとめる／分ける」に、アイコンの数字を合わせる（選んでいない人は今までどおり）(2) RUN. の通知を押すと、PORTAL の中で RUN. のその画面を開き、上の「TOP RUN PORTALに戻る」で戻る。リンクの RUN. も同じ開き方（ログインし直しにならない）。ほかは v594 のまま。必要：top-run-push-sw.js（同じ日のもの）・通知 v7・窓口 v15。 -->
 <!-- TOP RUN PORTAL v594 | 2026-12-25 | Parent v593。Rules v584 のまま（変更なし）。既読の判定を、どの入口（TOP RUN・RUN.）から開いても同じにした：(1) みんなのチャットの既読は、端末ごとの控えだけで決めていた → 本人の既読時刻 chatRead/<uid>（これまでも保存していた値）で決める。(2) 本人の既読を読み終わる前に、未読と出さない。(3) 「前の登録とつなぐ」で別UIDになった本人（同じprofileId）は、前のUIDの既読も合わせる。(4) 数え終わった未読の数を RUN. にも渡す。ほかは v593 のまま。 -->
 <!-- TOP RUN PORTAL v593 | 2026-12-25 | Parent v592。Rules v584 のまま（変更なし）。設定の一覧の余白・行間・枠の間を、MY PAGE の枠と同じ寸法にした。ほかは v592 のまま。 -->
 <!-- TOP RUN PORTAL v592 | 2026-12-25 | Parent v591。Rules v584 のまま（変更なし）。マイページの設定の一覧の見た目だけを直した：v587 で変わった形をやめ、v586 と同じ「金色の小見出し・題名」に戻し、説明は標準の太さで1行に。項目・通知・認証・データ・ほかの画面は v591 のまま。 -->
@@ -7817,7 +7818,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v594</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v595</b></div>
   </div>
 </div>
 
@@ -8113,7 +8114,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v594</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v595</b></div>
   </div>
 </div>
 
@@ -10528,6 +10529,7 @@ if(prefix==='home'){
       // v460: 同じサイト（tabirun-bgm）のページ（TOP RUN LAB など）は、同じ画面で開く。
       //   別の画面で開くと、Androidではアプリの外（ブラウザ）で開き、「PORTALへ戻る」でアプリに戻れなかった。
       let same=false;try{const u=new URL(item.url,location.href);same=u.origin===location.origin&&/^\/tabirun-bgm\/[^/]+\.html$/i.test(u.pathname)&&!/TOP_?RUN_?PORTAL/i.test(u.pathname);}catch(_){}
+      if(window.__TR_OPEN_RUN_V595__?.(item.url))return; // v595
       if(same)window.location.assign(item.url);else window.open(item.url,'_blank','noopener');
     }
     else openModal(kindLabel,item.kind==='pdf'?'資料がまだ登録されていません。管理者による設定後に利用できます。':'リンク先がまだ登録されていません。管理者による設定後に利用できます。');
@@ -27645,7 +27647,7 @@ try{
   // Stage3 D1 devices. Never adjust server counts before Firebase read ACK.
   let badgeSyncPending=null;
   window.__TR_NOTICE_BADGE_SYNC__=async value=>{
-    const count=Math.max(0,Math.min(99,Number(value)||0));
+    const count=Math.max(0,Math.min(99,window.__TR_ICON_V595__?window.__TR_ICON_V595__(value):Number(value)||0));
     if(document.visibilityState!=='visible'||!usableIdentity()||!Number.isInteger(count))return false;
     if(badgeSyncPending)await badgeSyncPending;
     const g=gate(),uid=g.uid,pid=g.profileId;
@@ -30622,16 +30624,28 @@ html[data-portal-personal-color="matte"] .trSheetRow.active .trSheetMain{border-
     const g=window.__TR_PORTAL_SYNC__;
     if(g?.loaded&&(g.loaded.chat!==true||g.loaded.personal!==true))return; // counts not final yet
     const chat=Math.max(0,Number(c.chat)||0),notice=Math.max(0,Number(c.notice)||0),total=Math.min(99,chat+notice);
-    if(total===0){await closeTray(()=>true);askSwClear('all');}
+    const icon=window.__TR_ICON_V595__(total); // v595
+    if(total===0&&icon===0){await closeTray(()=>true);askSwClear('all');}
     else{if(chat===0){await closeTray(isChat);askSwClear('chat');}if(notice===0){await closeTray(isNotice);askSwClear('notice');}}
     if(total===lastSent&&Date.now()-lastAt<30000)return;
     let ok=false;
     try{ok=await window.__TR_NOTICE_BADGE_SYNC__?.(total);}catch(_){ok=false;}
-    if(!ok){try{if(total===0)await navigator.clearAppBadge?.();else await navigator.setAppBadge?.(total);}catch(_){}}
+    if(!ok){try{if(icon===0)await navigator.clearAppBadge?.();else await navigator.setAppBadge?.(icon);}catch(_){}}
     lastSent=total;lastAt=Date.now();
   }
   // v594：数え終わった未読の数を RUN. に渡す（どちらの入口で読んでも、RUN. のホームの数が合う。数だけ・内容は送らない）
   let runSent='',runTimer=0,runToken=null;
+  // v595：アイコンに出す数。分ける＝PORTALの分、TOP RUNにまとめる＝RUN.の分も足す、RUN.にまとめる＝0（RUN.のアイコンに出る）
+  let runWay={uid:'',merge:'split',unread:0};
+  try{const x=JSON.parse(localStorage.getItem('trRunWayV595')||'null');if(x&&typeof x==='object')runWay=x;}catch(_){}
+  window.__TR_ICON_V595__=v=>{const n=Math.max(0,Number(v)||0),g=window.__TR_PORTAL_SYNC__;if(runWay.uid!==g?.uid)return Math.min(99,n);return runWay.merge==='run'?0:Math.min(99,n+(runWay.merge==='toprun'?runWay.unread:0));};
+  function takeRunWay(uid,j){
+    if(!j||j.ok!==true||!['split','run','toprun'].includes(j.merge))return;
+    const w={uid,merge:j.merge,unread:Math.max(0,Math.min(99,Number(j.unread)||0))};
+    if(w.uid===runWay.uid&&w.merge===runWay.merge&&(w.merge!=='toprun'||w.unread===runWay.unread))return;
+    runWay=w;try{localStorage.setItem('trRunWayV595',JSON.stringify(w));}catch(_){}
+    lastAt=0;clearTimeout(timer);timer=setTimeout(run,60);
+  }
   async function tellRun(){
     const c=pending,g=window.__TR_PORTAL_SYNC__;
     if(!c||!g?.uid||g.loaded?.chat!==true||g.loaded?.personal!==true||g.loaded?.notices!==true||g.roomsState?.()?.ready!==true||document.body.classList.contains('portalParticipantPreview')||typeof g.stage3NotificationToken!=='function')return;
@@ -30641,11 +30655,13 @@ html[data-portal-personal-color="matte"] .trSheetRow.active .trSheetMain{border-
       if(!runToken||runToken.uid!==g.uid||Date.now()-runToken.at>600000){const t=await g.stage3NotificationToken();runToken={uid:t.uid,token:t.token,at:Date.now()};}
       const res=await fetch('https://run-voice.nuritaku-g.workers.dev/api/run/badge',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+runToken.token},body:JSON.stringify(body)});
       if(!res.ok&&res.status!==403&&runSent===key)runSent='';
+      if(res.ok)takeRunWay(g.uid,await res.json().catch(()=>null)); // v595
     }catch(_){if(runSent===key)runSent='';}
   }
   addEventListener('pagehide',()=>{clearTimeout(runTimer);void tellRun();},true);
   window.__TR_HOME_BADGE_SCHEDULE__=c=>{pending=c;clearTimeout(timer);timer=setTimeout(run,900);clearTimeout(runTimer);runTimer=setTimeout(tellRun,300);};
-  const refresh=()=>{if(document.visibilityState==='visible'){lastAt=0;try{window.__TR_PORTAL_CHAT_BADGE__?.();}catch(_){}}};
+  window.__TR_RUN_ASK_V595__=()=>{runSent='';clearTimeout(runTimer);runTimer=setTimeout(tellRun,300);};
+  const refresh=()=>{if(document.visibilityState==='visible'){lastAt=0;runSent='';try{window.__TR_PORTAL_CHAT_BADGE__?.();}catch(_){}}};
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('tr-portal-rooms',()=>{try{window.__TR_PORTAL_CHAT_BADGE__?.();}catch(_){}});
 })();
@@ -49045,6 +49061,40 @@ html[data-portal-personal-color="winter"] body:not(#_):not(#_2) main>.hero,html[
   window.addEventListener('tr-personal-v587',()=>later(tick,0));window.addEventListener('tr-portal-authorized',()=>later(tick,0));
   tick();setInterval(()=>{if(document.visibilityState==='visible')tick();},2000);
   window.__trMapV587={open:openMap,need};
+})();
+</script>
+<style id="v595-run-frame-css">
+#trRunV595{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#fff}
+#trRunV595[hidden]{display:none}
+#trRunV595 button{flex:none;min-height:46px;padding:env(safe-area-inset-top) 16px 0;box-sizing:content-box;border:0;border-bottom:1px solid #ddd;background:#111;color:#fff;font:700 15px/46px -apple-system,"Hiragino Sans",sans-serif;text-align:left}
+#trRunV595 iframe{flex:1;width:100%;border:0;min-height:0;background:#fff}
+</style>
+<script id="v595-run-frame-js">
+/* v595：RUN. を PORTAL の中で開く。同じログインのまま使え、「戻る」で PORTAL の元の画面に戻る */
+(()=>{
+  'use strict';
+  if(window.__TR_IN_RUN_V585__===true)return;
+  let box=null;
+  const close=()=>{if(!box)return;box.remove();box=null;document.documentElement.style.overflow='';window.__TR_RUN_ASK_V595__?.();};
+  const open=hash=>{
+    close();box=document.createElement('div');box.id='trRunV595';box.setAttribute('role','dialog');box.setAttribute('aria-label','RUN.');
+    const b=document.createElement('button');b.type='button';b.textContent='‹ TOP RUN PORTALに戻る';b.addEventListener('click',close);
+    const f=document.createElement('iframe');f.title='RUN.';f.src='/run/index.html'+(hash||'');box.append(b,f);document.body.append(box);document.documentElement.style.overflow='hidden';
+  };
+  window.__TR_OPEN_RUN_V595__=url=>{
+    let u;try{u=new URL(url,location.href);}catch(_){return false;}
+    const g=window.__TR_PORTAL_SYNC__;if(u.origin!==location.origin||!/^\/run(\/|$)/.test(u.pathname)||!g?.uid)return false;
+    open(/^#[a-z-]+(\/[A-Za-z0-9_]+)?$/.test(u.hash)?u.hash:'');return true;
+  };
+  addEventListener('message',e=>{if(e.origin===location.origin&&e.data?.run==='close'&&box&&e.source===box.querySelector('iframe').contentWindow)close();});
+  // 通知を押して開いたとき：本人の確認が終わってから、RUN. のその画面へ
+  const q=new URLSearchParams(location.search);let done=false;
+  if(q.get('pushTo')==='run')addEventListener('tr-portal-authorized',()=>{
+    const g=window.__TR_PORTAL_SYNC__;
+    if(done||window.__TR_PORTAL_VIEW_ONLY__||!g?.uid||!g?.profileId||g.roleVerified!==true||!g.hasOperationalAccess?.())return;
+    done=true;const at=q.get('at')||'';try{history.replaceState(history.state,'',location.pathname);}catch(_){}
+    open(/^[a-z-]+(\/[a-z0-9]+)?$/.test(at)?'#'+at:'#notices');
+  });
 })();
 </script>
 </body>
