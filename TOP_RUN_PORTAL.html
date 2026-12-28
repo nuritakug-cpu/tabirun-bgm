@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v596 | 2026-12-28 | Parent v595。Rules v584 のまま（変更なし）。通知の送り忘れ対策。(1) 分けて送る通知のうち失敗した組だけ2回まで頼み直す（v595 までは一部が失敗しても成功扱いだった）(2) PORTAL が既読に合わせて通知を消したことを、端末の「受信の記録」に残す (3) 開発者用の接続診断に「投稿ごとの送信結果を見る」（台数だけ）。画面の見た目・通知の文は変えない。必要：通知サーバー v8（TOPRUNNOTIFYDEPLOYv8.yml）・top-run-push-sw.js（同じ日のもの）。 -->
 <!-- TOP RUN PORTAL v595 | 2026-12-26 | Parent v594。Rules v584 のまま（変更なし）。(1) 本人が RUN. で選んだ「通知をまとめる／分ける」に、アイコンの数字を合わせる（選んでいない人は今までどおり）(2) RUN. の通知を押すと、PORTAL の中で RUN. のその画面を開き、上の「TOP RUN PORTALに戻る」で戻る。リンクの RUN. も同じ開き方（ログインし直しにならない）。ほかは v594 のまま。必要：top-run-push-sw.js（同じ日のもの）・通知 v7・窓口 v15。 -->
 <!-- TOP RUN PORTAL v594 | 2026-12-25 | Parent v593。Rules v584 のまま（変更なし）。既読の判定を、どの入口（TOP RUN・RUN.）から開いても同じにした：(1) みんなのチャットの既読は、端末ごとの控えだけで決めていた → 本人の既読時刻 chatRead/<uid>（これまでも保存していた値）で決める。(2) 本人の既読を読み終わる前に、未読と出さない。(3) 「前の登録とつなぐ」で別UIDになった本人（同じprofileId）は、前のUIDの既読も合わせる。(4) 数え終わった未読の数を RUN. にも渡す。ほかは v593 のまま。 -->
 <!-- TOP RUN PORTAL v593 | 2026-12-25 | Parent v592。Rules v584 のまま（変更なし）。設定の一覧の余白・行間・枠の間を、MY PAGE の枠と同じ寸法にした。ほかは v592 のまま。 -->
@@ -7800,6 +7801,8 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="trBadgeClearV448"><button type="button" id="trBadgeClearV448">アイコンの点（バッジ）を消す</button><p id="trBadgeClearMsgV448" role="status" aria-live="polite"></p></div>
       </div>
       <details id="trPushStage2Diagnostics" style="margin-top:10px"><summary>開発者用：通知の接続診断</summary><p>開発者向けの通信診断です。通常の通知登録には不要です。</p>
+      <button type="button" id="trSendLogV596">投稿ごとの送信結果を見る</button>
+      <div id="trSendLogOutV596" role="status" aria-live="polite"></div>
 
       <label for="trPushPairCode">開発用接続コード</label>
       <input type="password" id="trPushPairCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="開発用接続コードを入力">
@@ -7818,7 +7821,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v595</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v596</b></div>
   </div>
 </div>
 
@@ -8114,7 +8117,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v595</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v596</b></div>
   </div>
 </div>
 
@@ -27168,6 +27171,13 @@ try{
      headers:{'Content-Type':'application/json','Authorization':'Bearer '+g.token},body:JSON.stringify(Object.assign({},body,{slice:k}))})
      .then(async r=>({r,j:await r.json().catch(()=>({}))})).catch(()=>({r:{ok:false,status:0},j:{}}));
    const res=await Promise.all(Array.from({length:n},(_,k)=>one(k)));
+   // v596: 失敗した組だけ、間を置いて2回まで頼み直す（サーバーが端末ごとに控えているので、届いた端末に二重には送らない）
+   for(const wait of [1500,5000]){
+     const again=res.map((x,k)=>(!x.r.ok||x.j.ok!==true)&&(!x.r.status||x.r.status===408||x.r.status>=500)?k:-1).filter(k=>k>=0);
+     if(!again.length)break;
+     await new Promise(r=>setTimeout(r,wait));
+     await Promise.all(again.map(async k=>{res[k]=await one(k);}));
+   }
    const bad=res.find(x=>!x.r.ok||x.j.ok!==true);
    const acc=res.reduce((t,x)=>t+Number(x.j.acceptedByPushService||0),0),att=res.reduce((t,x)=>t+Number(x.j.attemptedDevices||0),0);
    if(bad&&res.every(x=>!x.r.ok||x.j.ok!==true))return {ok:false,status:bad.r.status,result:bad.j,accepted:acc,attempted:att,first:null};
@@ -30604,7 +30614,7 @@ html[data-portal-personal-color="matte"] .trSheetRow.active .trSheetMain{border-
     }catch(_){}
   }
   window.__TR_SW_CLEAR_V452__=askSwClear;
-  async function closeTray(filter){
+  async function closeTray(filter,kind){
     // v446: Androidでアイコンのバッジ（点）が消えない対策。通知を出した登録（以前の版の登録を含む）すべての通知を対象にする。
     //   以前は1つの登録の通知しか消しておらず、別の登録が出した通知が残ってバッジが消えなかった。
     try{
@@ -30615,7 +30625,8 @@ html[data-portal-personal-color="matte"] .trSheetRow.active .trSheetMain{border-
       try{const r=await navigator.serviceWorker.getRegistration();if(r)regs.add(r);}catch(_){}
       for(const reg of regs){
         if(!reg?.getNotifications)continue;
-        try{(await reg.getNotifications()).forEach(n=>{try{if(filter(n))n.close();}catch(_){}});}catch(_){}
+        let closed=0;try{(await reg.getNotifications()).forEach(n=>{try{if(filter(n)){n.close();closed++;}}catch(_){}});}catch(_){}
+        if(closed)try{reg.active?.postMessage({type:'tr-log-v596',kind,closed});}catch(_){} // v596: 消したことを端末の記録に残す
       }
     }catch(_){}
   }
@@ -30625,8 +30636,8 @@ html[data-portal-personal-color="matte"] .trSheetRow.active .trSheetMain{border-
     if(g?.loaded&&(g.loaded.chat!==true||g.loaded.personal!==true))return; // counts not final yet
     const chat=Math.max(0,Number(c.chat)||0),notice=Math.max(0,Number(c.notice)||0),total=Math.min(99,chat+notice);
     const icon=window.__TR_ICON_V595__(total); // v595
-    if(total===0&&icon===0){await closeTray(()=>true);askSwClear('all');}
-    else{if(chat===0){await closeTray(isChat);askSwClear('chat');}if(notice===0){await closeTray(isNotice);askSwClear('notice');}}
+    if(total===0&&icon===0){await closeTray(()=>true,'all');askSwClear('all');}
+    else{if(chat===0){await closeTray(isChat,'chat');askSwClear('chat');}if(notice===0){await closeTray(isNotice,'notice');askSwClear('notice');}}
     if(total===lastSent&&Date.now()-lastAt<30000)return;
     let ok=false;
     try{ok=await window.__TR_NOTICE_BADGE_SYNC__?.(total);}catch(_){ok=false;}
@@ -37050,14 +37061,14 @@ main > .hero{margin-left:-12px!important;margin-right:-12px!important;padding-le
     try{
       const list=navigator.serviceWorker?.getRegistrations?await navigator.serviceWorker.getRegistrations():[];
       regs=list.length;
-      for(const reg of list){try{const ns=await reg.getNotifications();found+=ns.length;ns.forEach(n=>{try{n.close();closed++;}catch(_){}});}catch(_){}}
+      for(const reg of list){try{const ns=await reg.getNotifications();found+=ns.length;ns.forEach(n=>{try{n.close();closed++;}catch(_){}});if(ns.length)reg.active?.postMessage({type:'tr-log-v596',kind:'button',closed:ns.length});}catch(_){}}
     }catch(_){}
     let api='なし';
     try{if(navigator.clearAppBadge){await navigator.clearAppBadge();api='あり';}}catch(_){api='エラー';}
     try{await window.__TR_SW_CLEAR_V452__?.('all');}catch(_){}
     try{window.__TR_PORTAL_CHAT_BADGE__?.();}catch(_){}
     let text=`消した通知：${closed}件（見つかった通知 ${found}件・登録 ${regs}件・バッジ機能 ${api}）`+(found?'':'。点が残る場合は、スマホの通知の一覧（画面の上から下へスワイプ）に PORTAL の通知が残っていないか確認してください。');
-    // v456: 受け口（top-run-push-sw.js）がスマホの中に残した記録（直近20件）を表示する。通信なし。
+    // v456: 受け口（top-run-push-sw.js）がスマホの中に残した記録（直近40件）を表示する。通信なし。
     try{
       let list=null;
       if(window.caches){const c=await caches.open('tr-push-log-v456');const r=await c.match(new URL('./__tr_push_log_v456__',location.href).href);if(r)list=await r.json();}
@@ -37068,7 +37079,7 @@ main > .hero{margin-left:-12px!important;margin-right:-12px!important;padding-le
           const p=[when(e.at),e.ev];
           if(e.ev==='受信')p.push(`「${e.title||''}」`,`本文${e.hasBody?e.bodyLen+'字':'なし'}`,`表示:${e.shown}`,`直後の通知:${e.after}件`,`数:${e.badge}`,`中身:${e.parsed}`,e.silent?'音なし':'');
           else if(e.ev==='3秒後')p.push(`通知:${e.after}件`);
-          else if(e.ev==='PORTALから消す')p.push(`${e.kind}・見つかった${e.found}件・消した${e.closed}件`+(e.replaced?`・上書きして消した${e.replaced}件`:''));
+          else if(e.ev==='PORTALから消す')p.push(`${({chat:'チャットを読んだ',notice:'お知らせを読んだ',all:'未読が0になった',button:'このボタン'})[e.kind]||e.kind}・見つかった${e.found}件・消した${e.closed}件`+(e.replaced?`・上書きして消した${e.replaced}件`:''));
           else if(e.tag)p.push(e.tag);
           return p.filter(Boolean).join(' ');
         });
@@ -37084,6 +37095,46 @@ main > .hero{margin-left:-12px!important;margin-right:-12px!important;padding-le
   document.addEventListener('click',e=>{if(e.target&&e.target.id==='trBadgeClearV448')run();});
 })();
 </script>
+<script id="v596-send-log">
+/* v596: 開発者だけ。通知サーバー v8 が残した「投稿ごとに何台へ送れたか」を表示する（件数だけ。押したときだけ1回読む） */
+(function(){
+  'use strict';
+  const KIND={chat:'共通チャット',notice:'お知らせ',form:'アンケート'};
+  const pad=n=>String(n).padStart(2,'0');
+  async function run(btn){
+    const out=document.getElementById('trSendLogOutV596'),g=window.__TR_PORTAL_SYNC__;if(!out)return;
+    const say=t=>{out.replaceChildren();const p=document.createElement('p');p.textContent=t;out.append(p);};
+    if(g?.role!=='developer'||typeof g.stage3NotificationToken!=='function'){say('開発者だけが見られます。');return;}
+    btn.disabled=true;say('確認中…');
+    try{
+      const t=await g.stage3NotificationToken();
+      const r=await fetch('https://top-run-notify.nuritaku-g.workers.dev/api/stage3/notify-log',{method:'POST',mode:'cors',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t.token},body:'{}'});
+      if(r.status===404){say('通知サーバーが古いままです（v8 を入れてください）。');return;}
+      const j=await r.json();if(!r.ok||!j.ok)throw Error(String(r.status));
+      const w=j.watch||{},fresh=Number(w.secondsAgo)<180;
+      say('見回り：'+(w.state==='ok'&&fresh?'動いています':w.state==='nokey'||w.state==='badkey'?'PORTALを読む鍵がないため、投稿を自分で見つけられません（一部失敗の送り直しは動きます）':w.state==='none'?'まだ一度も動いていません':!fresh?'止まっています':'PORTALを読めませんでした'));
+      if(!j.posts?.length){const p=document.createElement('p');p.textContent='まだ記録がありません（v8 を入れたあとの投稿から残ります）。';out.append(p);return;}
+      for(const x of j.posts){
+        const d=new Date(x.at),ok=x.sent+x.late,row=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');row.className='trSendRowV596';
+        b.textContent=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} ${KIND[x.kind]||x.kind}`;
+        const a=[x.total>=0?`${x.total}台のうち ${ok}台に送信`:`${ok}台に送信`];
+        if(x.late)a.push(`うち見回りで ${x.late}台`);if(x.failed)a.push(`失敗 ${x.failed}台`);if(x.gone)a.push(`無効な登録 ${x.gone}台`);
+        a.push(x.state===0?'確認中':x.state===2?'一部は時間切れ':x.state===3?'投稿が消されたので終了':'完了');
+        a.forEach((t,i)=>{const q=document.createElement('i');q.textContent=t+(i<a.length-1?'・':'');s.append(q);});row.append(b,s);out.append(row);
+      }
+    }catch(_){say('送信結果を読めませんでした。少し待ってからもう一度押してください。');}
+    finally{btn.disabled=false;}
+  }
+  document.addEventListener('click',e=>{const b=e.target?.closest?.('#trSendLogV596');if(b)void run(b);});
+})();
+</script>
+<style id="v596-send-log-style">
+#trSendLogOutV596{margin:6px 0 14px}
+.trSendRowV596{padding:9px 0;border-top:1px solid rgba(128,128,128,.35);font-size:14px;line-height:1.55}
+.trSendRowV596 b{display:block;font-weight:900}
+.trSendRowV596 i{display:inline-block;font-style:normal;white-space:nowrap}
+#screen-notification-settings #trSendLogV596{display:block;width:100%;min-height:46px;margin:8px 0;border-radius:12px;border:1px solid currentColor;background:transparent;color:inherit;font-size:15px;font-weight:850}
+</style>
 <style id="v448-badge-clear-style">
 .trBadgeClearV448{margin-top:12px;padding-top:10px;border-top:1px dashed rgba(128,128,128,.35)}
 .trBadgeClearV448 button{min-height:36px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:850}
