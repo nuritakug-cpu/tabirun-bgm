@@ -1,0 +1,53 @@
+name: TOP RUN Notify Key v1 (give the read key to the notify server)
+# v1 2026-12-28: 通知サーバー（top-run-notify）の見回りが共通チャットを読むための鍵を入れる。1回だけ実行すればよい。
+#   鍵は、動画の受付係で使っている GitHub の Secrets「FIREBASE_SERVICE_ACCOUNT」をそのまま使う（新しい鍵は作らない）。
+#   鍵の中身は画面にもログにも出さない。通知サーバーのプログラム・ほかの設定は変えない。
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: top-run-notify-key
+  cancel-in-progress: false
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the key can read PORTAL
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$SA" || { echo "::error::GitHub の Secrets に FIREBASE_SERVICE_ACCOUNT がありません"; exit 1; }
+          cat > check.mjs <<'EOF_CHECK'
+          import crypto from 'node:crypto';
+          const stop=m=>{console.log('::error::'+m);process.exit(1);};
+          let k;try{k=JSON.parse(process.env.SA);}catch{stop('鍵の中身を読めません');}
+          if(k.type!=='service_account'||k.project_id!=='event-base-rebuild'||!String(k.client_email||'').endsWith('@event-base-rebuild.iam.gserviceaccount.com')||!String(k.private_key||'').includes('BEGIN PRIVATE KEY'))stop('鍵が event-base-rebuild のものではありません');
+          const b=x=>Buffer.from(JSON.stringify(x)).toString('base64url'),n=Math.floor(Date.now()/1000);
+          const u=b({alg:'RS256',typ:'JWT'})+'.'+b({iss:k.client_email,sub:k.client_email,aud:'https://oauth2.googleapis.com/token',iat:n,exp:n+600,scope:'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email'});
+          const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:u+'.'+crypto.sign('RSA-SHA256',Buffer.from(u),k.private_key).toString('base64url')})});
+          if(!r.ok)stop('鍵が無効になっています（Google の返事 '+r.status+'）');
+          const t=(await r.json()).access_token;
+          const d=await fetch('https://event-base-rebuild-default-rtdb.asia-southeast1.firebasedatabase.app/portalCommon/topRun/chat.json?shallow=true&timeout=10s',{headers:{Authorization:'Bearer '+t}});
+          if(!d.ok)stop('この鍵では PORTAL を読めません（Firebase の返事 '+d.status+'）');
+          console.log('鍵は使えます');
+          EOF_CHECK
+          node check.mjs
+      - name: Put the key into the notify server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SA" | npx --yes wrangler@4.0.0 secret put PORTAL_EXPORT_SA_JSON --name top-run-notify
+      - name: Wait until the watch starts
+        run: |
+          w=""
+          for i in $(seq 1 30); do
+            w=$(curl -fsS https://top-run-notify.nuritaku-g.workers.dev/health | grep -o '"watch":{[^}]*}' || true)
+            if echo "$w" | grep -q '"state":"ok"'; then echo "::notice title=見回り::動いています（OK）"; exit 0; fi
+            sleep 10
+          done
+          echo "::error title=見回り::鍵は入れましたが、まだ動き出していません（$w）"; exit 1
