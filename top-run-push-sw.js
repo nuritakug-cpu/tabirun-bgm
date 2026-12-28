@@ -3,7 +3,9 @@
    Installed ONLY from TOP_RUN_PORTAL Stage3 notification settings, after identity eligibility.
    v452: PORTALで既読になったとき、この受け口自身が出した通知とバッジを消す（message 'tr-clear-v452'）。
    v456: 原因の確認用に、受け取った通知・消した通知の記録（直近20件）をスマホの中（Cache Storage）にだけ残す。
-         PORTAL の「アイコンの点（バッジ）を消す」で表示する。通知の出し方・タップの動きは変えない。外へは送らない。 */
+         PORTAL の「アイコンの点（バッジ）を消す」で表示する。通知の出し方・タップの動きは変えない。外へは送らない。
+   v596（2026-12-28）: PORTAL の画面が通知を消したことも記録する（message 'tr-log-v596'）。ほぼ同時に届いた2件の記録が
+         片方消えることがあったので、記録は1件ずつ順番に書く。残す件数を20→40に。通知の出し方は変えない。 */
 'use strict';
 const PORTAL='https://nuritakug-cpu.github.io/tabirun-bgm/TOP_RUN_PORTAL.html';
 const PORTAL_URL=new URL(PORTAL);
@@ -11,14 +13,20 @@ const PORTAL_URL=new URL(PORTAL);
 // ---- v456: 記録（スマホの中だけ）
 const LOG_CACHE='tr-push-log-v456';
 const LOG_KEY='./__tr_push_log_v456__';
-async function addLog(entry){
+let logLine=Promise.resolve();
+function addLog(entry){
+  const row=Object.assign({at:Date.now()},entry);
+  logLine=logLine.then(()=>writeLog(row));
+  return logLine;
+}
+async function writeLog(row){
   try{
     const cache=await caches.open(LOG_CACHE);
     let list=[];
     try{const r=await cache.match(LOG_KEY);if(r)list=await r.json();}catch{list=[];}
     if(!Array.isArray(list))list=[];
-    list.push(Object.assign({at:Date.now()},entry));
-    list=list.slice(-20);
+    list.push(row);
+    list=list.slice(-40);
     await cache.put(LOG_KEY,new Response(JSON.stringify(list),{headers:{'Content-Type':'application/json'}}));
   }catch{/* 記録できなくても通知の動きは止めない */}
 }
@@ -75,6 +83,12 @@ self.addEventListener('push',event=>{
 const isChatV452=n=>/chat|room|チャット|ルーム/.test([n.tag,n.title,n.body,JSON.stringify(n.data||{})].join(' ').toLowerCase());
 self.addEventListener('message',event=>{
   const d=event.data;
+  // v596: PORTAL の画面側が通知を消したときの記録
+  if(d&&d.type==='tr-log-v596'){
+    const n=Math.max(0,Math.min(99,Number(d.closed)||0));
+    if(n>0)event.waitUntil(addLog({ev:'PORTALから消す',kind:['chat','notice','all','button'].includes(d.kind)?d.kind:'all',found:n,closed:n}));
+    return;
+  }
   if(!d||d.type!=='tr-clear-v452')return;
   const kind=d.kind==='chat'||d.kind==='notice'?d.kind:'all';
   event.waitUntil((async()=>{
