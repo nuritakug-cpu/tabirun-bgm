@@ -5,7 +5,9 @@
    v456: 原因の確認用に、受け取った通知・消した通知の記録（直近20件）をスマホの中（Cache Storage）にだけ残す。
          PORTAL の「アイコンの点（バッジ）を消す」で表示する。通知の出し方・タップの動きは変えない。外へは送らない。
    v596（2026-12-28）: PORTAL の画面が通知を消したことも記録する（message 'tr-log-v596'）。ほぼ同時に届いた2件の記録が
-         片方消えることがあったので、記録は1件ずつ順番に書く。残す件数を20→40に。通知の出し方は変えない。 */
+         片方消えることがあったので、記録は1件ずつ順番に書く。残す件数を20→40に。通知の出し方は変えない。
+   2026-12-31（PORTAL は v604 のまま）: 確認用の「3秒後にもう一度数える」をやめた。通知1件ごとに3秒ふさがり、続けて届いた次の通知が
+         待たされていた（その間に Android が止めると、次の通知が出ないおそれがある）。通知の出し方・タップ・消し方は変えない。 */
 'use strict';
 const PORTAL='https://nuritakug-cpu.github.io/tabirun-bgm/TOP_RUN_PORTAL.html';
 const PORTAL_URL=new URL(PORTAL);
@@ -72,10 +74,6 @@ self.addEventListener('push',event=>{
     // 題名と本文の長さだけを残す（本文そのものは残さない）
     await addLog({ev:'受信',title:title.slice(0,30),bodyLen:body.length,tag,parsed,shown,badge,badgeApi,after,
       hasBody:typeof n?.body==='string',silent:n?.silent===true});
-    // 少しあとにも数える（出した直後に誰かが消していないか）
-    await new Promise(r=>setTimeout(r,3000));
-    const later=await countShown();
-    if(later!==after)await addLog({ev:'3秒後',after:later});
   })());
 });
 
