@@ -1,3 +1,4 @@
+<!-- TOP RUN PORTAL v605 | 2027-01-02 | Parent v604。Rules v584・受付係 top-run-identity v3 のまま（変更なし）。管理画面の設定「戻したい人（申請）」の候補に、管理者・開発者が出なかったのを直した（管理者の権限は portalRoles にあり、参加の承認 memberAccess を通っていないため、承認済みの一覧に入らなかった）。申請から戻す受付係の処理は、もともと管理者も認める作り。「更新」を押すたびに一覧も読み直す。下の「入れなくなった人を選ぶ」（コードを出す）は受付係が承認のある人だけを認めるので変えず、見つからないときに上の申請を案内する。参加者の画面・Firebase の常時の読み込みは変更なし。 -->
 <!-- TOP RUN PORTAL v604 | 2026-12-30 | Parent v603。Rules v584 のまま（変更なし）。アンケートの最初の画面で「自分と家族の分」を選んだときは、STEP 4 の「答え方」を出さず、「1人ずつ答える」に自動で決める（同じような質問が2回出て迷うため）。「自分の分だけ」・確認事項・集金は今までどおり。 -->
 <!-- TOP RUN PORTAL v603 | 2026-12-30 | Parent v602。Rules v584 のまま（変更なし）。「自分と家族の分」のアンケートの進捗で、最初の選ぶ質問（例：参加しますか？）の人数（登録している人・家族の分の内訳）と名前をいちばん上に出す。一覧にも「参加する 4人・参加しない 1人」。ほかのアンケートの進捗は変更なし。 -->
 <!-- TOP RUN PORTAL v602 | 2026-12-30 | Parent v601。Rules v584 のまま（変更なし）。アンケートを作り始めて最初の画面（STEP 3）のいちばん上に「だれの分を答えてもらいますか？：自分の分だけ／自分と家族の分」を置いた（STEP 4 の回答期限の枠の中にあり、見つからなかった）。答える画面・保存は v601 のまま。 -->
@@ -7829,7 +7830,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
         <div class="portalPanelHead"><small>ACCOUNT / DEVICE</small><b>他の端末で同じマイページを使う</b></div>
         <span class="portalPanelAction">本人引継ぎコードを発行 ›</span>
       </button>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v604</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v605</b></div>
   </div>
 </div>
 
@@ -8125,7 +8126,7 @@ html[data-portal-personal-color="clear"]{--tcp-tint:#111}
       </div>
     </details>
     </section>
-    <div class="portalVersionPill" aria-label="バージョン"><b>v604</b></div>
+    <div class="portalVersionPill" aria-label="バージョン"><b>v605</b></div>
   </div>
 </div>
 
@@ -35950,7 +35951,7 @@ header.top .brandText{cursor:pointer}
     const q=nk($('trHoSearch')?.value);
     if(!q){box.innerHTML='<p style="font-size:13px;opacity:.75">名前を入れると候補が出ます。</p>';return;}
     const rows=list.filter(m=>nk(m.name).includes(q)||nk(m.reg).includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ja')).slice(0,30);
-    box.innerHTML=rows.map(m=>'<div class="trWdRow"><span>'+esc(m.name)+'<small>元の登録 末尾'+esc(m.uid.slice(-6))+(m.reg&&m.reg!==m.name?'・登録名 '+esc(m.reg):'')+'</small></span><button type="button" data-ho-pick="'+esc(m.uid)+'">コードを出す</button></div>').join('')||'<p style="font-size:13px">見つかりません。</p>';
+    box.innerHTML=rows.map(m=>'<div class="trWdRow"><span>'+esc(m.name)+'<small>元の登録 末尾'+esc(m.uid.slice(-6))+(m.reg&&m.reg!==m.name?'・登録名 '+esc(m.reg):'')+'</small></span><button type="button" data-ho-pick="'+esc(m.uid)+'">コードを出す</button></div>').join('')||'<p style="font-size:13px">見つかりません。管理者は、上の「戻したい人（申請）」から戻せます。</p>';
   }
   async function onClick(e){
     const b=e.target.closest('[data-ho-pick]');
@@ -36609,16 +36610,20 @@ html body nav.portalBottomTabs{translate:0 var(--trTabsFixV445,0px)}
   async function load(){
     const L=$('trRqList');if(!L)return;L.innerHTML='<p style="font-size:13px">読み込んでいます…</p>';
     try{
-      if(!members)members=(await g().listApprovedMembers()).filter(m=>m.uid!==g().uid);
+      // v605: 承認済みの人に、管理者・開発者（portalRoles。参加の承認を通っていない）も足す。同じ人が両方にいれば1つ
+      const people=await g().listApprovedMembers(),have=new Set(people.map(m=>m.uid));
+      const staff=(await g().nameDirectory()).rows.filter(x=>x.role==='admin'||x.role==='developer');
+      staff.forEach(x=>{if(!have.has(x.uid))people.push({uid:x.uid,name:x.disp||x.reg||x.chat||'名前不明',reg:x.reg||x.chat||'',staff:x.role==='admin'?'管理者':'開発者'});});
+      members=people.filter(m=>m.uid!==g().uid);
       const r=await g().idFetchV434('/v1/recover-request/list',{},true);
       const items=r.items||[];
       if(!items.length){L.innerHTML='<p style="font-size:13px">申請はありません。</p>';return;}
-      const opts=members.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'ja')).map(m=>'<option value="'+esc(m.uid)+'">'+esc(m.name)+'（末尾'+esc(m.uid.slice(-6))+'）</option>').join('');
+      const opts=members.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'ja')).map(m=>'<option value="'+esc(m.uid)+'">'+esc(m.name)+'（'+(m.staff?m.staff+'・':'')+'末尾'+esc(m.uid.slice(-6))+'）</option>').join('');
       L.innerHTML=items.map(it=>{
         const k=nk(it.name);const cands=members.filter(m=>{const a=nk(m.name),b=nk(m.reg);return k&&((a&&(a.includes(k)||k.includes(a)))||(b&&(b.includes(k)||k.includes(b))));}).slice(0,4);
         const t=new Date(it.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
         return '<div class="trRqItem" data-rq="'+esc(it.id)+'"><div><b>'+esc(it.name)+'</b><small>'+esc(t)+(it.device?'・'+esc(it.device):'')+'</small></div>'+
-          (cands.length?cands.map(c=>'<button type="button" class="trRqPick" data-rq-approve="'+esc(it.id)+'" data-uid="'+esc(c.uid)+'">この人です：'+esc(c.name)+'（末尾'+esc(c.uid.slice(-6))+'）</button>').join(''):'<p style="font-size:12px;opacity:.8">同じ名前の登録が見つかりません。下から選んでください。</p>')+
+          (cands.length?cands.map(c=>'<button type="button" class="trRqPick" data-rq-approve="'+esc(it.id)+'" data-uid="'+esc(c.uid)+'">この人です：'+esc(c.name)+'（'+(c.staff?c.staff+'・':'')+'末尾'+esc(c.uid.slice(-6))+'）</button>').join(''):'<p style="font-size:12px;opacity:.8">同じ名前の登録が見つかりません。下から選んでください。</p>')+
           '<div class="trRqOther"><select data-rq-sel="'+esc(it.id)+'"><option value="">ほかの人から選ぶ</option>'+opts+'</select><button type="button" data-rq-approve-sel="'+esc(it.id)+'">この人にする</button></div>'+
           '<button type="button" class="trRqNo" data-rq-reject="'+esc(it.id)+'">違う（断る）</button></div>';
       }).join('');
